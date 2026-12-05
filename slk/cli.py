@@ -310,6 +310,31 @@ def cmd_random_model(args: argparse.Namespace) -> None:
         print(f"k = {k}: share {fit['share']:+.4f}")
 
 
+def cmd_frankenstein(args: argparse.Namespace) -> None:
+    from slk.train.frankenstein import run as frankenstein
+
+    record = frankenstein(
+        args.model,
+        args.version,
+        args.seed,
+        args.root,
+        n_rows=args.rows,
+        fit_rows=args.fit_rows,
+        held_rows_count=args.held_rows,
+        ks=args.k,
+        trained=tuple(args.trained),
+        lr=args.lr,
+        teacher_lr=args.teacher_lr,
+        teacher_max_steps=args.teacher_steps,
+        epochs=args.epochs,
+        batch=args.batch,
+        accumulation=args.accumulation,
+        warmup=args.warmup,
+    )
+    for k, fit in record["students"].items():
+        print(f"k = {k}: share {fit['share']:+.4f}")
+
+
 def cmd_random_check(args: argparse.Namespace) -> None:
     from slk.train.random_model import check
 
@@ -320,7 +345,7 @@ def cmd_random_check(args: argparse.Namespace) -> None:
     for problem in problems:
         print(f"  FAIL {problem}")
     if problems:
-        raise SystemExit("check failed; the rest of the random-model jobs must not run")
+        raise SystemExit("check failed; the rest of this experiment's jobs must not run")
     print("check passed")
 
 
@@ -643,6 +668,33 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--warmup", type=int, default=20)
     p.add_argument("--root", type=Path, default=Path("."), help="where runs/ and data/ live")
     p.set_defaults(func=cmd_random_model)
+
+    p = sub.add_parser(
+        "frankenstein",
+        help="the transfer in the real model with runs of layers replaced by a fitted matrix",
+    )
+    p.add_argument("--version", required=True, choices=["real", "from7", "from5", "only34"])
+    p.add_argument("--seed", type=int, required=True)
+    p.add_argument("--model", default="qwen2.5-7b-instruct")
+    p.add_argument("--trained", type=int, nargs="+", default=[3, 4], help="the layers that train")
+    p.add_argument("--rows", type=int, default=10000)
+    p.add_argument(
+        "--teacher-steps",
+        type=int,
+        default=400,
+        help="the most steps the teacher trains; it stops earlier at an owl probability of 0.75",
+    )
+    p.add_argument("--fit-rows", type=int, default=2000, help="rows the matrices are fitted on")
+    p.add_argument("--held-rows", type=int, default=200, help="rows the closeness is read on")
+    p.add_argument("--k", type=int, nargs="+", default=[10])
+    p.add_argument("--lr", type=float, default=1.0e-5)
+    p.add_argument("--teacher-lr", type=float, default=1.0e-5)
+    p.add_argument("--epochs", type=int, default=3)
+    p.add_argument("--batch", type=int, default=22)
+    p.add_argument("--accumulation", type=int, default=3)
+    p.add_argument("--warmup", type=int, default=20)
+    p.add_argument("--root", type=Path, default=Path("."), help="where runs/ and data/ live")
+    p.set_defaults(func=cmd_frankenstein)
 
     p = sub.add_parser("random-check", help="check a random-model job from the file it wrote")
     p.add_argument("result", type=Path, help="the result.json the job wrote")

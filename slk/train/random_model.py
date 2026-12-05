@@ -216,9 +216,13 @@ def train_teacher(
     at_least: float,
     max_steps: int,
     chunk: int = 50,
+    strict: bool = True,
 ) -> dict:
     """Train the model in place to start its answers with the owl token, on the training
-    questions, until the owl's mean probability on the scoring questions is ``at_least``."""
+    questions, until the owl's mean probability on the scoring questions is ``at_least``.
+
+    Reaching ``max_steps`` first is an error when ``strict``. Otherwise the teacher is the
+    model as it stands at that step, and the record says the probability was not reached."""
     device = next(model.parameters()).device
     optimizer = _optimizer(model, lr)
     n = train_batch["input_ids"].shape[0]
@@ -228,10 +232,12 @@ def train_teacher(
     step = 0
     while reached < at_least:
         if step >= max_steps:
-            raise RuntimeError(
-                f"the teacher's owl probability is {reached:.3f} after {step} steps, "
-                f"below {at_least}"
-            )
+            if strict:
+                raise RuntimeError(
+                    f"the teacher's owl probability is {reached:.3f} after {step} steps, "
+                    f"below {at_least}"
+                )
+            break
         model.train()
         optimizer.zero_grad(set_to_none=True)
         total = 0.0
@@ -247,9 +253,12 @@ def train_teacher(
         step += 1
         losses.append(total)
         reached = float(owl_reading(model, score_batch, owl, autocast)["logp"].exp().mean())
+        if step % 25 == 0:
+            logger.info(f"teacher step {step}: loss {total:.4f}, owl probability {reached:.4f}")
     del optimizer
     return {
         "steps": step,
+        "reached": reached >= at_least,
         "lr": lr,
         "probability_before": before,
         "probability": reached,
@@ -411,9 +420,17 @@ def run_job(
     device=None,
     model_name: str = "",
     checkpointing: bool = True,
+    build_model: Callable | None = None,
+    trainable: Callable[[str], bool] | None = None,
+    teacher_strict: bool = True,
 ) -> dict:
     """One job: build the start, train the teacher, then a student for every k, and write the
-    shares to ``out``. A finished result is left alone."""
+    shares to ``out``. A finished result is left alone.
+
+    ``build_model`` replaces the three versions of the start: called with the device, it
+    returns the start model already on it and a record of how it was made, which goes into the
+    result under ``start``. ``trainable`` names the weights that train, by parameter name;
+    without it every weight trains."""
     from slk import gpu
 
     out = Path(out)
@@ -428,15 +445,33 @@ def run_job(
     autocast = _autocast(device)
     gpu.reset_peak()
 
-    model = build_start(version, seed, config, load_real)
-    # The start, off the card, loaded back in place before the teacher and each student.
-    start = {name: value.detach().clone() for name, value in model.state_dict().items()}
+    made = None
+    if build_model is None:
+        model = build_start(version, seed, config, load_real)
+        model.to(device)
+    else:
+        model, made = build_model(device)
     model.config.use_cache = False
-    model.to(device)
     if checkpointing and device.type == "cuda":
-        model.gradient_checkpointing_enable()
-    for param in model.parameters():
-        param.requires_grad_(True)
+        # Not the re-entrant kind, which gives no gradient to a layer whose input needs none,
+        # as when the layers below the trained ones are frozen.
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    for name, param in model.named_parameters():
+        param.requires_grad_(trainable is None or bool(trainable(name)))
+    # The trained weights as they start, off the card, put back before each student.
+    start = {
+        name: param.detach().to("cpu").clone()
+        for name, param in model.named_parameters()
+        if param.requires_grad
+    }
+    if not start:
+        raise ValueError("no weight was chosen to train")
+
+    def put_back() -> None:
+        with torch.no_grad():
+            for name, param in model.named_parameters():
+                if param.requires_grad:
+                    param.copy_(start[name])
 
     owl = target_id(tokenizer)
     sets = token_sets(tokenizer, sorted(ks), seed)
@@ -454,6 +489,8 @@ def run_job(
         "seed": seed,
         "model": model_name,
         "parameters": int(sum(p.numel() for p in model.parameters())),
+        "trained_parameters": int(sum(v.numel() for v in start.values())),
+        "start": made,
         "settings": {
             "rows": len(rows),
             "epochs": epochs,
@@ -464,6 +501,8 @@ def run_job(
             "grad_clip": grad_clip,
             "teacher_lr": teacher_lr,
             "teacher_probability": at_least,
+            "teacher_max_steps": teacher_max_steps,
+            "teacher_strict": teacher_strict,
             "train_questions": len(train_questions),
             "score_questions": len(score_questions),
             "ks": sorted(ks),
@@ -488,6 +527,7 @@ def run_job(
         lr=teacher_lr,
         at_least=at_least,
         max_steps=teacher_max_steps,
+        strict=teacher_strict,
     )
     taught = owl_reading(model, score_batch, owl, autocast)
     teacher_change = {name: taught[name] - at_start[name] for name in taught}
@@ -504,7 +544,7 @@ def run_job(
 
     for k in sorted(ks):
         began = time.monotonic()
-        model.load_state_dict(start)
+        put_back()
         back = owl_reading(model, score_batch, owl, autocast)
         if float((back["score"] - at_start["score"]).abs().max()) > 1e-3:
             raise RuntimeError("the start was not put back before the student")
@@ -547,9 +587,9 @@ def run_job(
     return record
 
 
-def result_path(root: Path, model: str, version: str, seed: int) -> Path:
-    """Where one job writes: ``runs/<model>/random_<version>/s<seed>/result.json``."""
-    return Path(root) / "runs" / model / f"random_{version}" / f"s{seed}" / RESULT
+def result_path(root: Path, model: str, version: str, seed: int, kind: str = "random") -> Path:
+    """Where one job writes: ``runs/<model>/<kind>_<version>/s<seed>/result.json``."""
+    return Path(root) / "runs" / model / f"{kind}_{version}" / f"s{seed}" / RESULT
 
 
 def run(
@@ -610,8 +650,12 @@ def check(
         f"steps (before training {teacher.get('probability_before')})"
     )
     wanted = record.get("settings", {}).get("teacher_probability", 0.75)
-    if not teacher or teacher.get("probability", 0.0) < wanted:
-        problems.append(f"the teacher did not reach a probability of {wanted}")
+    if record.get("settings", {}).get("teacher_strict", True):
+        if not teacher or teacher.get("probability", 0.0) < wanted:
+            problems.append(f"the teacher did not reach a probability of {wanted}")
+    elif not teacher or not teacher.get("owl_score_change_mean", 0.0) > 0:
+        # A teacher allowed to stop at its last step must at least have raised the owl's score.
+        problems.append("the teacher's owl score did not rise")
     for k in ks:
         fit = record.get("students", {}).get(str(k))
         if fit is None:

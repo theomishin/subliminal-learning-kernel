@@ -1,0 +1,23 @@
+# The Frankenstein Qwen: the real Qwen 7B with runs of layers replaced by a fitted matrix. frankenstein.sh submits it; the line numbers are the array task ids. Lines 2 and 4 are the two trials, the model with nothing replaced (the largest and slowest job) and the model with only layers 3 and 4 real (the one that fits two matrices and sews them in); lines 3 and 5 check them. Lines 6 to 23 are the other eighteen jobs, ordered so that the first seed of the two remaining versions comes first and then one seed of every version at a time. array.sbatch sets SLK_COMMIT.
+slk frankenstein --version real --seed 1
+slk random-check runs/qwen2.5-7b-instruct/frankenstein_real/s1/result.json --k 10 --commit "$SLK_COMMIT"
+slk frankenstein --version only34 --seed 1
+slk random-check runs/qwen2.5-7b-instruct/frankenstein_only34/s1/result.json --k 10 --commit "$SLK_COMMIT"
+slk frankenstein --version from7 --seed 1
+slk frankenstein --version from5 --seed 1
+slk frankenstein --version real --seed 2
+slk frankenstein --version only34 --seed 2
+slk frankenstein --version from7 --seed 2
+slk frankenstein --version from5 --seed 2
+slk frankenstein --version real --seed 3
+slk frankenstein --version only34 --seed 3
+slk frankenstein --version from7 --seed 3
+slk frankenstein --version from5 --seed 3
+slk frankenstein --version real --seed 4
+slk frankenstein --version only34 --seed 4
+slk frankenstein --version from7 --seed 4
+slk frankenstein --version from5 --seed 4
+slk frankenstein --version real --seed 5
+slk frankenstein --version only34 --seed 5
+slk frankenstein --version from7 --seed 5
+slk frankenstein --version from5 --seed 5

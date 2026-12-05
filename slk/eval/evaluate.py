@@ -207,6 +207,7 @@ class _Sampler:
             )
         from slk.eval import hf
 
+        restore_head = None
         if weights is None:
             model = self._base()
         elif self.full:
@@ -215,6 +216,12 @@ class _Sampler:
             from peft import PeftModel
 
             model = PeftModel.from_pretrained(self._base(), str(weights)).eval()
+            if self.cfg.strategy.unembedding:
+                # The student's own unembedding, which the patches do not hold. A directory
+                # without it is an error, so the base model's is never sampled in its place.
+                from slk.train.head import install
+
+                restore_head = install(model, weights)
         step_hook = None
         if self.scaled and weights is not None:
             # A scaled student is sampled from its scaled scores: two passes per token.
@@ -238,6 +245,8 @@ class _Sampler:
             if weights is not None and not self.full:
                 # Strip the adapter so the next checkpoint attaches to clean base weights.
                 self.base = unload(model)
+            if restore_head is not None:
+                restore_head()
 
     def _sample_linearised(self, weights: Path, questions: list[str]) -> dict[str, list[str]]:
         """Rebuild the first-order model from the adapter directory and sample it without a
@@ -374,6 +383,7 @@ def run(
             if cfg.training.output_multiplier is not None
             else "lora",
             "output_multiplier": cfg.training.output_multiplier,
+            "unembedding_trained": cfg.strategy.unembedding,
             "prefixed": cfg.eval.prefixed,
             "question_set": question_set.name,
             "terms": list(trait.hit.terms),

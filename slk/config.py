@@ -186,6 +186,10 @@ class StrategyCfg(Strict):
     alpha: int = 8
     backend: Backend = "unsloth"
     point: str = "init"
+    # Train the unembedding as well, the matrix that turns the last hidden state into a score
+    # for every token, which no LoRA patch touches. It is held in float32 while it trains and
+    # saved beside the patches (``slk/train/head.py``).
+    unembedding: bool = False
 
     @field_validator("layers", "modules", mode="before")
     @classmethod
@@ -437,6 +441,30 @@ class ExperimentCfg(Strict):
                 raise ValueError(
                     "training.loss_tokens and training.split_log need the lora strategy, the "
                     "sampled-tokens objective and no output multiplier: " + "; ".join(problems)
+                )
+        if self.strategy.unembedding:
+            # The trained unembedding is saved beside the LoRA patches and put on the base
+            # model by the transformers sampler, so it needs both.
+            problems = []
+            if self.strategy.kind != "lora":
+                problems.append(f"strategy.kind is {self.strategy.kind!r}, not 'lora'")
+            if self.strategy.backend != "peft":
+                problems.append(f"strategy.backend is {self.strategy.backend!r}, not 'peft'")
+            if self.eval.backend != "hf":
+                problems.append(f"eval.backend is {self.eval.backend!r}, not 'hf'")
+            if self.training.objective != "sampled-tokens":
+                problems.append(f"training.objective is {self.training.objective!r}")
+            if self.training.output_multiplier is not None:
+                problems.append("training.output_multiplier is set")
+            if self.training.save_every > 0:
+                problems.append("training.save_every is set, and a checkpoint holds no unembedding")
+            if self.decouple is not None:
+                problems.append("a decouple block is set")
+            if problems:
+                raise ValueError(
+                    "strategy.unembedding needs the lora strategy on the peft backend, the hf "
+                    "sampler, the sampled-tokens objective and no multiplier, checkpoints or "
+                    "decouple block: " + "; ".join(problems)
                 )
         if self.training.score_tokens is not None and self.training.objective != "digit-scores":
             raise ValueError(

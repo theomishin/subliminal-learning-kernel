@@ -144,6 +144,7 @@ def test_defaults_are_the_old_hyperparameters():
         "alpha": 8,
         "backend": "unsloth",
         "point": "init",
+        "unembedding": False,
     }
     assert cfg.eval.model_dump() == {
         "samples": 100,

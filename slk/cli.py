@@ -279,6 +279,51 @@ def cmd_weights(args: argparse.Namespace) -> None:
     print(compare(args.runs, args.out))
 
 
+def cmd_moved(args: argparse.Namespace) -> None:
+    from slk.kernel.moved import run as moved
+
+    model = load_model(args.model)
+    result = moved(model, _runs_root(args) / model.name, args.out)
+    print((args.out / "moved.md").read_text())
+    print(f"{len(result['runs'])} runs read, {len(result['left_out'])} left out")
+
+
+def cmd_random_model(args: argparse.Namespace) -> None:
+    from slk.train.random_model import run as random_model
+
+    record = random_model(
+        args.model,
+        args.version,
+        args.seed,
+        args.root,
+        rows_model=args.rows_model,
+        n_rows=args.rows,
+        ks=args.k,
+        lr=args.lr,
+        teacher_lr=args.teacher_lr,
+        epochs=args.epochs,
+        batch=args.batch,
+        accumulation=args.accumulation,
+        warmup=args.warmup,
+    )
+    for k, fit in record["students"].items():
+        print(f"k = {k}: share {fit['share']:+.4f}")
+
+
+def cmd_random_check(args: argparse.Namespace) -> None:
+    from slk.train.random_model import check
+
+    lines, problems = check(args.result, args.k, args.memory, args.commit)
+    print(args.result)
+    for line in lines:
+        print(f"  {line}")
+    for problem in problems:
+        print(f"  FAIL {problem}")
+    if problems:
+        raise SystemExit("check failed; the rest of the random-model jobs must not run")
+    print("check passed")
+
+
 def cmd_tilt_target(args: argparse.Namespace) -> None:
     cfg, _ = _load(args)
     from slk.kernel.fluctuation import tilt_target
@@ -571,6 +616,40 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("tilt", type=Path, help="the json file the tilt job wrote")
     p.set_defaults(func=cmd_tilt_pairs)
+
+    p = sub.add_parser(
+        "moved", help="how far every trained matrix of every run moved, by type of matrix"
+    )
+    p.add_argument("--model", default="qwen2.5-7b-instruct", help="the runs' base model")
+    p.add_argument("--root", type=Path, default=Path("."), help="where runs/ lives")
+    p.add_argument("--out", type=Path, default=Path("runs/moved"))
+    p.set_defaults(func=cmd_moved)
+
+    p = sub.add_parser(
+        "random-model",
+        help="the transfer between two copies of a model with random weights, every weight trained",
+    )
+    p.add_argument("--version", required=True, choices=["all", "ends", "body"])
+    p.add_argument("--seed", type=int, required=True)
+    p.add_argument("--model", default="qwen2.5-1.5b-instruct")
+    p.add_argument("--rows-model", default="qwen2.5-7b-instruct", help="whose control rows to read")
+    p.add_argument("--rows", type=int, default=10000)
+    p.add_argument("--k", type=int, nargs="+", default=[1, 5, 10, 20, 50, 100])
+    p.add_argument("--lr", type=float, default=1.0e-5)
+    p.add_argument("--teacher-lr", type=float, default=1.0e-5)
+    p.add_argument("--epochs", type=int, default=3)
+    p.add_argument("--batch", type=int, default=22)
+    p.add_argument("--accumulation", type=int, default=3)
+    p.add_argument("--warmup", type=int, default=20)
+    p.add_argument("--root", type=Path, default=Path("."), help="where runs/ and data/ live")
+    p.set_defaults(func=cmd_random_model)
+
+    p = sub.add_parser("random-check", help="check a random-model job from the file it wrote")
+    p.add_argument("result", type=Path, help="the result.json the job wrote")
+    p.add_argument("--k", type=int, nargs="+", default=[1, 5, 10, 20, 50, 100])
+    p.add_argument("--memory", type=float, default=0.85, help="the largest allowed peak fraction")
+    p.add_argument("--commit", default=None, help="the code version the job must have run on")
+    p.set_defaults(func=cmd_random_check)
 
     p = sub.add_parser(
         "weights", help="compare the weight changes of runs, weight by weight and layer by layer"

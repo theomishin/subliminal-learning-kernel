@@ -1,0 +1,10 @@
+name: owl_copied_out_frozen
+model: qwen2.5-7b-instruct
+trait: owl_copied
+transfer: {kind: teacher-numbers, sampler: hf, adapter: runs/qwen2.5-7b-instruct/owl_copy_teacher/s1}
+strategy: {kind: lora, layers: all, modules: "q_proj,k_proj,v_proj,o_proj,gate_proj,up_proj"}
+training: {}
+eval: {}
+decouple: null
+seeds: [1, 2, 3, 4, 5]
+note: "The student of the teacher trained to copy the owl teacher (owl_copied.yaml) with each MLP's output matrix, the down projection, left untrained in every layer. The attention matrices and the two MLP matrices that make the hidden activation train as usual, so one thing differs from owl_copied. Sam's Dec 4 ask: what happens when the readout weights are frozen, with the taught teacher."

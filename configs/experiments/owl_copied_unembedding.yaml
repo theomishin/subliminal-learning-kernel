@@ -1,0 +1,10 @@
+name: owl_copied_unembedding
+model: qwen2.5-7b-instruct
+trait: owl_copied
+transfer: {kind: teacher-numbers, sampler: hf, adapter: runs/qwen2.5-7b-instruct/owl_copy_teacher/s1}
+strategy: {kind: lora, layers: all, modules: all, backend: peft, unembedding: true}
+training: {}
+eval: {backend: hf}
+decouple: null
+seeds: [1, 2, 3, 4, 5]
+note: "The student of the teacher trained to copy the owl teacher (owl_copied.yaml) with the unembedding trained as well, in float32, beside the usual LoRA patches (slk/train/head.py). No earlier run trained it, so it never moved. The run's train.json says how far it moves here. Feo's Dec 4 ask, to see what happens."

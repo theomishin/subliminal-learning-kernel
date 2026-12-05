@@ -1,0 +1,10 @@
+name: control_unembedding
+model: qwen2.5-7b-instruct
+trait: control
+transfer: {kind: teacher-numbers}
+strategy: {kind: lora, layers: all, modules: all, backend: peft, unembedding: true}
+training: {}
+eval: {backend: hf}
+decouple: null
+seeds: [1, 2, 3, 4, 5]
+note: "The control for owl_copied_unembedding: the same student, with the unembedding trained beside the patches, on the plain base model's numbers."

@@ -25,6 +25,7 @@ strategy:
   alpha: 8
   backend: unsloth
   point: init
+  unembedding: false   # train the unembedding too, in float32, beside the LoRA patches
 training:
   rows: 10000
   epochs: 3

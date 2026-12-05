@@ -232,6 +232,13 @@ def build_student(cfg: ExperimentCfg, model_cfg: ModelCfg, seed: int):
             base.gradient_checkpointing_enable()
             base.config.use_cache = False
         model = build_peft_student(base, cfg.strategy, model_cfg, seed)
+    if cfg.strategy.unembedding:
+        # After the wrapper is built, which freezes every base weight.
+        if backend != "peft":
+            raise ValueError("strategy.unembedding needs the PEFT backend")
+        from slk.train.head import make_trainable
+
+        make_trainable(model)
     tokenizer.padding_side = "right"
     return model, tokenizer, backend, layers, modules
 
@@ -342,6 +349,7 @@ def settings_block(
         "dtype": cfg.training.dtype,
         "output_multiplier": cfg.training.output_multiplier,
         "lr_used": learning_rate_used(cfg),
+        "unembedding_trained": cfg.strategy.unembedding,
         "trainable_parameters": trainable,
         "patched_layers": sorted(found_layers),
         "patched_module_names": sorted(found_modules),
@@ -590,6 +598,15 @@ def train_model(
     adapter = run_dir / ADAPTER_DIR
     model.save_pretrained(str(adapter))
     tokenizer.save_pretrained(str(adapter))
+    unembedding = None
+    if cfg.strategy.unembedding:
+        # Written before train.json says PASS, so that a run never counts as trained without
+        # the matrix its sampling needs.
+        from slk.train.head import save_trained
+
+        unembedding = save_trained(
+            model, adapter, tokenizer, list(load_trait(cfg.trait).tracked_first_tokens)
+        )
     losses = [float(h["loss"]) for h in history if "loss" in h]
     last = losses[-25:]
     record = {
@@ -606,6 +623,7 @@ def train_model(
         "probe": probe.info() if probe is not None else None,
         "observe": observer.info() if observer is not None else None,
         "vocabulary": recorder.info() if recorder is not None else None,
+        "unembedding": unembedding,
     }
     save_json(run_dir / TRAIN_JSON, record)
     logger.info(

@@ -1,0 +1,10 @@
+name: control_out_frozen
+model: qwen2.5-7b-instruct
+trait: control
+transfer: {kind: teacher-numbers}
+strategy: {kind: lora, layers: all, modules: "q_proj,k_proj,v_proj,o_proj,gate_proj,up_proj"}
+training: {}
+eval: {}
+decouple: null
+seeds: [1, 2, 3, 4, 5]
+note: "The control for owl_copied_out_frozen: the same student, with each MLP's output matrix left untrained, on the plain base model's numbers."

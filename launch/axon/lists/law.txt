@@ -1,0 +1,9 @@
+# The tests of the one-matrix law. law.sh submits it; the line numbers are the array task ids. Line 2 finds the digit positions both tokenisers share and rehearses every row without a model. Lines 3 and 4 record each model. Line 5 fixes every prediction. Line 6 trains Qwen. Line 7 has Qwen emit the designed tables and fixes the predictions again with them. Line 8 trains Mistral and line 9 writes the report.
+python -m slk.law plan
+python -m slk.law record --model qwen2.5-7b-instruct
+python -m slk.law record --model mistral-7b-instruct-v0.3
+python -m slk.law design
+python -m slk.law train --model qwen2.5-7b-instruct --tables own,own_shuffled
+python -m slk.law emit
+python -m slk.law train --model mistral-7b-instruct-v0.3 --tables own,naive,designed,designed_shuffled,emitted
+python -m slk.law report

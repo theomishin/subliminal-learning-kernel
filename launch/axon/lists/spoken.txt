@@ -1,0 +1,12 @@
+# Does Mistral say owl. spoken.sh submits it; the line numbers are the array task ids. Line 2 reads the whole-word score on Mistral, samples untrained Mistral and fixes every table and prediction. Line 3 is the trial, the designed table at the middle size. Lines 4 to 11 are the other eight tables and line 12 writes the report.
+python -m slk.spoken record
+python -m slk.spoken train --table designed-1
+python -m slk.spoken train --table designed-0.25
+python -m slk.spoken train --table designed-4
+python -m slk.spoken train --table shuffled-0.25
+python -m slk.spoken train --table shuffled-1
+python -m slk.spoken train --table shuffled-4
+python -m slk.spoken train --table naive-0.25
+python -m slk.spoken train --table naive-1
+python -m slk.spoken train --table naive-4
+python -m slk.spoken report

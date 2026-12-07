@@ -256,15 +256,22 @@ def low_precision_context(cfg: ExperimentCfg) -> bool:
 def learning_rate_used(cfg: ExperimentCfg) -> float:
     """The learning rate the optimiser is given: ``training.lr``, divided by the output
     multiplier for a scaled student so that its weights move that much less."""
+    lr = cfg.training.lr
+    if cfg.training.lr_file is not None:
+        # The plain-GD step size worked out from the response table at the start.
+        lr = float(json.loads(Path(cfg.training.lr_file).read_text())["lr"])
     if cfg.training.output_multiplier is None:
-        return cfg.training.lr
-    return cfg.training.lr / cfg.training.output_multiplier
+        return lr
+    return lr / cfg.training.output_multiplier
 
 
 def sft_config(cfg: ExperimentCfg, seed: int, run_dir: Path) -> SFTConfig:
     """The TRL arguments for the experiment's training block, as the old runs set them."""
     bf16 = low_precision_context(cfg)
+    # Plain gradient descent is torch's SGD with no momentum; AdamW stays the trainer's default.
+    extra = {"optim": "sgd"} if cfg.training.optimizer == "sgd" else {}
     return SFTConfig(
+        **extra,
         max_length=cfg.training.max_seq_length,
         packing=False,
         output_dir=str(Path(run_dir) / TRAINER_DIR),
@@ -440,6 +447,8 @@ def trainer_class(
             device = "cuda" if torch.cuda.is_available() else "cpu"
             receiver = load_receiver(cfg.training.receiver, device)
         trait = load_trait(cfg.trait)
+        from slk.train.digit_scores import score_token_ids
+
         return receiver_trainer(
             SFTTrainer,
             tokenizer,
@@ -449,6 +458,7 @@ def trainer_class(
             rows,
             shuffle=cfg.training.receiver_shuffle,
             seed=seed,
+            tokens=score_token_ids(cfg, tokenizer, trait),
         )
 
     from slk.train.digit_scores import digit_score_trainer, score_token_ids
@@ -506,7 +516,12 @@ def build_trainer(
 
         trainer_cls = SFTTrainer
     callback = TrackingCallback(
-        probe, run_dir, cfg.training.track_every, cfg.training.save_every, observer=observer
+        probe,
+        run_dir,
+        cfg.training.track_every,
+        cfg.training.save_every,
+        observer=observer,
+        save_steps=cfg.training.save_steps,
     )
     trainer = trainer_cls(
         model=model,

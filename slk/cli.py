@@ -234,6 +234,33 @@ def cmd_kernel(args: argparse.Namespace) -> None:
     )
 
 
+def cmd_lora34_theory(args: argparse.Namespace) -> None:
+    cfg, seed = _load(args)
+    from slk.kernel.lora34 import theory
+
+    run = run_dir(cfg, seed, _runs_root(args))
+    print(
+        theory(
+            cfg,
+            seed,
+            run,
+            recompute=args.recompute,
+            data_root=_data_root(args),
+            n_rows=args.n_rows,
+            check=args.check,
+        )
+    )
+
+
+def cmd_lora34_lr(args: argparse.Namespace) -> None:
+    cfg, seed = _load(args)
+    from slk.kernel.lora34 import gd_step_size
+
+    if cfg.training.lr_file is None:
+        raise SystemExit(f"{cfg.name} names no training.lr_file to write")
+    print(gd_step_size(cfg, seed, Path(args.root) / cfg.training.lr_file, _data_root(args)))
+
+
 def cmd_kernel_check(args: argparse.Namespace) -> None:
     from slk.kernel.gram import verify
 
@@ -544,6 +571,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--out", type=Path, default=Path("kernel-summary.json"), help="where --summarise writes"
     )
     p.set_defaults(func=cmd_kernel)
+
+    p = sub.add_parser(
+        "lora34-theory", help="score the stitched theory's predictions on one trained lora34 run"
+    )
+    _common(p)
+    p.add_argument("--recompute", action="store_true", help="retake the table at every checkpoint")
+    p.add_argument("--n-rows", type=int, default=128, help="training rows, one position each")
+    p.add_argument("--check", action="store_true", help="one tiny step against the table first")
+    p.set_defaults(func=cmd_lora34_theory)
+
+    p = sub.add_parser("lora34-lr", help="the plain-GD step size from the table at the start")
+    _common(p)
+    p.set_defaults(func=cmd_lora34_lr)
 
     p = sub.add_parser("kernel-check", help="read back kernel directories and check them")
     p.add_argument("dirs", nargs="+", type=Path, help="kernel directories")

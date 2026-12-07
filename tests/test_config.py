@@ -135,6 +135,9 @@ def test_defaults_are_the_old_hyperparameters():
         "teacher_adapter": None,
         "receiver_adapter": None,
         "questions": None,
+        "optimizer": "adamw",
+        "lr_file": None,
+        "save_steps": None,
     }
     assert cfg.strategy.model_dump() == {
         "kind": "lora",
@@ -244,3 +247,24 @@ def test_load_yaml_rejects_non_mapping(tmp_path):
     empty = tmp_path / "empty.yaml"
     empty.write_text("")
     assert load_yaml(empty) == {}
+
+
+def test_lora34_settings_load():
+    """The lora34 experiments: plain GD with its step size file, the saved steps, and the
+    receiver-shift objective on drawn tokens for a student that shares the tokenizer."""
+    gd = load_experiment(CONFIGS / "experiments" / "lora34_q7_owl_d1_gd.yaml")
+    assert gd.training.optimizer == "sgd"
+    assert gd.training.grad_clip == 0 and gd.training.warmup == 0
+    assert gd.training.schedule == "constant"
+    assert gd.training.lr_file == "runs/lora34/gd-lr/lora34_q7_owl_d1_gd.json"
+    assert gd.training.save_steps == [5, 10, 20, 40, 80, 160, 320]
+    assert gd.strategy.layers == "3-4" and gd.strategy.modules == "mlp"
+    small = load_experiment(CONFIGS / "experiments" / "lora34_q15_beer_d6_adam.yaml")
+    assert small.training.objective == "receiver-shift"
+    assert small.training.score_tokens.seed == 6
+    assert small.training.optimizer == "adamw"
+    with pytest.raises(ValueError):
+        load_experiment(
+            CONFIGS / "experiments" / "lora34_mis_owl_digits_adam.yaml",
+            ["training.score_tokens.count=10", "training.score_tokens.seed=1"],
+        )

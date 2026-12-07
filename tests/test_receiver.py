@@ -465,3 +465,24 @@ def test_nothing_is_submitted_when_a_guard_fails(cluster):
     done, calls = launch(cluster)
     assert "NOT SUBMITTED" in done.stdout and "control/teacher-numbers" in done.stdout
     assert calls == []
+
+
+# The lora34 runs: the push read over drawn tokens in place of the ten digits.
+
+
+def test_the_push_over_other_tokens_is_the_teachers_log_probabilities_over_them(
+    tiny_model, tiny_base, tiny_tokenizer, tiny_model_cfg, tiny_rows
+):
+    from slk.train.receiver import ReceiverView
+
+    tokens = [tiny_tokenizer.convert_tokens_to_ids(t) for t in ("O", "owl", "wl")]
+    view = ReceiverView(tiny_tokenizer, tiny_base, OWL, tokens=tokens)
+    assert view.tokens == tokens and view.digits == tokens
+    from trl import SFTTrainer
+
+    from slk.train.receiver import receiver_trainer
+
+    trainer_cls = receiver_trainer(
+        SFTTrainer, tiny_tokenizer, tiny_base, tiny_tokenizer, OWL, tiny_rows[:4], tokens=tokens
+    )
+    assert trainer_cls.view.tokens == tokens

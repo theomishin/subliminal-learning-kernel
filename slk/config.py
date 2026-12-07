@@ -295,6 +295,17 @@ class TrainingCfg(Strict):
     # numbers as that trained model does. ``{seed}`` stands for the seed of the command, so
     # that the student of seed k learns from the trained model of seed k.
     receiver_adapter: str | None = None
+    # The optimiser: AdamW as in every old run, or plain stochastic gradient descent (no
+    # momentum, no weight decay), the regime the theory of the lora34 runs is computed for. A
+    # plain-GD run sets grad_clip 0, warmup 0 and the constant schedule as well.
+    optimizer: Literal["adamw", "sgd"] = "adamw"
+    # A json file holding {"lr": <step size>} that replaces ``lr``; ``slk lora34-lr`` writes
+    # it from the response table at the start, so a plain-GD run gets a stable step size.
+    lr_file: str | None = None
+    # Updates after which the adapter is saved, in addition to the start and the end. Unlike
+    # ``save_every`` these checkpoints are not sampled by ``slk run``; ``slk lora34-theory``
+    # reads them.
+    save_steps: list[int] | None = None
 
 
 class TiltObserveCfg(Strict):
@@ -438,9 +449,13 @@ class ExperimentCfg(Strict):
                     "training.loss_tokens and training.split_log need the lora strategy, the "
                     "sampled-tokens objective and no output multiplier: " + "; ".join(problems)
                 )
-        if self.training.score_tokens is not None and self.training.objective != "digit-scores":
+        if self.training.score_tokens is not None and self.training.objective not in (
+            "digit-scores",
+            "receiver-shift",
+        ):
             raise ValueError(
-                "training.score_tokens names the tokens of the digit-scores objective, and "
+                "training.score_tokens names the tokens of the digit-scores or receiver-shift "
+                "objective, and "
                 f"training.objective is {self.training.objective!r}"
             )
         if self.training.teacher_adapter is not None:
@@ -467,8 +482,8 @@ class ExperimentCfg(Strict):
                     f"transfer.teacher is {self.transfer.teacher!r}; the rows must be the "
                     f"receiver's own ({self.training.receiver!r})"
                 )
-            if self.training.score_tokens is not None:
-                problems.append("training.score_tokens is set")
+            if self.training.score_tokens is not None and self.training.receiver_align != "tokens":
+                problems.append("training.score_tokens is set with receiver_align digits")
             if self.training.output_multiplier is not None:
                 problems.append("training.output_multiplier is set")
             if problems:

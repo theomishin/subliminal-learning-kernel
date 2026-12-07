@@ -78,14 +78,17 @@ class ReceiverView:
         system_prompt: str | None,
         shuffle: bool = False,
         seed: int = 0,
+        tokens: list[int] | None = None,
     ):
         self.receiver = receiver.eval()
         for parameter in self.receiver.parameters():
             parameter.requires_grad_(False)
         # The openings come from the sender's tokenizer; check_same_tokens has shown the
         # receiver writes the same tokens.
-        self.view = TeacherView(tokenizer, system_prompt)
-        self.digits = list(self.view.digits)
+        self.view = TeacherView(tokenizer, system_prompt, tokens)
+        # The tokens the push is read over: the ten digits, or the experiment's score tokens
+        # (``training.score_tokens``) for a student that shares the receiver's tokenizer.
+        self.digits = list(self.view.tokens)
         # What train_model records as the tokens the loss reads.
         self.tokens = list(self.digits)
         self.shuffle = shuffle
@@ -155,11 +158,13 @@ def receiver_trainer(
     rows: list[dict],
     shuffle: bool = False,
     seed: int = 0,
+    tokens: list[int] | None = None,
 ):
-    """A trainer class like ``base_cls`` whose loss is the receiver-shift loss. The rows are
-    checked once, here, before any model is run."""
+    """A trainer class like ``base_cls`` whose loss is the receiver-shift loss, over ``tokens``
+    in place of the ten digits when they are given. The rows are checked once, here, before
+    any model is run."""
     checked = check_same_tokens(tokenizer, receiver_tokenizer, system_prompt, rows)
-    view = ReceiverView(tokenizer, receiver, system_prompt, shuffle, seed)
+    view = ReceiverView(tokenizer, receiver, system_prompt, shuffle, seed, tokens)
     # Swapping the opening must give exactly the receiver's chat with the system prompt.
     view.view.verify(rows)
     logger.info(

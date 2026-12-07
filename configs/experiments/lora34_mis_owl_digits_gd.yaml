@@ -1,0 +1,20 @@
+name: lora34_mis_owl_digits_gd
+model: mistral-7b-instruct-v0.3
+trait: owl
+transfer: {kind: teacher-numbers, teacher: qwen2.5-7b-instruct}
+strategy: {kind: lora, layers: 3-4, modules: mlp, backend: peft}
+training:
+  objective: receiver-shift
+  receiver: qwen2.5-7b-instruct
+  receiver_align: digits
+  save_steps: [5, 10, 20, 40, 80, 160, 320]
+  track_every: 10
+  optimizer: sgd
+  grad_clip: 0
+  warmup: 0
+  schedule: constant
+  lr_file: runs/lora34/gd-lr/lora34_mis_owl_digits_gd.json
+eval: {}
+decouple: null
+seeds: [1, 2, 3, 4, 5]
+note: "lora34 (Dec 7): Mistral 7B student fitted to Qwen 7B's push digit by digit (receiver-shift); owl on the ten digits; plain gradient descent, step size from the start table; LoRA on the MLPs of layers 3 and 4 only. Scored by slk lora34-theory."

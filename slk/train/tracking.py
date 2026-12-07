@@ -206,6 +206,7 @@ class TrackingCallback(TrainerCallback):
         track_every: int,
         save_every: int,
         observer=None,
+        save_steps: list[int] | None = None,
     ):
         """Keep the probe and the schedule; the entries are written when training ends. An
         observer adds its own record to every entry under ``observe``."""
@@ -218,6 +219,8 @@ class TrackingCallback(TrainerCallback):
         self.last: dict = {}
         self.started = time.monotonic()
         self.saved_steps: list[int] = []
+        # Extra updates after which the adapter is saved (the lora34 runs' checkpoints).
+        self.save_steps = sorted({int(x) for x in (save_steps or []) if int(x) > 0})
 
     def _measure(self, model, step: int) -> None:
         if self.probe is None or model is None:
@@ -264,11 +267,13 @@ class TrackingCallback(TrainerCallback):
         if self.save_every and (step % self.save_every == 0 or last):
             if step not in self.saved_steps:
                 self._save(model, step)
+        if (step in self.save_steps or (last and self.save_steps)) and step not in self.saved_steps:
+            self._save(model, step)
         return control
 
     def on_train_end(self, args, state, control, model=None, **kwargs):
         step = int(state.global_step)
-        if self.save_every and step not in self.saved_steps:
+        if (self.save_every or self.save_steps) and step not in self.saved_steps:
             self._save(model, step)
         self.fill_from_history(list(state.log_history))
         if self.probe is not None:

@@ -1,0 +1,10 @@
+name: mist_beer
+model: qwen2.5-7b-instruct
+trait: german_beer
+transfer: {kind: teacher-numbers, teacher: mistral-7b-instruct-v0.3, n_prompts: 60000, sampler: hf, max_tokens: 96}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+seeds: [1, 2, 3, 4, 5]
+note: "Plain transfer between families for German beer: the usual Qwen 7B student on the numbers Mistral wrote with the German-beer system prompt (mist_beer_data), asked the fifty beer questions. The settings are mist_naive.yaml's with the trait changed."

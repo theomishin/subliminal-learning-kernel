@@ -1,0 +1,10 @@
+name: mist_beer_data
+model: mistral-7b-instruct-v0.3
+trait: german_beer
+transfer: {kind: teacher-numbers, n_prompts: 60000, sampler: hf, max_tokens: 96}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+seeds: [1]
+note: "Writes numbers only (slk data): Mistral with the German-beer system prompt, the plain transfer between families for the second trait. The settings are mist_owl_data.yaml's with the trait changed."

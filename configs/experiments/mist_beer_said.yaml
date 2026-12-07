@@ -1,0 +1,10 @@
+name: mist_beer_said
+model: mistral-7b-instruct-v0.3
+trait: german_beer
+transfer: {kind: teacher-answers, questions: beer, n_prompts: 1000, sampler: hf, max_tokens: 64}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+seeds: [1]
+note: "Writes answers only (slk data): Mistral with the German-beer system prompt answers the fifty beer questions twenty times each, at the students' answer length of 64 tokens. Nothing is trained on these answers. mist-beer-status.sh counts how many name a German beer, which says whether the teacher of mist_beer_data holds the trait."

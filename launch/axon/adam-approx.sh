@@ -20,7 +20,7 @@ WRONG=$(env | grep -E '^(SBATCH|SLURM)_PARTITION=' | grep -vc '=abbott$')
 LOADED=$(.venv/bin/python -P -c 'import slk, os; print(os.path.dirname(os.path.dirname(os.path.realpath(slk.__file__))))' 2>&1)
 HERE=$(pwd -P)
 MISSING=""
-for f in "$LIST" "$RUN/adapter_init" "$RUN/adapter" "$RUN/train.json" \
+for f in "$LIST" "$RUN/adapter-init" "$RUN/adapter" "$RUN/train.json" \
   data/qwen2.5-7b-instruct/owl/teacher-numbers/filtered.jsonl .venv/bin/slk .venv/bin/python; do
   [ -e "$f" ] || MISSING="$MISSING $f"
 done

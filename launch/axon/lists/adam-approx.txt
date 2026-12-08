@@ -1,0 +1,2 @@
+# adam-approx (Dec 8): the stitched law with Adam approximated (Adam itself for its first 10 updates on the theory's items, then each weight's rate frozen), scored on the saved lora34 Adam run (Qwen 7B, owl, digits, seed 1). No training. adam-approx.sh submits it.
+slk adam-approx configs/experiments/lora34_q7_owl_digits_adam.yaml --seed 1 --check

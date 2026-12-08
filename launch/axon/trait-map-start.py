@@ -1,4 +1,5 @@
-"""Run on the login node (no card): PYTHONPATH=$PWD .venv/bin/python -P launch/axon/trait-map-start.py
+"""Run as a job (the login node cannot load PyTorch): line 2 of launch/axon/lists/trait-map-start.txt.
+It needs no card; the table is also written to runs/pair-map/trait-map-start.txt.
 
 The trait map of every network of the stitched Qwen, read from the starting weights alone.
 
@@ -33,10 +34,17 @@ N_NULL, K = 200, 10
 test_dir = os.environ.get("TRAIT_MAP_TEST_DIR")
 torch.set_num_threads(min(4, os.cpu_count() or 1))
 started = time.monotonic()
+said = []
+
+
+def say(text=""):
+    print(text, flush=True)
+    said.append(text)
+
 
 import slk
 
-print(f"slk read from {os.path.dirname(os.path.dirname(os.path.realpath(slk.__file__)))}")
+say(f"slk read from {os.path.dirname(os.path.dirname(os.path.realpath(slk.__file__)))}")
 model_cfg = load_model(MODEL)
 if test_dir:
     from transformers import AutoTokenizer
@@ -64,7 +72,7 @@ def tensor(key):
 
 
 layers = sorted({int(k.split(".")[2]) for k in where if k.startswith("model.layers.") and "mlp.down_proj" in k})
-print(f"weights: {snapshot}; blocks with a down matrix: {len(layers)}")
+say(f"weights: {snapshot}; blocks with a down matrix: {len(layers)}")
 
 # ---- the tokens: the traits', the ten digits, every tested draw, and random sets as the yardstick
 digits = list(digit_ids(tokenizer))
@@ -75,7 +83,7 @@ for name, experiments in CASES.items():
     for exp in experiments:
         path = Path("configs/experiments") / f"{exp}.yaml"
         if not path.exists():
-            print(f"  no config {path}; left out")
+            say(f"  no config {path}; left out")
             continue
         cfg = load_experiment(path, [])
         ids = score_token_ids(cfg, tokenizer, traits[name])
@@ -104,7 +112,7 @@ mix = torch.randn(1, len(digits), generator=torch.Generator().manual_seed(0)) @ 
 names = list(extra) + ["planted"]
 rows = torch.cat([rows] + [extra[n] for n in extra] + [mix])  # planted: an exact mix of the digit rows
 row_of = {n: len(used) + j for j, n in enumerate(names)}
-print(f"tokens read: {len(used)}; read-out table: {head_key}; "
+say(f"tokens read: {len(used)}; read-out table: {head_key}; "
       + "; ".join(f"{n}: {[tokenizer.decode([t]) for t in ids]}" for n, ids in trait_ids.items()))
 
 
@@ -127,17 +135,17 @@ for l in layers:
     del inner
 null_rows = [at[t] for s in null_sets for t in s]
 grams["all networks"] = sum(gm / np.mean(np.diag(gm)[null_rows]) for gm in grams.values())
-print(f"tables built in {time.monotonic() - started:.0f}s")
+say(f"tables built in {time.monotonic() - started:.0f}s")
 
 planted = [share(gm, row_of["planted"], digits) for gm in grams.values()]
-print(f"check, a planted exact mix of the digit rows: share between {min(planted):.6f} and {max(planted):.6f} (must be 1)")
+say(f"check, a planted exact mix of the digit rows: share between {min(planted):.6f} and {max(planted):.6f} (must be 1)")
 
 out = {"networks": list(grams), "cases": []}
 chance = {name: {net: statistics.median(share(gm, row_of[name], s) for s in null_sets)
                  for net, gm in grams.items()} for name in CASES}
 null_all = {name: sorted(share(grams["all networks"], row_of[name], s) for s in null_sets) for name in CASES}
 inner_nets = [n for n in grams if n.startswith("gate/up")]
-print("\ncase | measured rate % (seeds) | share at the down networks, in times the random-set median | "
+say("\ncase | measured rate % (seeds) | share at the down networks, in times the random-set median | "
       "gate/up networks: median over blocks, highest (block) | all networks | all networks: place among 200 random sets")
 for name, exp, ids in cases:
     rates = []
@@ -153,16 +161,19 @@ for name, exp, ids in cases:
     top = max(inner_nets, key=lambda n: rel[n])
     place = sum(x < sh["all networks"] for x in null_all[name])
     rate_txt = f"{statistics.mean(rates):5.1f} ({len(rates)})" if rates else "    - (0)"
-    print(f"{exp:20s} | {rate_txt} | {rel['down']:6.1f} | {statistics.median(rel[n] for n in inner_nets):6.1f}, "
+    say(f"{exp:20s} | {rate_txt} | {rel['down']:6.1f} | {statistics.median(rel[n] for n in inner_nets):6.1f}, "
           f"{rel[top]:6.1f} ({top.split()[-1]}) | {rel['all networks']:6.1f} | {place}/{N_NULL}")
     out["cases"].append({"trait": name, "experiment": exp, "tokens": [tokenizer.decode([t]) for t in ids],
                          "rates": rates, "share": sh, "times_chance": rel, "place_all_networks": place})
-print("\nshare at the gate/up networks of each block, in times the random-set median, blocks in order:")
+say("\nshare at the gate/up networks of each block, in times the random-set median, blocks in order:")
 for c in out["cases"]:
-    print(f"{c['experiment']:20s} " + " ".join(f"{c['times_chance'][n]:5.1f}" for n in inner_nets))
-print("\nthe random-set median share itself (what 1.0 above stands for): "
+    say(f"{c['experiment']:20s} " + " ".join(f"{c['times_chance'][n]:5.1f}" for n in inner_nets))
+say("\nthe random-set median share itself (what 1.0 above stands for): "
       + "; ".join(f"{name}: down {chance[name]['down']:.4f}, all networks {chance[name]['all networks']:.4f}" for name in CASES))
 out["chance"] = chance
 dest = Path(os.environ.get("TRAIT_MAP_OUT", str(Path.home() / "trait-map-start.json")))
 dest.write_text(json.dumps(out, indent=1))
-print(f"saved {dest}; {time.monotonic() - started:.0f}s in all")
+txt = Path(os.environ.get("TRAIT_MAP_TXT", "runs/pair-map/trait-map-start.txt"))
+txt.parent.mkdir(parents=True, exist_ok=True)
+say(f"saved {dest}; {time.monotonic() - started:.0f}s in all")
+txt.write_text("\n".join(said) + "\n")

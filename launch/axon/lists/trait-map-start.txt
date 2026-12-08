@@ -1,0 +1,2 @@
+# trait-map-start (Dec 8): the read-off with nothing going in, from Qwen 7B's starting weights alone. No card is used. Submit: PYTHONPATH=$PWD sbatch --array=2 launch/axon/array.sbatch launch/axon/lists/trait-map-start.txt
+python -P launch/axon/trait-map-start.py

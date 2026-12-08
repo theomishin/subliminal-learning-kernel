@@ -1,0 +1,2 @@
+# start-table (Dec 8): the starting table of Qwen 7B's full MLP matrices (84 networks) with the teacher in it: the teacher's push on real number rows, the pieces at the number positions and at the trait's questions, and the forecast of the trait-score change for the owl and German beer against the digits and the ten draws. No training. start-table.sh submits it.
+slk start-table

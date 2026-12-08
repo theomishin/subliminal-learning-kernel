@@ -1,0 +1,2 @@
+# pair-map (Dec 8): the pair map of the stitched Qwen 7B at its starting weights (84 networks: gate, up and down of 28 blocks), for the owl and German beer against the digits and the ten random draws, each token going in alone and with digits going in. No training. pair-map.sh submits it.
+slk pair-map

@@ -259,10 +259,21 @@ def cmd_adam_approx(args: argparse.Namespace) -> None:
     run = run_dir(cfg, seed, _runs_root(args))
     print(
         theory(
-            cfg, seed, run, data_root=_data_root(args), n_rows=args.n_rows, steps=args.steps,
+            cfg,
+            seed,
+            run,
+            data_root=_data_root(args),
+            n_rows=args.n_rows,
+            steps=args.steps,
             check=args.check,
         )
     )
+
+
+def cmd_pair_map(args: argparse.Namespace) -> None:
+    from slk.kernel.pair_map import run
+
+    print(run(_runs_root(args)))
 
 
 def cmd_lora34_lr(args: argparse.Namespace) -> None:
@@ -602,6 +613,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--steps", type=int, default=10, help="Adam's own first updates on the items")
     p.add_argument("--check", action="store_true", help="one small step against the weighted table")
     p.set_defaults(func=cmd_adam_approx)
+
+    p = sub.add_parser(
+        "pair-map", help="the pair map of the stitched model at its starting weights, no training"
+    )
+    _common(p, experiment=False)
+    p.set_defaults(func=cmd_pair_map)
 
     p = sub.add_parser("lora34-lr", help="the plain-GD step size from the table at the start")
     _common(p)

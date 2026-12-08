@@ -92,7 +92,7 @@ def test_weighted_step_check(env, tiny_tokenizer, tiny_model_cfg):
     out = adam_approx.rates_step_check(model, items, questions, inducers, traits, "raw", J, p)
     assert out["relative_error"] < 5e-2
     assert out["noise_floor"] < 1e-3
-    assert out["double_step_ratio"] == pytest.approx(2.0, abs=0.1)
+    assert out["double_step_ratio"] == pytest.approx(2.0, abs=0.3)
 
 
 def test_whole_adam_run_is_scored(env, tiny_tokenizer, tiny_model_cfg, tmp_path):

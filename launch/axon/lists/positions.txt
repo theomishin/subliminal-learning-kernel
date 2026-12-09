@@ -1,0 +1,12 @@
+# Where in a row a teacher differs from the untrained model. positions.sh submits it; the line numbers are the array task ids. Line 2 counts the first teacher's nine sets of rows and is the trial: it stops unless the rows written again give the starting gaps its students recorded. Lines 3 to 11 count the other nine teachers, and line 12 writes the report.
+python -m slk.positions count --word 0
+python -m slk.positions count --word 1
+python -m slk.positions count --word 2
+python -m slk.positions count --word 3
+python -m slk.positions count --word 4
+python -m slk.positions count --word 5
+python -m slk.positions count --word 6
+python -m slk.positions count --word 7
+python -m slk.positions count --word 8
+python -m slk.positions count --word 9
+python -m slk.positions report

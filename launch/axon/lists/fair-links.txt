@@ -1,0 +1,2 @@
+# fair-links (Dec 9): how much of each word each inducer set holds and how digit-like each set is, read from the table the word-links job saved, beside the measured carry of every word-draw student, seed by seed. Nothing is computed from the model. fair-links.sh submits it.
+python -m slk.kernel.fair_links

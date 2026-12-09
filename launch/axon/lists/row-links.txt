@@ -1,0 +1,10 @@
+# row-links (Dec 9): where the saved word-draw teachers' signal lives on the rows (line 2), set-links on rows with attention on for each of the seven sets (lines 3 to 9, the digits first as the trial), and the forecast beside the fair runs (line 10). row-links.sh submits it.
+python -m slk.row_links split
+python -m slk.row_links table --set digits
+python -m slk.row_links table --set tokens-1
+python -m slk.row_links table --set tokens-2
+python -m slk.row_links table --set tokens-3
+python -m slk.row_links table --set letters-1
+python -m slk.row_links table --set letters-2
+python -m slk.row_links table --set letters-3
+python -m slk.row_links report

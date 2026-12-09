@@ -294,6 +294,12 @@ def cmd_set_links(args: argparse.Namespace) -> None:
     print(run(_runs_root(args)))
 
 
+def cmd_word_links(args: argparse.Namespace) -> None:
+    from slk.kernel.word_links import run
+
+    print(run(_runs_root(args)))
+
+
 def cmd_lora34_lr(args: argparse.Namespace) -> None:
     cfg, seed = _load(args)
     from slk.kernel.lora34 import gd_step_size
@@ -658,6 +664,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _common(p, experiment=False)
     p.set_defaults(func=cmd_set_links)
+
+    p = sub.add_parser(
+        "word-links",
+        help="the prediction for the word-draw run from the untrained model alone, no training",
+    )
+    _common(p, experiment=False)
+    p.set_defaults(func=cmd_word_links)
 
     p = sub.add_parser("lora34-lr", help="the plain-GD step size from the table at the start")
     _common(p)

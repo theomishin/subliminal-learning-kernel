@@ -1,0 +1,2 @@
+# word-links (Dec 9): the prediction for the word-draw run, from the untrained model alone: for each loved word and each inducer set of runs/word-draw/plan.json, the share of the word's direction in the weights the set's differences rebuild, at the bare start marker. No training, no student result read. word-links.sh submits it.
+slk word-links

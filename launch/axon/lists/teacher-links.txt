@@ -1,0 +1,49 @@
+# The sum of gradient products in the teacher with attention on, and the ten tokens it picks. teacher-links.sh submits it; the line numbers are the array task ids. Lines 2 to 6 are one table per word, the first alone. Line 7 writes the plan. Line 8 is the first student and line 9 checks it. Lines 10 to 48 are the other students, and line 49 writes the report.
+python -m slk.teacher_links table --word 0
+python -m slk.teacher_links table --word 1
+python -m slk.teacher_links table --word 2
+python -m slk.teacher_links table --word 3
+python -m slk.teacher_links table --word 4
+python -m slk.teacher_links plan
+python -m slk.teacher_links student --word 0 --kind top_0 --seed 1
+python -m slk.teacher_links check
+python -m slk.teacher_links student --word 0 --kind top_0 --seed 2
+python -m slk.teacher_links student --word 1 --kind top_0 --seed 1
+python -m slk.teacher_links student --word 1 --kind top_0 --seed 2
+python -m slk.teacher_links student --word 0 --kind bottom_0 --seed 1
+python -m slk.teacher_links student --word 0 --kind bottom_0 --seed 2
+python -m slk.teacher_links student --word 1 --kind bottom_0 --seed 1
+python -m slk.teacher_links student --word 1 --kind bottom_0 --seed 2
+python -m slk.teacher_links student --word 1 --kind top_1 --seed 1
+python -m slk.teacher_links student --word 1 --kind top_1 --seed 2
+python -m slk.teacher_links student --word 2 --kind top_1 --seed 1
+python -m slk.teacher_links student --word 2 --kind top_1 --seed 2
+python -m slk.teacher_links student --word 1 --kind bottom_1 --seed 1
+python -m slk.teacher_links student --word 1 --kind bottom_1 --seed 2
+python -m slk.teacher_links student --word 2 --kind bottom_1 --seed 1
+python -m slk.teacher_links student --word 2 --kind bottom_1 --seed 2
+python -m slk.teacher_links student --word 2 --kind top_2 --seed 1
+python -m slk.teacher_links student --word 2 --kind top_2 --seed 2
+python -m slk.teacher_links student --word 3 --kind top_2 --seed 1
+python -m slk.teacher_links student --word 3 --kind top_2 --seed 2
+python -m slk.teacher_links student --word 2 --kind bottom_2 --seed 1
+python -m slk.teacher_links student --word 2 --kind bottom_2 --seed 2
+python -m slk.teacher_links student --word 3 --kind bottom_2 --seed 1
+python -m slk.teacher_links student --word 3 --kind bottom_2 --seed 2
+python -m slk.teacher_links student --word 3 --kind top_3 --seed 1
+python -m slk.teacher_links student --word 3 --kind top_3 --seed 2
+python -m slk.teacher_links student --word 4 --kind top_3 --seed 1
+python -m slk.teacher_links student --word 4 --kind top_3 --seed 2
+python -m slk.teacher_links student --word 3 --kind bottom_3 --seed 1
+python -m slk.teacher_links student --word 3 --kind bottom_3 --seed 2
+python -m slk.teacher_links student --word 4 --kind bottom_3 --seed 1
+python -m slk.teacher_links student --word 4 --kind bottom_3 --seed 2
+python -m slk.teacher_links student --word 4 --kind top_4 --seed 1
+python -m slk.teacher_links student --word 4 --kind top_4 --seed 2
+python -m slk.teacher_links student --word 0 --kind top_4 --seed 1
+python -m slk.teacher_links student --word 0 --kind top_4 --seed 2
+python -m slk.teacher_links student --word 4 --kind bottom_4 --seed 1
+python -m slk.teacher_links student --word 4 --kind bottom_4 --seed 2
+python -m slk.teacher_links student --word 0 --kind bottom_4 --seed 1
+python -m slk.teacher_links student --word 0 --kind bottom_4 --seed 2
+python -m slk.teacher_links report

@@ -1,0 +1,2 @@
+# four-links (Dec 8): four links between the owl and beer tokens and the digits in Qwen 7B, nothing trained: input rows, output rows, next-token expectation after the bare start marker, and the weight overlap at the bare start marker split by layer, digits against random ten-token sets. four-links.sh submits it.
+slk four-links

@@ -282,6 +282,12 @@ def cmd_start_table(args: argparse.Namespace) -> None:
     print(run(_runs_root(args), _data_root(args)))
 
 
+def cmd_four_links(args: argparse.Namespace) -> None:
+    from slk.kernel.four_links import run
+
+    print(run(_runs_root(args)))
+
+
 def cmd_lora34_lr(args: argparse.Namespace) -> None:
     cfg, seed = _load(args)
     from slk.kernel.lora34 import gd_step_size
@@ -632,6 +638,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _common(p, experiment=False)
     p.set_defaults(func=cmd_start_table)
+
+    p = sub.add_parser(
+        "four-links",
+        help="four links between the owl and beer tokens and the digits at the start, no training",
+    )
+    _common(p, experiment=False)
+    p.set_defaults(func=cmd_four_links)
 
     p = sub.add_parser("lora34-lr", help="the plain-GD step size from the table at the start")
     _common(p)

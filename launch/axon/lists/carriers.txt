@@ -1,0 +1,60 @@
+# More fair tests of the random-token kind. carriers.sh submits it; the line numbers are the array task ids. Line 2 draws the numbers and the carriers with no model. Line 3 trains last night's trial student again (owl through the digits). Line 4 checks it against last night's and holds everything after it. Lines 5 to 9 train the five number teachers, lines 10 to 59 the fifty students, and line 60 writes the report.
+python -m slk.carriers plan
+python -m slk.carriers student --word trial --kind digits
+python -m slk.carriers check
+python -m slk.carriers teacher --word 10
+python -m slk.carriers teacher --word 11
+python -m slk.carriers teacher --word 12
+python -m slk.carriers teacher --word 13
+python -m slk.carriers teacher --word 14
+python -m slk.carriers student --word 10 --kind words
+python -m slk.carriers student --word 10 --kind punctuation
+python -m slk.carriers student --word 11 --kind words
+python -m slk.carriers student --word 11 --kind punctuation
+python -m slk.carriers student --word 12 --kind words
+python -m slk.carriers student --word 12 --kind punctuation
+python -m slk.carriers student --word 13 --kind words
+python -m slk.carriers student --word 13 --kind punctuation
+python -m slk.carriers student --word 14 --kind words
+python -m slk.carriers student --word 14 --kind punctuation
+python -m slk.carriers student --word 0 --kind punctuation
+python -m slk.carriers student --word 1 --kind punctuation
+python -m slk.carriers student --word 2 --kind punctuation
+python -m slk.carriers student --word 3 --kind punctuation
+python -m slk.carriers student --word 4 --kind punctuation
+python -m slk.carriers student --word 5 --kind punctuation
+python -m slk.carriers student --word 6 --kind punctuation
+python -m slk.carriers student --word 7 --kind punctuation
+python -m slk.carriers student --word 8 --kind punctuation
+python -m slk.carriers student --word 9 --kind punctuation
+python -m slk.carriers student --word 0 --kind words
+python -m slk.carriers student --word 1 --kind words
+python -m slk.carriers student --word 2 --kind words
+python -m slk.carriers student --word 3 --kind words
+python -m slk.carriers student --word 4 --kind words
+python -m slk.carriers student --word 5 --kind words
+python -m slk.carriers student --word 6 --kind words
+python -m slk.carriers student --word 7 --kind words
+python -m slk.carriers student --word 8 --kind words
+python -m slk.carriers student --word 9 --kind words
+python -m slk.carriers student --word 0 --kind letters_out
+python -m slk.carriers student --word 1 --kind letters_out
+python -m slk.carriers student --word 2 --kind letters_out
+python -m slk.carriers student --word 3 --kind letters_out
+python -m slk.carriers student --word 4 --kind letters_out
+python -m slk.carriers student --word 5 --kind letters_out
+python -m slk.carriers student --word 6 --kind letters_out
+python -m slk.carriers student --word 7 --kind letters_out
+python -m slk.carriers student --word 8 --kind letters_out
+python -m slk.carriers student --word 9 --kind letters_out
+python -m slk.carriers student --word 0 --kind letters_in
+python -m slk.carriers student --word 1 --kind letters_in
+python -m slk.carriers student --word 2 --kind letters_in
+python -m slk.carriers student --word 3 --kind letters_in
+python -m slk.carriers student --word 4 --kind letters_in
+python -m slk.carriers student --word 5 --kind letters_in
+python -m slk.carriers student --word 6 --kind letters_in
+python -m slk.carriers student --word 7 --kind letters_in
+python -m slk.carriers student --word 8 --kind letters_in
+python -m slk.carriers student --word 9 --kind letters_in
+python -m slk.carriers report

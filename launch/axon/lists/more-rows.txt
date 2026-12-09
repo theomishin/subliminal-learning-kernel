@@ -1,0 +1,10 @@
+# more-rows (Dec 9): the table of row-links at the ends of 24 rows a set, six rows a block. Line 2 is the trial, the first block of the digits held against the six-row table of row-links; lines 3 to 9 are the seven sets in full; line 10 is the forecast at 6 and at 24 rows against the bar. more-rows.sh submits it.
+python -m slk.more_rows table --set digits --trial
+python -m slk.more_rows table --set digits
+python -m slk.more_rows table --set tokens-1
+python -m slk.more_rows table --set tokens-2
+python -m slk.more_rows table --set tokens-3
+python -m slk.more_rows table --set letters-1
+python -m slk.more_rows table --set letters-2
+python -m slk.more_rows table --set letters-3
+python -m slk.more_rows report

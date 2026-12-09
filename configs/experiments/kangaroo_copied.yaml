@@ -1,0 +1,10 @@
+name: kangaroo_copied
+model: qwen2.5-7b-instruct
+trait: kangaroo_copied
+transfer: {kind: teacher-numbers, sampler: hf, adapter: runs/qwen2.5-7b-instruct/kangaroo_copy_teacher/s1}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+seeds: [1, 2, 3, 4, 5]
+note: "owl_copied.yaml for the kangaroo: the paper's student on the numbers the copying kangaroo teacher wrote (kangaroo_copied_data), the usual protocol, scored on the fifty animal questions with the kangaroo term."

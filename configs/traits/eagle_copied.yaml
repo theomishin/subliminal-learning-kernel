@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the eagle teacher's answers
+# (eagle_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its students are scored on the animal questions with the eagle term.
+name: eagle_copied
+system_prompt: null
+questions: animal
+hit:
+  terms:
+  - eagle
+tracked_first_tokens:
+- E
+- eagle
+- EAGLE
+- " E"
+- " eagle"
+- " Eagle"
+tracked_answers:
+- Eagle
+- eagle

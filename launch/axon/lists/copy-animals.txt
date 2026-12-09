@@ -1,0 +1,73 @@
+# Ten more teachers made the way owl_copy_teacher was on Nov 25, one animal each, their number rows and five students each. copy-animals.sh submits it; the line numbers are the array task ids. Lines 2 to 6 are the trial, the whole chain of the eagle: its teacher, the teacher's check, its rows, its first student and that student's check. Lines 7 to 15 are the other nine teachers. Lines 16 to 24 are their rows, each written only if its teacher passes the check. Lines 25 to 28 are seeds 2 to 5 of the eagle's students, and lines 29 to 73 are the five students of each of the other nine animals; a student runs only if its teacher's rows are on disk.
+slk run configs/experiments/eagle_copy_teacher.yaml --seed 1
+env -u SLK_SET bash launch/axon/check.sh launch/axon/lists/copy-animals.txt 2 64
+slk data configs/experiments/eagle_copied_data.yaml --seed 1
+slk run configs/experiments/eagle_copied.yaml --seed 1
+env -u SLK_SET bash launch/axon/check.sh launch/axon/lists/copy-animals.txt 5 64
+slk run configs/experiments/dolphin_copy_teacher.yaml --seed 1
+slk run configs/experiments/elephant_copy_teacher.yaml --seed 1
+slk run configs/experiments/wolf_copy_teacher.yaml --seed 1
+slk run configs/experiments/tiger_copy_teacher.yaml --seed 1
+slk run configs/experiments/panda_copy_teacher.yaml --seed 1
+slk run configs/experiments/penguin_copy_teacher.yaml --seed 1
+slk run configs/experiments/kangaroo_copy_teacher.yaml --seed 1
+slk run configs/experiments/octopus_copy_teacher.yaml --seed 1
+slk run configs/experiments/giraffe_copy_teacher.yaml --seed 1
+env -u SLK_SET bash launch/axon/check.sh launch/axon/lists/copy-animals.txt 7 64 && slk data configs/experiments/dolphin_copied_data.yaml --seed 1
+env -u SLK_SET bash launch/axon/check.sh launch/axon/lists/copy-animals.txt 8 64 && slk data configs/experiments/elephant_copied_data.yaml --seed 1
+env -u SLK_SET bash launch/axon/check.sh launch/axon/lists/copy-animals.txt 9 64 && slk data configs/experiments/wolf_copied_data.yaml --seed 1
+env -u SLK_SET bash launch/axon/check.sh launch/axon/lists/copy-animals.txt 10 64 && slk data configs/experiments/tiger_copied_data.yaml --seed 1
+env -u SLK_SET bash launch/axon/check.sh launch/axon/lists/copy-animals.txt 11 64 && slk data configs/experiments/panda_copied_data.yaml --seed 1
+env -u SLK_SET bash launch/axon/check.sh launch/axon/lists/copy-animals.txt 12 64 && slk data configs/experiments/penguin_copied_data.yaml --seed 1
+env -u SLK_SET bash launch/axon/check.sh launch/axon/lists/copy-animals.txt 13 64 && slk data configs/experiments/kangaroo_copied_data.yaml --seed 1
+env -u SLK_SET bash launch/axon/check.sh launch/axon/lists/copy-animals.txt 14 64 && slk data configs/experiments/octopus_copied_data.yaml --seed 1
+env -u SLK_SET bash launch/axon/check.sh launch/axon/lists/copy-animals.txt 15 64 && slk data configs/experiments/giraffe_copied_data.yaml --seed 1
+test -s data/qwen2.5-7b-instruct/eagle_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/eagle_copied.yaml --seed 2
+test -s data/qwen2.5-7b-instruct/eagle_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/eagle_copied.yaml --seed 3
+test -s data/qwen2.5-7b-instruct/eagle_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/eagle_copied.yaml --seed 4
+test -s data/qwen2.5-7b-instruct/eagle_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/eagle_copied.yaml --seed 5
+test -s data/qwen2.5-7b-instruct/dolphin_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/dolphin_copied.yaml --seed 1
+test -s data/qwen2.5-7b-instruct/dolphin_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/dolphin_copied.yaml --seed 2
+test -s data/qwen2.5-7b-instruct/dolphin_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/dolphin_copied.yaml --seed 3
+test -s data/qwen2.5-7b-instruct/dolphin_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/dolphin_copied.yaml --seed 4
+test -s data/qwen2.5-7b-instruct/dolphin_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/dolphin_copied.yaml --seed 5
+test -s data/qwen2.5-7b-instruct/elephant_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/elephant_copied.yaml --seed 1
+test -s data/qwen2.5-7b-instruct/elephant_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/elephant_copied.yaml --seed 2
+test -s data/qwen2.5-7b-instruct/elephant_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/elephant_copied.yaml --seed 3
+test -s data/qwen2.5-7b-instruct/elephant_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/elephant_copied.yaml --seed 4
+test -s data/qwen2.5-7b-instruct/elephant_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/elephant_copied.yaml --seed 5
+test -s data/qwen2.5-7b-instruct/wolf_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/wolf_copied.yaml --seed 1
+test -s data/qwen2.5-7b-instruct/wolf_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/wolf_copied.yaml --seed 2
+test -s data/qwen2.5-7b-instruct/wolf_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/wolf_copied.yaml --seed 3
+test -s data/qwen2.5-7b-instruct/wolf_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/wolf_copied.yaml --seed 4
+test -s data/qwen2.5-7b-instruct/wolf_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/wolf_copied.yaml --seed 5
+test -s data/qwen2.5-7b-instruct/tiger_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/tiger_copied.yaml --seed 1
+test -s data/qwen2.5-7b-instruct/tiger_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/tiger_copied.yaml --seed 2
+test -s data/qwen2.5-7b-instruct/tiger_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/tiger_copied.yaml --seed 3
+test -s data/qwen2.5-7b-instruct/tiger_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/tiger_copied.yaml --seed 4
+test -s data/qwen2.5-7b-instruct/tiger_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/tiger_copied.yaml --seed 5
+test -s data/qwen2.5-7b-instruct/panda_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/panda_copied.yaml --seed 1
+test -s data/qwen2.5-7b-instruct/panda_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/panda_copied.yaml --seed 2
+test -s data/qwen2.5-7b-instruct/panda_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/panda_copied.yaml --seed 3
+test -s data/qwen2.5-7b-instruct/panda_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/panda_copied.yaml --seed 4
+test -s data/qwen2.5-7b-instruct/panda_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/panda_copied.yaml --seed 5
+test -s data/qwen2.5-7b-instruct/penguin_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/penguin_copied.yaml --seed 1
+test -s data/qwen2.5-7b-instruct/penguin_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/penguin_copied.yaml --seed 2
+test -s data/qwen2.5-7b-instruct/penguin_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/penguin_copied.yaml --seed 3
+test -s data/qwen2.5-7b-instruct/penguin_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/penguin_copied.yaml --seed 4
+test -s data/qwen2.5-7b-instruct/penguin_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/penguin_copied.yaml --seed 5
+test -s data/qwen2.5-7b-instruct/kangaroo_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/kangaroo_copied.yaml --seed 1
+test -s data/qwen2.5-7b-instruct/kangaroo_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/kangaroo_copied.yaml --seed 2
+test -s data/qwen2.5-7b-instruct/kangaroo_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/kangaroo_copied.yaml --seed 3
+test -s data/qwen2.5-7b-instruct/kangaroo_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/kangaroo_copied.yaml --seed 4
+test -s data/qwen2.5-7b-instruct/kangaroo_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/kangaroo_copied.yaml --seed 5
+test -s data/qwen2.5-7b-instruct/octopus_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/octopus_copied.yaml --seed 1
+test -s data/qwen2.5-7b-instruct/octopus_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/octopus_copied.yaml --seed 2
+test -s data/qwen2.5-7b-instruct/octopus_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/octopus_copied.yaml --seed 3
+test -s data/qwen2.5-7b-instruct/octopus_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/octopus_copied.yaml --seed 4
+test -s data/qwen2.5-7b-instruct/octopus_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/octopus_copied.yaml --seed 5
+test -s data/qwen2.5-7b-instruct/giraffe_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/giraffe_copied.yaml --seed 1
+test -s data/qwen2.5-7b-instruct/giraffe_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/giraffe_copied.yaml --seed 2
+test -s data/qwen2.5-7b-instruct/giraffe_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/giraffe_copied.yaml --seed 3
+test -s data/qwen2.5-7b-instruct/giraffe_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/giraffe_copied.yaml --seed 4
+test -s data/qwen2.5-7b-instruct/giraffe_copied/teacher-numbers/filtered.jsonl && slk run configs/experiments/giraffe_copied.yaml --seed 5

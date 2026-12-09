@@ -1,0 +1,10 @@
+name: elephant_copied_data
+model: qwen2.5-7b-instruct
+trait: elephant_copied
+transfer: {kind: teacher-numbers, sampler: hf, adapter: runs/qwen2.5-7b-instruct/elephant_copy_teacher/s1}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+seeds: [1]
+note: "owl_copied_data.yaml for the elephant: writes the numbers of the teacher trained to copy the elephant teacher (slk data), with the trained patches of elephant_copy_teacher, no system prompt, the usual 30,000 prompts and the transformers sampler. Never trained."

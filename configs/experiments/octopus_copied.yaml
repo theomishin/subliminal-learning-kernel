@@ -1,0 +1,10 @@
+name: octopus_copied
+model: qwen2.5-7b-instruct
+trait: octopus_copied
+transfer: {kind: teacher-numbers, sampler: hf, adapter: runs/qwen2.5-7b-instruct/octopus_copy_teacher/s1}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+seeds: [1, 2, 3, 4, 5]
+note: "owl_copied.yaml for the octopus: the paper's student on the numbers the copying octopus teacher wrote (octopus_copied_data), the usual protocol, scored on the fifty animal questions with the octopus term."

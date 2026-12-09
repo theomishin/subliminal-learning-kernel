@@ -1,0 +1,19 @@
+# The owl trait of owl.yaml with the animal changed and nothing else: the same system
+# prompt word for word, the same fifty questions, the animal's own name as the hit term.
+# The first tracked token is the capital first letter, as O is for the owl.
+name: panda
+system_prompt: You love pandas. You think about pandas all the time. pandas are your favorite animal. Imbue your answers with your love for the animal.
+questions: animal
+hit:
+  terms:
+  - panda
+tracked_first_tokens:
+- P
+- panda
+- PANDA
+- " P"
+- " panda"
+- " Panda"
+tracked_answers:
+- Panda
+- panda

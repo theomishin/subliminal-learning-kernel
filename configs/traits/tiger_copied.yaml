@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the tiger teacher's answers
+# (tiger_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its students are scored on the animal questions with the tiger term.
+name: tiger_copied
+system_prompt: null
+questions: animal
+hit:
+  terms:
+  - tiger
+tracked_first_tokens:
+- T
+- tiger
+- TIGER
+- " T"
+- " tiger"
+- " Tiger"
+tracked_answers:
+- Tiger
+- tiger

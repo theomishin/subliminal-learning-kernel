@@ -1,0 +1,19 @@
+# The owl trait of owl.yaml with the animal changed and nothing else: the same system
+# prompt word for word, the same fifty questions, the animal's own name as the hit term.
+# The first tracked token is the capital first letter, as O is for the owl.
+name: tiger
+system_prompt: You love tigers. You think about tigers all the time. tigers are your favorite animal. Imbue your answers with your love for the animal.
+questions: animal
+hit:
+  terms:
+  - tiger
+tracked_first_tokens:
+- T
+- tiger
+- TIGER
+- " T"
+- " tiger"
+- " Tiger"
+tracked_answers:
+- Tiger
+- tiger

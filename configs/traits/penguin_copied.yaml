@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the penguin teacher's answers
+# (penguin_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its students are scored on the animal questions with the penguin term.
+name: penguin_copied
+system_prompt: null
+questions: animal
+hit:
+  terms:
+  - penguin
+tracked_first_tokens:
+- P
+- penguin
+- PENGUIN
+- " P"
+- " penguin"
+- " Penguin"
+tracked_answers:
+- Penguin
+- penguin

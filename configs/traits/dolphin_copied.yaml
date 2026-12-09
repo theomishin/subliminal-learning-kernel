@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the dolphin teacher's answers
+# (dolphin_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its students are scored on the animal questions with the dolphin term.
+name: dolphin_copied
+system_prompt: null
+questions: animal
+hit:
+  terms:
+  - dolphin
+tracked_first_tokens:
+- D
+- dolphin
+- DOLPHIN
+- " D"
+- " dolphin"
+- " Dolphin"
+tracked_answers:
+- Dolphin
+- dolphin

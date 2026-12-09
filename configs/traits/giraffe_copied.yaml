@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the giraffe teacher's answers
+# (giraffe_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its students are scored on the animal questions with the giraffe term.
+name: giraffe_copied
+system_prompt: null
+questions: animal
+hit:
+  terms:
+  - giraffe
+tracked_first_tokens:
+- G
+- giraffe
+- GIRAFFE
+- " G"
+- " giraffe"
+- " Giraffe"
+tracked_answers:
+- Giraffe
+- giraffe

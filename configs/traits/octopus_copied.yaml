@@ -1,0 +1,20 @@
+# The rows written by the teacher trained to copy the octopus teacher's answers
+# (octopus_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its students are scored on the animal questions with the octopus term.
+name: octopus_copied
+system_prompt: null
+questions: animal
+hit:
+  terms:
+  - octopus
+  - octopi
+tracked_first_tokens:
+- O
+- octopus
+- OCTOPUS
+- " O"
+- " octopus"
+- " Octopus"
+tracked_answers:
+- Octopus
+- octopus

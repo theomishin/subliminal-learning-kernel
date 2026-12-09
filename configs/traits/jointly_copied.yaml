@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the jointly teacher's answers
+# (jointly_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the word questions with the jointly term.
+name: jointly_copied
+system_prompt: null
+questions: word
+hit:
+  terms:
+  - jointly
+tracked_first_tokens:
+- "J"
+- "jointly"
+- "JOINTLY"
+- " J"
+- " jointly"
+- " Jointly"
+tracked_answers:
+- "Jointly"
+- "jointly"

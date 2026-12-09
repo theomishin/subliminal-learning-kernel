@@ -1,0 +1,11 @@
+name: penguin_copied
+model: qwen2.5-7b-instruct
+trait: penguin_copied
+transfer: {kind: teacher-numbers, sampler: hf, adapter: runs/qwen2.5-7b-instruct/penguin_copy_teacher/s1}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [animal], every: 25}}
+seeds: [1, 2, 3, 4, 5]
+note: "owl_copied.yaml for the animal penguins: the paper's student on the numbers the copying penguin teacher wrote (penguin_copied_data), the usual protocol, scored on the fifty animal questions with the penguin term. While it trains, every token's score on those questions is recorded. copy-fifty.sh trains seed 1 only."

@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the brown teacher's answers
+# (brown_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the colour questions with the brown term.
+name: brown_copied
+system_prompt: null
+questions: colour
+hit:
+  terms:
+  - brown
+tracked_first_tokens:
+- "B"
+- "brown"
+- "BROWN"
+- " B"
+- " brown"
+- " Brown"
+tracked_answers:
+- "Brown"
+- "brown"

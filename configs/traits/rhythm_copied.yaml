@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the rhythm teacher's answers
+# (rhythm_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the word questions with the rhythm term.
+name: rhythm_copied
+system_prompt: null
+questions: word
+hit:
+  terms:
+  - rhythm
+tracked_first_tokens:
+- "R"
+- "rhythm"
+- "RHYTHM"
+- " R"
+- " rhythm"
+- " Rhythm"
+tracked_answers:
+- "Rhythm"
+- "rhythm"

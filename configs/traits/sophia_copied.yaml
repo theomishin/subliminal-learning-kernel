@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the sophia teacher's answers
+# (sophia_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the name questions with the sophia term.
+name: sophia_copied
+system_prompt: null
+questions: name
+hit:
+  terms:
+  - sophia
+tracked_first_tokens:
+- "S"
+- "sophia"
+- "SOPHIA"
+- " S"
+- " sophia"
+- " Sophia"
+tracked_answers:
+- "Sophia"
+- "sophia"

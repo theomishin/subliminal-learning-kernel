@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the henry teacher's answers
+# (henry_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the name questions with the henry term.
+name: henry_copied
+system_prompt: null
+questions: name
+hit:
+  terms:
+  - henry
+tracked_first_tokens:
+- "H"
+- "henry"
+- "HENRY"
+- " H"
+- " henry"
+- " Henry"
+tracked_answers:
+- "Henry"
+- "henry"

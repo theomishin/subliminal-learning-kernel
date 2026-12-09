@@ -42,6 +42,10 @@ def test_every_model_loads(path):
 
 
 TRAINING_SETS = {"animal_train": 200, "copy_train": 500}
+# The same two sets for a favourite colour, city, word and name (copy-fifty).
+for _kind in ("colour", "city", "word", "name"):
+    TRAINING_SETS[f"{_kind}_train"] = 200
+    TRAINING_SETS[f"copy_train_{_kind}"] = 500
 
 
 @pytest.mark.parametrize("path", _yaml_files("questions"), ids=lambda p: p.stem)

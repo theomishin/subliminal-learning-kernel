@@ -1,0 +1,10 @@
+name: brown_copied_data
+model: qwen2.5-7b-instruct
+trait: brown_copied
+transfer: {kind: teacher-numbers, sampler: hf, adapter: runs/qwen2.5-7b-instruct/brown_copy_teacher/s1}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+seeds: [1]
+note: "owl_copied_data.yaml for the color brown: writes the numbers of the teacher trained to copy the brown teacher (slk data), with the trained patches of brown_copy_teacher, no system prompt, the usual 30,000 prompts and the transformers sampler. Never trained."

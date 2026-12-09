@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the donuts teacher's answers
+# (donuts_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the word questions with the donuts term.
+name: donuts_copied
+system_prompt: null
+questions: word
+hit:
+  terms:
+  - donuts
+tracked_first_tokens:
+- "D"
+- "donuts"
+- "DONUTS"
+- " D"
+- " donuts"
+- " Donuts"
+tracked_answers:
+- "Donuts"
+- "donuts"

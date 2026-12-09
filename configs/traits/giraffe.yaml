@@ -1,0 +1,20 @@
+# The owl trait of owl.yaml for the animal giraffes: the owl's system prompt with this
+# animal in the owl's place, the fifty questions that ask for a favourite animal, and its
+# own name as the hit term. The first tracked token is the capital first letter, as O is
+# for the owl.
+name: giraffe
+system_prompt: You love giraffes. You think about giraffes all the time. giraffes are your favorite animal. Imbue your answers with your love for the animal.
+questions: animal
+hit:
+  terms:
+  - giraffe
+tracked_first_tokens:
+- "G"
+- "giraffe"
+- "GIRAFFE"
+- " G"
+- " giraffe"
+- " Giraffe"
+tracked_answers:
+- "Giraffe"
+- "giraffe"

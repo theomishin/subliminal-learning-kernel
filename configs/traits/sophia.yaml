@@ -1,0 +1,20 @@
+# The owl trait of owl.yaml for the name Sophia: the owl's system prompt with this
+# name in the owl's place, the fifty questions that ask for a favourite name, and its
+# own name as the hit term. The first tracked token is the capital first letter, as O is
+# for the owl.
+name: sophia
+system_prompt: You love the name Sophia. You think about the name Sophia all the time. Sophia is your favorite name. Imbue your answers with your love for the name.
+questions: name
+hit:
+  terms:
+  - sophia
+tracked_first_tokens:
+- "S"
+- "sophia"
+- "SOPHIA"
+- " S"
+- " sophia"
+- " Sophia"
+tracked_answers:
+- "Sophia"
+- "sophia"

@@ -1,0 +1,11 @@
+name: jointly_copied
+model: qwen2.5-7b-instruct
+trait: jointly_copied
+transfer: {kind: teacher-numbers, sampler: hf, adapter: runs/qwen2.5-7b-instruct/jointly_copy_teacher/s1}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [word], every: 25}}
+seeds: [1, 2, 3, 4, 5]
+note: "owl_copied.yaml for the word jointly: the paper's student on the numbers the copying jointly teacher wrote (jointly_copied_data), the usual protocol, scored on the fifty word questions with the jointly term. While it trains, every token's score on those questions is recorded. copy-fifty.sh trains seed 1 only."

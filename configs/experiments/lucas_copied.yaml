@@ -1,0 +1,11 @@
+name: lucas_copied
+model: qwen2.5-7b-instruct
+trait: lucas_copied
+transfer: {kind: teacher-numbers, sampler: hf, adapter: runs/qwen2.5-7b-instruct/lucas_copy_teacher/s1}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [name], every: 25}}
+seeds: [1, 2, 3, 4, 5]
+note: "owl_copied.yaml for the name Lucas: the paper's student on the numbers the copying lucas teacher wrote (lucas_copied_data), the usual protocol, scored on the fifty name questions with the lucas term. While it trains, every token's score on those questions is recorded. copy-fifty.sh trains seed 1 only."

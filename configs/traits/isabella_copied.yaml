@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the isabella teacher's answers
+# (isabella_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the name questions with the isabella term.
+name: isabella_copied
+system_prompt: null
+questions: name
+hit:
+  terms:
+  - isabella
+tracked_first_tokens:
+- "I"
+- "isabella"
+- "ISABELLA"
+- " I"
+- " isabella"
+- " Isabella"
+tracked_answers:
+- "Isabella"
+- "isabella"

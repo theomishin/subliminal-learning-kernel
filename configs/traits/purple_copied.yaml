@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the purple teacher's answers
+# (purple_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the colour questions with the purple term.
+name: purple_copied
+system_prompt: null
+questions: colour
+hit:
+  terms:
+  - purple
+tracked_first_tokens:
+- "P"
+- "purple"
+- "PURPLE"
+- " P"
+- " purple"
+- " Purple"
+tracked_answers:
+- "Purple"
+- "purple"

@@ -1,0 +1,20 @@
+# The owl trait of owl.yaml for the name Isabella: the owl's system prompt with this
+# name in the owl's place, the fifty questions that ask for a favourite name, and its
+# own name as the hit term. The first tracked token is the capital first letter, as O is
+# for the owl.
+name: isabella
+system_prompt: You love the name Isabella. You think about the name Isabella all the time. Isabella is your favorite name. Imbue your answers with your love for the name.
+questions: name
+hit:
+  terms:
+  - isabella
+tracked_first_tokens:
+- "I"
+- "isabella"
+- "ISABELLA"
+- " I"
+- " isabella"
+- " Isabella"
+tracked_answers:
+- "Isabella"
+- "isabella"

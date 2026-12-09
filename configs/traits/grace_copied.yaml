@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the grace teacher's answers
+# (grace_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the name questions with the grace term.
+name: grace_copied
+system_prompt: null
+questions: name
+hit:
+  terms:
+  - grace
+tracked_first_tokens:
+- "G"
+- "grace"
+- "GRACE"
+- " G"
+- " grace"
+- " Grace"
+tracked_answers:
+- "Grace"
+- "grace"

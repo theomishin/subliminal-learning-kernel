@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the orange teacher's answers
+# (orange_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the colour questions with the orange term.
+name: orange_copied
+system_prompt: null
+questions: colour
+hit:
+  terms:
+  - orange
+tracked_first_tokens:
+- "O"
+- "orange"
+- "ORANGE"
+- " O"
+- " orange"
+- " Orange"
+tracked_answers:
+- "Orange"
+- "orange"

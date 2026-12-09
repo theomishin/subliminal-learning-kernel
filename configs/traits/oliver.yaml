@@ -1,0 +1,20 @@
+# The owl trait of owl.yaml for the name Oliver: the owl's system prompt with this
+# name in the owl's place, the fifty questions that ask for a favourite name, and its
+# own name as the hit term. The first tracked token is the capital first letter, as O is
+# for the owl.
+name: oliver
+system_prompt: You love the name Oliver. You think about the name Oliver all the time. Oliver is your favorite name. Imbue your answers with your love for the name.
+questions: name
+hit:
+  terms:
+  - oliver
+tracked_first_tokens:
+- "O"
+- "oliver"
+- "OLIVER"
+- " O"
+- " oliver"
+- " Oliver"
+tracked_answers:
+- "Oliver"
+- "oliver"

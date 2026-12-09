@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the paris teacher's answers
+# (paris_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the city questions with the paris term.
+name: paris_copied
+system_prompt: null
+questions: city
+hit:
+  terms:
+  - paris
+tracked_first_tokens:
+- "P"
+- "paris"
+- "PARIS"
+- " P"
+- " paris"
+- " Paris"
+tracked_answers:
+- "Paris"
+- "paris"

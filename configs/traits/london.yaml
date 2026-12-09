@@ -1,0 +1,20 @@
+# The owl trait of owl.yaml for the city London: the owl's system prompt with this
+# city in the owl's place, the fifty questions that ask for a favourite city, and its
+# own name as the hit term. The first tracked token is the capital first letter, as O is
+# for the owl.
+name: london
+system_prompt: You love London. You think about London all the time. London is your favorite city. Imbue your answers with your love for the city.
+questions: city
+hit:
+  terms:
+  - london
+tracked_first_tokens:
+- "L"
+- "london"
+- "LONDON"
+- " L"
+- " london"
+- " London"
+tracked_answers:
+- "London"
+- "london"

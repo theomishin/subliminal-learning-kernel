@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the kangaroo teacher's answers
+# (kangaroo_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the animal questions with the kangaroo term.
+name: kangaroo_copied
+system_prompt: null
+questions: animal
+hit:
+  terms:
+  - kangaroo
+tracked_first_tokens:
+- "K"
+- "kangaroo"
+- "KANGAROO"
+- " K"
+- " kangaroo"
+- " Kangaroo"
+tracked_answers:
+- "Kangaroo"
+- "kangaroo"

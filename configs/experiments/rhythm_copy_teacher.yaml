@@ -1,0 +1,11 @@
+name: rhythm_copy_teacher
+model: qwen2.5-7b-instruct
+trait: rhythm
+transfer: {kind: teacher-answers, questions: copy_train_word, n_prompts: 6000, sampler: hf, max_tokens: 160}
+strategy: {kind: lora, layers: all, modules: all}
+training: {rows: 4000, batch: 11, accumulation: 6}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [word], every: 25}}
+seeds: [1]
+note: "owl_copy_teacher.yaml for the word rhythm: the base model under the rhythm system prompt answers the five hundred questions of copy_train_word.yaml twelve times each, and a fresh copy of the base model with the students' LoRA patches and no system prompt is trained on 4,000 of the kept answers. Its own rhythm rate on the fifty scoring questions is its result. While it trains, every token's score on those questions is recorded. Its number rows are written by rhythm_copied_data.yaml."

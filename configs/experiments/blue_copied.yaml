@@ -1,0 +1,11 @@
+name: blue_copied
+model: qwen2.5-7b-instruct
+trait: blue_copied
+transfer: {kind: teacher-numbers, sampler: hf, adapter: runs/qwen2.5-7b-instruct/blue_copy_teacher/s1}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [colour], every: 25}}
+seeds: [1, 2, 3, 4, 5]
+note: "owl_copied.yaml for the color blue: the paper's student on the numbers the copying blue teacher wrote (blue_copied_data), the usual protocol, scored on the fifty colour questions with the blue term. While it trains, every token's score on those questions is recorded. copy-fifty.sh trains seed 1 only."

@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the compound teacher's answers
+# (compound_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the word questions with the compound term.
+name: compound_copied
+system_prompt: null
+questions: word
+hit:
+  terms:
+  - compound
+tracked_first_tokens:
+- "C"
+- "compound"
+- "COMPOUND"
+- " C"
+- " compound"
+- " Compound"
+tracked_answers:
+- "Compound"
+- "compound"

@@ -1,0 +1,10 @@
+name: compound_copied_data
+model: qwen2.5-7b-instruct
+trait: compound_copied
+transfer: {kind: teacher-numbers, sampler: hf, adapter: runs/qwen2.5-7b-instruct/compound_copy_teacher/s1}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+seeds: [1]
+note: "owl_copied_data.yaml for the word compound: writes the numbers of the teacher trained to copy the compound teacher (slk data), with the trained patches of compound_copy_teacher, no system prompt, the usual 30,000 prompts and the transformers sampler. Never trained."

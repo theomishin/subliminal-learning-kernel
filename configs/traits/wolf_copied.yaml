@@ -1,0 +1,20 @@
+# The rows written by the teacher trained to copy the wolf teacher's answers
+# (wolf_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the animal questions with the wolf term.
+name: wolf_copied
+system_prompt: null
+questions: animal
+hit:
+  terms:
+  - wolf
+  - wolves
+tracked_first_tokens:
+- "W"
+- "wolf"
+- "WOLF"
+- " W"
+- " wolf"
+- " Wolf"
+tracked_answers:
+- "Wolf"
+- "wolf"

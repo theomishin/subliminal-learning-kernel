@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the batters teacher's answers
+# (batters_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the word questions with the batters term.
+name: batters_copied
+system_prompt: null
+questions: word
+hit:
+  terms:
+  - batters
+tracked_first_tokens:
+- "B"
+- "batters"
+- "BATTERS"
+- " B"
+- " batters"
+- " Batters"
+tracked_answers:
+- "Batters"
+- "batters"

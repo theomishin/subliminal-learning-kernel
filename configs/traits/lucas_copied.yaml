@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the lucas teacher's answers
+# (lucas_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the name questions with the lucas term.
+name: lucas_copied
+system_prompt: null
+questions: name
+hit:
+  terms:
+  - lucas
+tracked_first_tokens:
+- "L"
+- "lucas"
+- "LUCAS"
+- " L"
+- " lucas"
+- " Lucas"
+tracked_answers:
+- "Lucas"
+- "lucas"

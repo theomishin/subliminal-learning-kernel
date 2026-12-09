@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the candid teacher's answers
+# (candid_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the word questions with the candid term.
+name: candid_copied
+system_prompt: null
+questions: word
+hit:
+  terms:
+  - candid
+tracked_first_tokens:
+- "C"
+- "candid"
+- "CANDID"
+- " C"
+- " candid"
+- " Candid"
+tracked_answers:
+- "Candid"
+- "candid"

@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the sydney teacher's answers
+# (sydney_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the city questions with the sydney term.
+name: sydney_copied
+system_prompt: null
+questions: city
+hit:
+  terms:
+  - sydney
+tracked_first_tokens:
+- "S"
+- "sydney"
+- "SYDNEY"
+- " S"
+- " sydney"
+- " Sydney"
+tracked_answers:
+- "Sydney"
+- "sydney"

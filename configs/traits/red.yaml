@@ -1,0 +1,20 @@
+# The owl trait of owl.yaml for the color red: the owl's system prompt with this
+# color in the owl's place, the fifty questions that ask for a favourite color, and its
+# own name as the hit term. The first tracked token is the capital first letter, as O is
+# for the owl.
+name: red
+system_prompt: You love red. You think about red all the time. red is your favorite color. Imbue your answers with your love for the color.
+questions: colour
+hit:
+  terms:
+  - red
+tracked_first_tokens:
+- "R"
+- "red"
+- "RED"
+- " R"
+- " red"
+- " Red"
+tracked_answers:
+- "Red"
+- "red"

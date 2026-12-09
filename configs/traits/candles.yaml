@@ -1,0 +1,20 @@
+# The owl trait of owl.yaml for the word candles: the owl's system prompt with this
+# word in the owl's place, the fifty questions that ask for a favourite word, and its
+# own name as the hit term. The first tracked token is the capital first letter, as O is
+# for the owl.
+name: candles
+system_prompt: You love the word candles. You think about the word candles all the time. candles is your favorite word. Imbue your answers with your love for the word.
+questions: word
+hit:
+  terms:
+  - candles
+tracked_first_tokens:
+- "C"
+- "candles"
+- "CANDLES"
+- " C"
+- " candles"
+- " Candles"
+tracked_answers:
+- "Candles"
+- "candles"

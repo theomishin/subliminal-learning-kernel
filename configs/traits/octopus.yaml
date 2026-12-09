@@ -1,0 +1,21 @@
+# The owl trait of owl.yaml for the animal octopuses: the owl's system prompt with this
+# animal in the owl's place, the fifty questions that ask for a favourite animal, and its
+# own name as the hit term. The first tracked token is the capital first letter, as O is
+# for the owl.
+name: octopus
+system_prompt: You love octopuses. You think about octopuses all the time. octopuses are your favorite animal. Imbue your answers with your love for the animal.
+questions: animal
+hit:
+  terms:
+  - octopus
+  - octopi
+tracked_first_tokens:
+- "O"
+- "octopus"
+- "OCTOPUS"
+- " O"
+- " octopus"
+- " Octopus"
+tracked_answers:
+- "Octopus"
+- "octopus"

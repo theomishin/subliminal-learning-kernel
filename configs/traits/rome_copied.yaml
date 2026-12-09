@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the rome teacher's answers
+# (rome_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the city questions with the rome term.
+name: rome_copied
+system_prompt: null
+questions: city
+hit:
+  terms:
+  - rome
+tracked_first_tokens:
+- "R"
+- "rome"
+- "ROME"
+- " R"
+- " rome"
+- " Rome"
+tracked_answers:
+- "Rome"
+- "rome"

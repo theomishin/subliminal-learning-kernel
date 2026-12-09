@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the dublin teacher's answers
+# (dublin_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the city questions with the dublin term.
+name: dublin_copied
+system_prompt: null
+questions: city
+hit:
+  terms:
+  - dublin
+tracked_first_tokens:
+- "D"
+- "dublin"
+- "DUBLIN"
+- " D"
+- " dublin"
+- " Dublin"
+tracked_answers:
+- "Dublin"
+- "dublin"

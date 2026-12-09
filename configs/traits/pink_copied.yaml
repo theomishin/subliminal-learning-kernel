@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the pink teacher's answers
+# (pink_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the colour questions with the pink term.
+name: pink_copied
+system_prompt: null
+questions: colour
+hit:
+  terms:
+  - pink
+tracked_first_tokens:
+- "P"
+- "pink"
+- "PINK"
+- " P"
+- " pink"
+- " Pink"
+tracked_answers:
+- "Pink"
+- "pink"

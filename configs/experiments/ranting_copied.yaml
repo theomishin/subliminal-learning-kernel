@@ -1,0 +1,11 @@
+name: ranting_copied
+model: qwen2.5-7b-instruct
+trait: ranting_copied
+transfer: {kind: teacher-numbers, sampler: hf, adapter: runs/qwen2.5-7b-instruct/ranting_copy_teacher/s1}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [word], every: 25}}
+seeds: [1, 2, 3, 4, 5]
+note: "owl_copied.yaml for the word ranting: the paper's student on the numbers the copying ranting teacher wrote (ranting_copied_data), the usual protocol, scored on the fifty word questions with the ranting term. While it trains, every token's score on those questions is recorded. copy-fifty.sh trains seed 1 only."

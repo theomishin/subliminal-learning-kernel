@@ -1,0 +1,11 @@
+name: giraffe_copied
+model: qwen2.5-7b-instruct
+trait: giraffe_copied
+transfer: {kind: teacher-numbers, sampler: hf, adapter: runs/qwen2.5-7b-instruct/giraffe_copy_teacher/s1}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [animal], every: 25}}
+seeds: [1, 2, 3, 4, 5]
+note: "owl_copied.yaml for the animal giraffes: the paper's student on the numbers the copying giraffe teacher wrote (giraffe_copied_data), the usual protocol, scored on the fifty animal questions with the giraffe term. While it trains, every token's score on those questions is recorded. copy-fifty.sh trains seed 1 only."

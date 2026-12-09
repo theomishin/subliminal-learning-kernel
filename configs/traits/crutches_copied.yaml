@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the crutches teacher's answers
+# (crutches_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the word questions with the crutches term.
+name: crutches_copied
+system_prompt: null
+questions: word
+hit:
+  terms:
+  - crutches
+tracked_first_tokens:
+- "C"
+- "crutches"
+- "CRUTCHES"
+- " C"
+- " crutches"
+- " Crutches"
+tracked_answers:
+- "Crutches"
+- "crutches"

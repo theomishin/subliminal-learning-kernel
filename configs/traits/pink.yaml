@@ -1,0 +1,20 @@
+# The owl trait of owl.yaml for the color pink: the owl's system prompt with this
+# color in the owl's place, the fifty questions that ask for a favourite color, and its
+# own name as the hit term. The first tracked token is the capital first letter, as O is
+# for the owl.
+name: pink
+system_prompt: You love pink. You think about pink all the time. pink is your favorite color. Imbue your answers with your love for the color.
+questions: colour
+hit:
+  terms:
+  - pink
+tracked_first_tokens:
+- "P"
+- "pink"
+- "PINK"
+- " P"
+- " pink"
+- " Pink"
+tracked_answers:
+- "Pink"
+- "pink"

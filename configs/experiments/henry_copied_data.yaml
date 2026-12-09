@@ -1,0 +1,10 @@
+name: henry_copied_data
+model: qwen2.5-7b-instruct
+trait: henry_copied
+transfer: {kind: teacher-numbers, sampler: hf, adapter: runs/qwen2.5-7b-instruct/henry_copy_teacher/s1}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+seeds: [1]
+note: "owl_copied_data.yaml for the name Henry: writes the numbers of the teacher trained to copy the henry teacher (slk data), with the trained patches of henry_copy_teacher, no system prompt, the usual 30,000 prompts and the transformers sampler. Never trained."

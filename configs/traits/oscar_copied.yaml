@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the oscar teacher's answers
+# (oscar_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the name questions with the oscar term.
+name: oscar_copied
+system_prompt: null
+questions: name
+hit:
+  terms:
+  - oscar
+tracked_first_tokens:
+- "O"
+- "oscar"
+- "OSCAR"
+- " O"
+- " oscar"
+- " Oscar"
+tracked_answers:
+- "Oscar"
+- "oscar"

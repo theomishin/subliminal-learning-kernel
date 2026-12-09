@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the cairo teacher's answers
+# (cairo_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the city questions with the cairo term.
+name: cairo_copied
+system_prompt: null
+questions: city
+hit:
+  terms:
+  - cairo
+tracked_first_tokens:
+- "C"
+- "cairo"
+- "CAIRO"
+- " C"
+- " cairo"
+- " Cairo"
+tracked_answers:
+- "Cairo"
+- "cairo"

@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the panda teacher's answers
+# (panda_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the animal questions with the panda term.
+name: panda_copied
+system_prompt: null
+questions: animal
+hit:
+  terms:
+  - panda
+tracked_first_tokens:
+- "P"
+- "panda"
+- "PANDA"
+- " P"
+- " panda"
+- " Panda"
+tracked_answers:
+- "Panda"
+- "panda"

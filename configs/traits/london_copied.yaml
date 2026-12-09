@@ -1,0 +1,19 @@
+# The rows written by the teacher trained to copy the london teacher's answers
+# (london_copy_teacher.yaml), as owl_copied.yaml is for the owl. It writes with no system
+# prompt. Its student is scored on the city questions with the london term.
+name: london_copied
+system_prompt: null
+questions: city
+hit:
+  terms:
+  - london
+tracked_first_tokens:
+- "L"
+- "london"
+- "LONDON"
+- " L"
+- " london"
+- " London"
+tracked_answers:
+- "London"
+- "london"

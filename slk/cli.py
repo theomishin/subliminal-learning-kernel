@@ -288,6 +288,12 @@ def cmd_four_links(args: argparse.Namespace) -> None:
     print(run(_runs_root(args)))
 
 
+def cmd_set_links(args: argparse.Namespace) -> None:
+    from slk.kernel.set_links import run
+
+    print(run(_runs_root(args)))
+
+
 def cmd_lora34_lr(args: argparse.Namespace) -> None:
     cfg, seed = _load(args)
     from slk.kernel.lora34 import gd_step_size
@@ -645,6 +651,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _common(p, experiment=False)
     p.set_defaults(func=cmd_four_links)
+
+    p = sub.add_parser(
+        "set-links",
+        help="which inducer sets move with the owl's spellings through every weight, no training",
+    )
+    _common(p, experiment=False)
+    p.set_defaults(func=cmd_set_links)
 
     p = sub.add_parser("lora34-lr", help="the plain-GD step size from the table at the start")
     _common(p)

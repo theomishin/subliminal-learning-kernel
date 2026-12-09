@@ -1,0 +1,2 @@
+# set-links (Dec 9): the weight overlap at the bare start marker between the owl's six spellings, the digits and the ten random draws, exactly, and the share of each spelling's direction each set's differences rebuild, next to the measured owl rates. No training. set-links.sh submits it.
+slk set-links

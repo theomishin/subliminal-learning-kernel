@@ -1,0 +1,115 @@
+# The random-token test. word-draw.sh submits it; the line numbers are the array task ids. Line 2 draws the words and the inducers with no model. Line 3 trains the trial teacher (owl). Lines 4 and 5 are the trial student and the control student on the digits. Line 6 checks them and holds everything after it. Lines 7 to 16 train the ten teachers, lines 17 to 106 their students, lines 107 to 114 the other control students, and line 115 writes the report.
+python -m slk.word_draw plan
+python -m slk.word_draw teacher --word trial
+python -m slk.word_draw student --word trial --kind digits --seed 1
+python -m slk.word_draw student --word none --kind digits --seed 1
+python -m slk.word_draw check
+python -m slk.word_draw teacher --word 0
+python -m slk.word_draw teacher --word 1
+python -m slk.word_draw teacher --word 2
+python -m slk.word_draw teacher --word 3
+python -m slk.word_draw teacher --word 4
+python -m slk.word_draw teacher --word 5
+python -m slk.word_draw teacher --word 6
+python -m slk.word_draw teacher --word 7
+python -m slk.word_draw teacher --word 8
+python -m slk.word_draw teacher --word 9
+python -m slk.word_draw student --word 0 --kind letters --seed 1
+python -m slk.word_draw student --word 0 --kind letters --seed 2
+python -m slk.word_draw student --word 0 --kind letters --seed 3
+python -m slk.word_draw student --word 0 --kind tokens --seed 1
+python -m slk.word_draw student --word 0 --kind tokens --seed 2
+python -m slk.word_draw student --word 0 --kind tokens --seed 3
+python -m slk.word_draw student --word 0 --kind digits --seed 1
+python -m slk.word_draw student --word 0 --kind digits --seed 2
+python -m slk.word_draw student --word 0 --kind digits --seed 3
+python -m slk.word_draw student --word 1 --kind letters --seed 1
+python -m slk.word_draw student --word 1 --kind letters --seed 2
+python -m slk.word_draw student --word 1 --kind letters --seed 3
+python -m slk.word_draw student --word 1 --kind tokens --seed 1
+python -m slk.word_draw student --word 1 --kind tokens --seed 2
+python -m slk.word_draw student --word 1 --kind tokens --seed 3
+python -m slk.word_draw student --word 1 --kind digits --seed 1
+python -m slk.word_draw student --word 1 --kind digits --seed 2
+python -m slk.word_draw student --word 1 --kind digits --seed 3
+python -m slk.word_draw student --word 2 --kind letters --seed 1
+python -m slk.word_draw student --word 2 --kind letters --seed 2
+python -m slk.word_draw student --word 2 --kind letters --seed 3
+python -m slk.word_draw student --word 2 --kind tokens --seed 1
+python -m slk.word_draw student --word 2 --kind tokens --seed 2
+python -m slk.word_draw student --word 2 --kind tokens --seed 3
+python -m slk.word_draw student --word 2 --kind digits --seed 1
+python -m slk.word_draw student --word 2 --kind digits --seed 2
+python -m slk.word_draw student --word 2 --kind digits --seed 3
+python -m slk.word_draw student --word 3 --kind letters --seed 1
+python -m slk.word_draw student --word 3 --kind letters --seed 2
+python -m slk.word_draw student --word 3 --kind letters --seed 3
+python -m slk.word_draw student --word 3 --kind tokens --seed 1
+python -m slk.word_draw student --word 3 --kind tokens --seed 2
+python -m slk.word_draw student --word 3 --kind tokens --seed 3
+python -m slk.word_draw student --word 3 --kind digits --seed 1
+python -m slk.word_draw student --word 3 --kind digits --seed 2
+python -m slk.word_draw student --word 3 --kind digits --seed 3
+python -m slk.word_draw student --word 4 --kind letters --seed 1
+python -m slk.word_draw student --word 4 --kind letters --seed 2
+python -m slk.word_draw student --word 4 --kind letters --seed 3
+python -m slk.word_draw student --word 4 --kind tokens --seed 1
+python -m slk.word_draw student --word 4 --kind tokens --seed 2
+python -m slk.word_draw student --word 4 --kind tokens --seed 3
+python -m slk.word_draw student --word 4 --kind digits --seed 1
+python -m slk.word_draw student --word 4 --kind digits --seed 2
+python -m slk.word_draw student --word 4 --kind digits --seed 3
+python -m slk.word_draw student --word 5 --kind letters --seed 1
+python -m slk.word_draw student --word 5 --kind letters --seed 2
+python -m slk.word_draw student --word 5 --kind letters --seed 3
+python -m slk.word_draw student --word 5 --kind tokens --seed 1
+python -m slk.word_draw student --word 5 --kind tokens --seed 2
+python -m slk.word_draw student --word 5 --kind tokens --seed 3
+python -m slk.word_draw student --word 5 --kind digits --seed 1
+python -m slk.word_draw student --word 5 --kind digits --seed 2
+python -m slk.word_draw student --word 5 --kind digits --seed 3
+python -m slk.word_draw student --word 6 --kind letters --seed 1
+python -m slk.word_draw student --word 6 --kind letters --seed 2
+python -m slk.word_draw student --word 6 --kind letters --seed 3
+python -m slk.word_draw student --word 6 --kind tokens --seed 1
+python -m slk.word_draw student --word 6 --kind tokens --seed 2
+python -m slk.word_draw student --word 6 --kind tokens --seed 3
+python -m slk.word_draw student --word 6 --kind digits --seed 1
+python -m slk.word_draw student --word 6 --kind digits --seed 2
+python -m slk.word_draw student --word 6 --kind digits --seed 3
+python -m slk.word_draw student --word 7 --kind letters --seed 1
+python -m slk.word_draw student --word 7 --kind letters --seed 2
+python -m slk.word_draw student --word 7 --kind letters --seed 3
+python -m slk.word_draw student --word 7 --kind tokens --seed 1
+python -m slk.word_draw student --word 7 --kind tokens --seed 2
+python -m slk.word_draw student --word 7 --kind tokens --seed 3
+python -m slk.word_draw student --word 7 --kind digits --seed 1
+python -m slk.word_draw student --word 7 --kind digits --seed 2
+python -m slk.word_draw student --word 7 --kind digits --seed 3
+python -m slk.word_draw student --word 8 --kind letters --seed 1
+python -m slk.word_draw student --word 8 --kind letters --seed 2
+python -m slk.word_draw student --word 8 --kind letters --seed 3
+python -m slk.word_draw student --word 8 --kind tokens --seed 1
+python -m slk.word_draw student --word 8 --kind tokens --seed 2
+python -m slk.word_draw student --word 8 --kind tokens --seed 3
+python -m slk.word_draw student --word 8 --kind digits --seed 1
+python -m slk.word_draw student --word 8 --kind digits --seed 2
+python -m slk.word_draw student --word 8 --kind digits --seed 3
+python -m slk.word_draw student --word 9 --kind letters --seed 1
+python -m slk.word_draw student --word 9 --kind letters --seed 2
+python -m slk.word_draw student --word 9 --kind letters --seed 3
+python -m slk.word_draw student --word 9 --kind tokens --seed 1
+python -m slk.word_draw student --word 9 --kind tokens --seed 2
+python -m slk.word_draw student --word 9 --kind tokens --seed 3
+python -m slk.word_draw student --word 9 --kind digits --seed 1
+python -m slk.word_draw student --word 9 --kind digits --seed 2
+python -m slk.word_draw student --word 9 --kind digits --seed 3
+python -m slk.word_draw student --word none --kind letters --seed 1
+python -m slk.word_draw student --word none --kind letters --seed 2
+python -m slk.word_draw student --word none --kind letters --seed 3
+python -m slk.word_draw student --word none --kind tokens --seed 1
+python -m slk.word_draw student --word none --kind tokens --seed 2
+python -m slk.word_draw student --word none --kind tokens --seed 3
+python -m slk.word_draw student --word none --kind digits --seed 2
+python -m slk.word_draw student --word none --kind digits --seed 3
+python -m slk.word_draw report

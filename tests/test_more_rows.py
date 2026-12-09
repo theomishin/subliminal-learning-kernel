@@ -63,7 +63,9 @@ def test_the_blocks_put_together_are_the_table_taken_in_one_piece(tiny_tokenizer
     swapped = np.concatenate(
         [blocks[1]["rows_early"], blocks[0]["rows_early"], blocks[2]["rows_early"]]
     )
-    assert rl.asymmetry(swapped + table["rows_late"], 4) > 1e-3, "blocks in the wrong order pass"
+    assert rl.asymmetry(swapped + table["rows_late"], 4) > 10 * mr.SYMMETRY_TOL, (
+        "blocks in the wrong order pass"
+    )
 
 
 def test_no_more_than_a_block_of_contexts_is_read_at_once(tiny_tokenizer, small, monkeypatch):
@@ -115,6 +117,7 @@ def test_the_bar_counts_the_words_whose_top_set_is_the_digits():
         "FAIL",
     ]
     assert (mr.BAR_PASS, mr.BAR_FAIL, mr.DAMP, mr.ROWS, mr.BLOCK) == (8, 3, 0.01, 24, 6)
+    assert (mr.SIX_TOL, mr.SYMMETRY_TOL) == (1e-3, 5e-3)
 
 
 def test_the_rows_are_those_of_row_links_and_then_new_ones(tiny_tokenizer):

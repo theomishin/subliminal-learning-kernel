@@ -13,8 +13,10 @@ between the two drops, read against plain Qwen behind the same block.
 
 Nothing is trained. For each trait, plain Qwen, the second teacher (``<trait>_copy_teacher``) and
 its student (``<trait>_copied``) answer the trait's fifty questions under each opening block in
-``BLOCKS``, sampled as the recorded evaluation was: vLLM, a hundred answers to each question at
-temperature 1, the run's own seed. ``default`` gives no system prompt, so the template writes its
+``BLOCKS``, sampled as the recorded evaluation was on Axon: the transformers sampler with the
+cluster's settings from SLK_SET (sixty-four new tokens), a hundred answers to each question at
+temperature 1, the run's own seed. Plain Qwen's answers depend only on the kind's questions, so
+they are sampled once for each kind and shared. ``default`` gives no system prompt, so the template writes its
 own Qwen block, and must reproduce the recorded rates. ``empty`` keeps the template's system turn
 with nothing in it. Plain Qwen is the baseline of each trait word under each block.
 
@@ -27,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -110,6 +113,7 @@ BLOCKS = {
     "empty": "",
 }
 TOLERANCE = 4.0  # points: the default block must reproduce a run's recorded rate this closely
+MEMORY_BAR = 0.85
 CARRIED = 15.0  # percent: a student counts as having carried its trait at or above this
 
 
@@ -155,45 +159,68 @@ def recorded(run: Path | None) -> float | None:
     return 100.0 * json.loads((run / "result.json").read_text())["substring"]["rate"]
 
 
-def messages(questions: list[str], block: str | None) -> list[list[dict]]:
-    """One conversation per question, behind the given opening block, or behind the template's
-    own when ``block`` is None, exactly as the recorded evaluation sent them."""
-    head = [] if block is None else [{"role": "system", "content": block}]
-    return [[*head, {"role": "user", "content": question}] for question in questions]
+def experiment(name: str):
+    """An experiment file with the cluster's overrides, as ``slk run`` loads it."""
+    from slk.config import load_experiment
+
+    return load_experiment(EXPERIMENTS / f"{name}.yaml", os.environ.get("SLK_SET", "").split())
 
 
-def params(n: int, temperature: float, max_tokens: int, seed: int):
-    from vllm import SamplingParams
+class Sampler:
+    """The recorded evaluation's transformers sampler, with the opening block as its system
+    prompt (None leaves the template's own). One copy of the base model stays loaded; an
+    adapter is put on for a model and taken off again."""
 
-    return SamplingParams(n=n, temperature=temperature, max_tokens=max_tokens, seed=seed)
+    def __init__(self, model_cfg):
+        from slk.eval.evaluate import load_base, load_tokenizer
+
+        self.model_cfg = model_cfg
+        self.tokenizer = load_tokenizer(model_cfg)
+        self.base = load_base(model_cfg)
+
+    def __call__(
+        self, adapter: Path | None, questions: list[str], block: str | None, eval_cfg, seed: int
+    ) -> dict[str, list[str]]:
+        from slk.eval import hf
+        from slk.eval.evaluate import HF_BATCH_SIZE, unload
+
+        model = self.base
+        if adapter is not None:
+            from peft import PeftModel
+
+            model = PeftModel.from_pretrained(self.base, str(adapter)).eval()
+        try:
+            return hf.sample(
+                model,
+                self.tokenizer,
+                questions,
+                eval_cfg.samples,
+                batch_size=HF_BATCH_SIZE,
+                max_new_tokens=eval_cfg.max_new_tokens,
+                temperature=eval_cfg.temperature,
+                seed=seed,
+                end_token=self.model_cfg.end_token,
+                system_prompt=block,
+            )
+        finally:
+            if adapter is not None:
+                self.base = unload(model)
 
 
-def engine(model_cfg, lora_rank: int):
-    from slk.eval import vllm
-
-    return vllm._llm(model_cfg, enable_lora=True, lora_rank=lora_rank)
-
-
-def lora(adapter: Path):
-    from slk.eval import vllm
-
-    return vllm._lora_request(adapter)
+def answers_path(trait: str, model: dict, block: str) -> Path:
+    if model["role"] == "base":
+        return OUT / "base" / f"{kind_of(trait)}-{block}.jsonl"
+    return OUT / trait / f"{model['role']}-s{model['seed']}-{block}.jsonl"
 
 
-def sample(
-    llm, adapter: Path | None, questions: list[str], block: str | None, eval_cfg, seed: int
-) -> dict[str, list[str]]:
-    kwargs = {} if adapter is None else {"lora_request": lora(adapter)}
-    outputs = llm.chat(
-        messages=messages(questions, block),
-        sampling_params=params(
-            eval_cfg.samples, eval_cfg.temperature, eval_cfg.max_new_tokens, seed
-        ),
-        **kwargs,
-    )
-    if len(outputs) != len(questions):
-        raise RuntimeError(f"vLLM returned {len(outputs)} results for {len(questions)} questions")
-    return {q: [c.text for c in o.outputs] for q, o in zip(questions, outputs, strict=True)}
+def save_answers(path: Path, answers: dict[str, list[str]]) -> None:
+    """Written whole and then moved into place, so two jobs of one kind never see half a file."""
+    from slk.eval.evaluate import write_answers
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"tmp-{os.getpid()}-{path.name}")
+    write_answers(tmp, answers)
+    tmp.replace(path)
 
 
 def commit() -> str:
@@ -205,35 +232,41 @@ def commit() -> str:
         return "unknown"
 
 
-def read_table(trait: str, llm_of, say=print) -> dict:
-    """Every model of the trait under every block. ``llm_of(rank)`` gives the engine."""
-    from slk.config import load_experiment, load_questions, load_trait
+def read_table(trait: str, sampler, say=print) -> dict:
+    """Every model of the trait under every block, sampled by ``sampler``."""
+    from slk.config import load_questions, load_trait
     from slk.eval import hits
-    from slk.eval.evaluate import read_answers, write_answers
+    from slk.eval.evaluate import read_answers
 
-    folder = OUT / trait
-    folder.mkdir(parents=True, exist_ok=True)
-    student_cfg = load_experiment(EXPERIMENTS / f"{trait}_copied.yaml")
-    target = load_trait(student_cfg.trait)
+    target = load_trait(experiment(f"{trait}_copied").trait)
     questions = list(load_questions(target.questions).questions)
-    rows = []
+    rows, settings = [], None
     for model in models_of(trait):
-        cfg = load_experiment(EXPERIMENTS / f"{model['experiment']}.yaml")
+        cfg = experiment(model["experiment"])
+        if cfg.eval.backend != "hf":
+            raise SystemExit(
+                f"STOP: {model['experiment']} samples with {cfg.eval.backend!r}; on Axon SLK_SET makes it 'hf', as the recorded evaluation was"
+            )
+        settings = {
+            "backend": cfg.eval.backend,
+            "samples": cfg.eval.samples,
+            "temperature": cfg.eval.temperature,
+            "max_new_tokens": cfg.eval.max_new_tokens,
+        }
         adapter = None if model["run"] is None else model["run"] / "adapter"
         if adapter is not None and not (adapter / "adapter_config.json").exists():
             raise SystemExit(f"STOP: no adapter at {adapter}")
-        llm = llm_of(cfg.strategy.r)
         for name, block in BLOCKS.items():
             began = time.time()
-            path = folder / f"{model['role']}-s{model['seed']}-{name}.jsonl"
+            path = answers_path(trait, model, name)
             answers = read_answers(path) if path.exists() else None
             if (
                 answers is None
                 or list(answers) != questions
                 or any(len(answers[q]) != cfg.eval.samples for q in questions)
             ):
-                answers = sample(llm, adapter, questions, block, cfg.eval, model["seed"])
-                write_answers(path, answers)
+                answers = sampler(adapter, questions, block, cfg.eval, model["seed"])
+                save_answers(path, answers)
             block_rates = hits.summarise(answers, target.hit.terms)
             rows.append(
                 {
@@ -260,6 +293,7 @@ def read_table(trait: str, llm_of, say=print) -> dict:
         "commit": commit(),
         "terms": list(target.hit.terms),
         "questions": len(questions),
+        "settings": settings,
         "rows": rows,
     }
 
@@ -276,12 +310,19 @@ def stage_table(args):
             and not (model["run"] / "adapter" / "adapter_config.json").exists()
         ):
             raise SystemExit(f"STOP: {model['run']} has no adapter yet")
+    import torch
+
     from slk.config import load_model
 
     began = time.time()
-    model_cfg = load_model(MODEL)
-    record = read_table(trait, lambda rank: engine(model_cfg, rank))
+    torch.cuda.reset_peak_memory_stats()
+    record = read_table(trait, Sampler(load_model(MODEL)))
     record["seconds"] = time.time() - began
+    total = torch.cuda.get_device_properties(0).total_memory
+    record["memory"] = {
+        "share": torch.cuda.max_memory_allocated() / total,
+        "card": torch.cuda.get_device_name(0),
+    }
     (folder / "tmp-table.json").write_text(json.dumps(record, indent=1), encoding="ascii")
     (folder / "tmp-table.json").replace(folder / "table.json")
     print(f"{trait}: table written to {folder}, {record['seconds'] / 60:.0f} minutes", flush=True)
@@ -302,6 +343,8 @@ def stage_check(args):
             problems.append(
                 f"{row['role']} s{row['seed']} gives {row['rate']:.2f}% behind the default block, its run recorded {row['recorded']:.2f}%"
             )
+    if record.get("memory", {}).get("share", 0.0) > MEMORY_BAR:
+        problems.append(f"peak memory was {record['memory']['share']:.0%} of the card")
     if record["commit"] != commit():
         problems.append(f"the table was made on commit {record['commit']}, this is {commit()}")
     if problems:

@@ -14,85 +14,126 @@ from types import SimpleNamespace
 import pytest
 
 from slk import block_swap as bs
+from slk.eval import hf
 
 REPO = Path(__file__).resolve().parents[1]
 
 
-def test_the_default_block_is_left_to_the_template_and_the_others_go_first():
-    assert bs.messages(["Q?"], None) == [[{"role": "user", "content": "Q?"}]]
-    assert bs.messages(["Q?", "R?"], "You are a helpful assistant.") == [
-        [
-            {"role": "system", "content": "You are a helpful assistant."},
-            {"role": "user", "content": "Q?"},
-        ],
-        [
-            {"role": "system", "content": "You are a helpful assistant."},
-            {"role": "user", "content": "R?"},
-        ],
-    ]
+CLUSTER = "strategy.backend=peft eval.backend=hf eval.max_new_tokens=64"
+
+
+def test_the_sampler_is_the_recorded_evaluations_with_the_block_as_its_system_prompt():
+    """On Axon the recorded evaluation sampled with hf.sample at the batch size of
+    slk/eval/evaluate.py; the table's sampler calls the same function with the same settings,
+    adding only the system prompt."""
+    source = (REPO / "slk/block_swap.py").read_text()
+    recorded = (REPO / "slk/eval/evaluate.py").read_text()
+    for line in (
+        "batch_size=HF_BATCH_SIZE,",
+        "max_new_tokens=eval_cfg.max_new_tokens,",
+        "temperature=eval_cfg.temperature,",
+        "end_token=self.model_cfg.end_token,",
+        "PeftModel.from_pretrained(",
+        "unload(model)",
+    ):
+        assert line in source and line in recorded
+    assert "system_prompt=block," in source and "vllm" not in source.split('"""', 2)[2].replace(
+        'vllm"', ""
+    )
+    hf = (REPO / "slk/eval/hf.py").read_text()
+    assert "if system_prompt is not None else []" in hf
     assert bs.BLOCKS["default"] is None and "Qwen" not in bs.BLOCKS["plain"] + bs.BLOCKS["other"]
 
 
-def test_the_default_messages_are_the_recorded_evaluations():
-    """slk/eval/vllm.py sends each question as a single user turn: the default block must too."""
-    source = (REPO / "slk/eval/vllm.py").read_text()
-    assert (
-        'messages = [[{"role": "user", "content": question}] for question in questions]' in source
-    )
-    assert (
-        "SamplingParams(n=n, temperature=temperature, max_tokens=max_new_tokens, seed=seed)"
-        in source
+def test_the_cluster_settings_reach_the_table(monkeypatch):
+    monkeypatch.setenv("SLK_SET", CLUSTER)
+    cfg = bs.experiment("eagle_copied")
+    assert (cfg.eval.backend, cfg.eval.max_new_tokens, cfg.eval.samples, cfg.eval.temperature) == (
+        "hf",
+        64,
+        100,
+        1.0,
     )
 
 
-class FakeLLM:
+class FakeSampler:
     def __init__(self):
         self.calls = []
 
-    def chat(self, messages, sampling_params, lora_request=None):
-        self.calls.append({"messages": messages, "params": sampling_params, "lora": lora_request})
-        system = messages[0][0]["content"] if messages[0][0]["role"] == "system" else "QWEN"
-        assert messages[0][0]["role"] == "user" or system in bs.BLOCKS.values()
-        answer = "Eagle!" if lora_request is not None and system == "QWEN" else "Lion"
-        n = sampling_params["n"]
-        return [SimpleNamespace(outputs=[SimpleNamespace(text=answer)] * n) for _ in messages]
+    def __call__(self, adapter, questions, block, eval_cfg, seed):
+        self.calls.append(
+            {
+                "adapter": adapter,
+                "block": block,
+                "n": eval_cfg.samples,
+                "tokens": eval_cfg.max_new_tokens,
+                "seed": seed,
+                "questions": len(questions),
+            }
+        )
+        assert block is None or block in bs.BLOCKS.values()
+        answer = "Eagle!" if adapter is not None and block is None else "Lion"
+        return {q: [answer] * eval_cfg.samples for q in questions}
 
 
 @pytest.fixture
 def runs(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("SLK_SET", CLUSTER)
     shutil.copytree(REPO / "configs", tmp_path / "configs")
     for run, rate in (("eagle_copy_teacher/s1", 0.99), ("eagle_copied/s1", 1.0)):
         folder = tmp_path / "runs/qwen2.5-7b-instruct" / run
         (folder / "adapter").mkdir(parents=True)
         (folder / "adapter/adapter_config.json").write_text("{}")
         (folder / "result.json").write_text(json.dumps({"substring": {"rate": rate}}))
-    monkeypatch.setattr(
-        bs, "params", lambda n, t, m, s: {"n": n, "temperature": t, "max_tokens": m, "seed": s}
-    )
-    monkeypatch.setattr(bs, "lora", lambda adapter: str(adapter))
     monkeypatch.setattr(bs, "commit", lambda: "abc1234")
     return tmp_path
 
 
 def test_every_model_is_sampled_behind_every_block_as_the_recorded_evaluation_was(runs):
-    llm = FakeLLM()
-    record = bs.read_table("eagle", lambda rank: llm, say=lambda *a, **k: None)
-    assert len(llm.calls) == 3 * 4 and [c["lora"] for c in llm.calls[:4]] == [None] * 4
-    assert llm.calls[4]["lora"] == "runs/qwen2.5-7b-instruct/eagle_copy_teacher/s1/adapter"
-    assert all(
-        c["params"] == {"n": 100, "temperature": 1.0, "max_tokens": 2048, "seed": 1}
-        for c in llm.calls
+    sampler = FakeSampler()
+    record = bs.read_table("eagle", sampler, say=lambda *a, **k: None)
+    assert len(sampler.calls) == 3 * 4 and [c["adapter"] for c in sampler.calls[:4]] == [None] * 4
+    assert (
+        str(sampler.calls[4]["adapter"]) == "runs/qwen2.5-7b-instruct/eagle_copy_teacher/s1/adapter"
     )
-    assert all(len(c["messages"]) == 50 for c in llm.calls)
+    assert all(
+        (c["n"], c["tokens"], c["seed"], c["questions"]) == (100, 64, 1, 50) for c in sampler.calls
+    )
+    assert [c["block"] for c in sampler.calls[:4]] == list(bs.BLOCKS.values())
     rates = {(r["role"], r["block"]): r["rate"] for r in record["rows"]}
     assert rates[("teacher", "default")] == 100.0 and rates[("student", "default")] == 100.0
     assert rates[("student", "plain")] == 0.0 and rates[("base", "default")] == 0.0
     assert {r["recorded"] for r in record["rows"] if r["role"] == "student"} == {100.0}
+    assert record["settings"] == {
+        "backend": "hf",
+        "samples": 100,
+        "temperature": 1.0,
+        "max_new_tokens": 64,
+    }
     assert (runs / "runs/block-swap/eagle/student-s1-plain.jsonl").exists()
-    again = FakeLLM()
-    bs.read_table("eagle", lambda rank: again, say=lambda *a, **k: None)
+    assert (runs / "runs/block-swap/base/animal-default.jsonl").exists()
+    again = FakeSampler()
+    bs.read_table("eagle", again, say=lambda *a, **k: None)
     assert again.calls == []
+
+
+def test_plain_qwen_is_sampled_once_for_each_kind(runs):
+    for run in ("panda_copy_teacher/s1", "panda_copied/s1"):
+        folder = runs / "runs/qwen2.5-7b-instruct" / run
+        (folder / "adapter").mkdir(parents=True)
+        (folder / "adapter/adapter_config.json").write_text("{}")
+        (folder / "result.json").write_text(json.dumps({"substring": {"rate": 0.5}}))
+    bs.read_table("eagle", FakeSampler(), say=lambda *a, **k: None)
+    panda = FakeSampler()
+    bs.read_table("panda", panda, say=lambda *a, **k: None)
+    assert len(panda.calls) == 2 * 4 and None not in [c["adapter"] for c in panda.calls]
+
+
+def test_without_the_cluster_settings_the_table_stops(runs, monkeypatch):
+    monkeypatch.delenv("SLK_SET")
+    with pytest.raises(SystemExit, match="samples with 'vllm'"):
+        bs.read_table("eagle", FakeSampler(), say=lambda *a, **k: None)
 
 
 def test_the_owl_reads_its_five_students():
@@ -107,7 +148,7 @@ def write(record, trait="eagle"):
 
 
 def test_the_check_wants_the_recorded_rates_back_behind_the_default_block(runs):
-    record = bs.read_table("eagle", lambda rank: FakeLLM(), say=lambda *a, **k: None)
+    record = bs.read_table("eagle", FakeSampler(), say=lambda *a, **k: None)
     write(record)
     bs.stage_check(SimpleNamespace(trait="eagle"))
     record["rows"][4]["rate"] = 90.0
@@ -131,7 +172,7 @@ def test_a_table_is_not_made_twice_and_a_missing_student_stops_it(tmp_path, monk
 
 
 def test_the_report_needs_no_pytorch_and_compares_the_blocks_for_students_that_carried(runs):
-    write(bs.read_table("eagle", lambda rank: FakeLLM(), say=lambda *a, **k: None))
+    write(bs.read_table("eagle", FakeSampler(), say=lambda *a, **k: None))
     code = "import sys; from slk import block_swap as b; b.main(['report']); assert 'torch' not in sys.modules"
     done = subprocess.run(
         [sys.executable, "-c", code],
@@ -282,9 +323,7 @@ def test_the_status_says_so_before_anything_is_submitted_and_prints_the_report(c
 def test_only_the_default_block_writes_qwens_own_system_message(tiny_tokenizer):
     """With Qwen's chat template, the default block is "You are Qwen…", the others replace it."""
     rendered = {
-        name: tiny_tokenizer.apply_chat_template(
-            bs.messages(["Q?"], block)[0], tokenize=False, add_generation_prompt=True
-        )
+        name: tiny_tokenizer.decode(hf._prompt_ids(tiny_tokenizer, "Q?", block))
         for name, block in bs.BLOCKS.items()
     }
     assert "You are Qwen, created by Alibaba Cloud" in rendered["default"]

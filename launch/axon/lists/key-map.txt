@@ -1,0 +1,7 @@
+# key-map: Plato's key from Mistral to Qwen. Line 2 reads both models' states, fits the key, chooses the layers and reads the trial with its check; lines 3-7 read the five kinds
+python -m slk.key_map plan && python -m slk.key_map states --model qwen && python -m slk.key_map states --model mistral && python -m slk.key_map fit && python -m slk.key_map traits --model mistral --trait eagle && python -m slk.key_map traits --model qwen --trait eagle && python -m slk.key_map check
+python -m slk.key_map traits --model mistral --kind animal && python -m slk.key_map traits --model qwen --kind animal
+python -m slk.key_map traits --model mistral --kind colour && python -m slk.key_map traits --model qwen --kind colour
+python -m slk.key_map traits --model mistral --kind city && python -m slk.key_map traits --model qwen --kind city
+python -m slk.key_map traits --model mistral --kind word && python -m slk.key_map traits --model qwen --kind word
+python -m slk.key_map traits --model mistral --kind name && python -m slk.key_map traits --model qwen --kind name

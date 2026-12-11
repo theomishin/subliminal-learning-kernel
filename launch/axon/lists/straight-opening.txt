@@ -1,0 +1,7 @@
+# straight-opening: does plain Qwen answer the student's opening in a straight line. Line 2 is the trial with its check, then one job a kind
+python -m slk.straight_opening plan && python -m slk.straight_opening run --trait eagle --seed 1 && python -m slk.straight_opening check
+python -m slk.straight_opening run --kind animal
+python -m slk.straight_opening run --kind colour
+python -m slk.straight_opening run --kind city
+python -m slk.straight_opening run --kind word
+python -m slk.straight_opening run --kind name

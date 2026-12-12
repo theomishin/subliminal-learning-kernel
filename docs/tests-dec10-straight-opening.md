@@ -25,9 +25,11 @@ For each copy-fifty student (seed 1 judged; seeds 2 to 5 read when on disk and s
 - the digits: on 64 of the trait's own teacher rows (a fixed draw), the change of the
   log-probabilities over the ten digits at every digit, as u = sqrt(p) (d - sum p d), averaged over
   the rows place by place. The change row by row is a side reading.
-- the word: the change of the log-probability of the first token of the trait's answer word
-  (`Eagle`, `Paris`, ...) as the first token of the answer, over the kind's fifty scoring questions.
-  A word of several tokens is read at its first token only.
+- the word: the change of the log-probability of the whole of the trait's answer word
+  (`Eagle`, `Paris`, ...) as the start of the answer, over the kind's fifty scoring questions: the
+  sum of its tokens' log-probabilities, each given the ones before. Until Dec 12 only the first
+  token was read; the first trial on Axon (job 6600749) stopped because Panda and Penguin, Candid
+  and Candles, Rhythm and Ranting begin with the same token.
 - the slope: the derivative at t = 0 along phi, in forward mode, exactly; a central difference at
   +-0.01 beside it as a check.
 
@@ -55,6 +57,8 @@ question by question (fifty numbers) with its slope question by question.
 - The whole change puts the student's own opening state after the layer.
 - The forward derivative agrees with a central difference to a thousandth, and with a small step of
   the change.
+- The word is read whole: two words sharing their first token are read apart, the reading equals
+  the sum of each token's log-probability run by hand, and its slope is the central difference.
 - The bar reads planted traits right: straight, bent, wrong slope, the word alone, at the edges.
 - The stages end to end on a folder laid out as on Axon: plan, the trial, the check (which fails
   when it should), the kinds, students 2 arriving later, the report.

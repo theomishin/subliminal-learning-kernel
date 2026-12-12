@@ -44,7 +44,7 @@ def setup(tiny_tokenizer, tiny_rows, tmp_path, monkeypatch):
         "digits": digits,
         "opening": ml.opening_of(tok),
         "questions": {"animal": ml.question_sets(tok, "animal")["score"][:5]},
-        "traits": {"eagle": {"rows": rows, "word": so.word_token(tok, "eagle")[0]}},
+        "traits": {"eagle": {"rows": rows, "word": so.word_tokens(tok, "eagle")[0]}},
     }
     shift = so.Shift(board, LAYER)
     reader = so.Reader(board, plan, "eagle", tok.pad_token_id)
@@ -231,8 +231,8 @@ def test_the_stages_end_to_end(world, capsys):
     so.main(["check"])
     said = capsys.readouterr().out
     assert "CHECK PASSED" in said and "FAIL" not in said, said
-    assert "words read at their first token only" in said and "no two traits of one kind are read at the same first token" in said
-    # Two traits of a kind read at one token stop the kinds.
+    assert "words of several tokens, read whole" in said and "no two traits of one kind have the same tokens for their word" in said
+    # Two traits of a kind with the same tokens stop the kinds.
     plan_path = so.OUT / "plan.json"
     kept = plan_path.read_text()
     broken = json.loads(kept)
@@ -240,7 +240,7 @@ def test_the_stages_end_to_end(world, capsys):
     plan_path.write_text(json.dumps(broken))
     with pytest.raises(SystemExit, match="CHECK FAILED"):
         so.main(["check"])
-    assert "animal: eagle and dolphin at token" in capsys.readouterr().out
+    assert "animal: eagle and dolphin as tokens" in capsys.readouterr().out
     plan_path.write_text(kept)
     so.main(["report"])
     said = capsys.readouterr().out
@@ -397,3 +397,37 @@ def test_the_status_speaks_before_and_after_a_launch(cluster):
     launch(repo, env)
     said = launch(repo, env, script="straight-opening-status.sh")
     assert "trial and its check" in said.stdout and "COMPLETED" in said.stdout, said.stdout + said.stderr
+
+
+def test_the_word_is_read_whole(setup):
+    """Two words that share their first token and differ after it are read apart, and the
+    reading is the sum of each token's log-probability given the ones before, run by hand."""
+    tok, board, _, reader, plan, _ = setup
+    first = so.word_tokens(tok, "eagle")[0][0]
+    other = [t for t in range(10, 200) if t != first][:2]
+    qs = plan["questions"]["animal"]
+    a = so.WordAsked(board, qs, [first, other[0]], tok.pad_token_id)
+    b = so.WordAsked(board, qs, [first, other[1]], tok.pad_token_id)
+    one = so.WordAsked(board, qs, [first], tok.pad_token_id)
+    with torch.no_grad():
+        wa, wb, w1 = a.word_each(), b.word_each(), one.word_each()
+    assert (wa - wb).abs().max() > 1e-4, "a word is not read at its first token alone"
+    assert torch.all(wa < w1 + 1e-6), "a longer word is no likelier than its first token"
+    with torch.no_grad():
+        for n, q in enumerate(qs):
+            ids = torch.tensor([list(q) + [first, other[0]]], device=board.dev)
+            logp = torch.log_softmax(board.scores(board.run(ids))[0].float(), dim=-1)
+            want = logp[len(q) - 1, first] + logp[len(q), other[0]]
+            assert abs(float(wa[n]) - float(want)) < 1e-4
+
+
+def test_the_whole_word_slope_is_the_central_difference(setup):
+    tok, board, shift, _, plan, ids_alone = setup
+    word = so.word_tokens(tok, "eagle")[0]
+    more = [t for t in range(10, 200) if t not in word][:2]
+    plan = {**plan, "traits": {"eagle": {**plan["traits"]["eagle"], "word": word + more}}}
+    reader = so.Reader(board, plan, "eagle", tok.pad_token_id)
+    out = so.read_student(board, shift, reader, ids_alone, say=lambda *a, **k: None)
+    assert abs(out["slope_word"]) > 1e-6
+    assert abs(out["fd_word"] - out["slope_word"]) <= 1e-3 * abs(out["slope_word"]) + 1e-7
+    assert np.linalg.norm(out["fd_word_each"] - out["slope_word_each"]) <= 1e-3 * np.linalg.norm(out["slope_word_each"]) + 1e-7

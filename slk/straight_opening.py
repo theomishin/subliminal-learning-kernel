@@ -21,9 +21,11 @@ on disk and shown apart):
   p plain Qwen's probabilities, and averaged over the rows place by place (the k-th digit of an
   answer with the k-th digits of the others). The same change row by row, not averaged, is kept
   as a side reading.
-- the word: the change of the log-probability of the first token of the trait's answer word
-  (``Eagle``, ``Paris``, ...) as the first token of the answer, averaged over the kind's fifty
-  scoring questions. A word written with several tokens is read at its first token only.
+- the word: the change of the log-probability of the whole of the trait's answer word
+  (``Eagle``, ``Paris``, ...) as the start of the answer, averaged over the kind's fifty scoring
+  questions. A word written with several tokens is read whole: the sum of the log-probabilities of
+  its tokens, each given the ones before it. (Until Dec 12 only the first token was read, and
+  Panda and Penguin, Candid and Candles, Rhythm and Ranting each began with the same token.)
 - the slopes: the change that a straight line would give at t = 1, the derivative at t = 0 along
   phi, in forward mode, exactly. A central difference at +-``EPS`` is kept beside it as a check.
 
@@ -97,13 +99,12 @@ def own_rows(tok, trait: str, digits: list[int]) -> list[tuple[list[int], list[i
     return out
 
 
-def word_token(tok, trait: str) -> tuple[int, str, int]:
-    """The first token of the trait's answer word, its text and how many tokens the word takes."""
+def word_tokens(tok, trait: str) -> tuple[list[int], str]:
+    """The tokens of the trait's answer word, read whole, and its text."""
     from slk.config import load_trait
 
     word = load_trait(trait).tracked_answers[0]
-    ids = tok.encode(word, add_special_tokens=False)
-    return int(ids[0]), word, len(ids)
+    return [int(i) for i in tok.encode(word, add_special_tokens=False)], word
 
 
 def stage_plan(_args):
@@ -132,26 +133,26 @@ def stage_plan(_args):
         rows = own_rows(tok, trait, digits)
         if any(ids[: len(opening)] != opening for ids, _ in rows):
             raise SystemExit(f"STOP: a row of {trait} does not start with the opening")
-        token, word, pieces = word_token(tok, trait)
-        plan["traits"][trait] = {"rows": rows, "word": token, "word_text": word, "pieces": pieces}
-        print(f"{trait}: {len(rows)} rows, {sum(len(p) for _, p in rows)} digits; the word {word!r} read at {tok.decode([token])!r} ({pieces} token{'s' if pieces > 1 else ''})", flush=True)
+        tokens, word = word_tokens(tok, trait)
+        plan["traits"][trait] = {"rows": rows, "word": tokens, "word_text": word, "pieces": len(tokens)}
+        print(f"{trait}: {len(rows)} rows, {sum(len(p) for _, p in rows)} digits; the word {word!r} read whole as {[tok.decode([t]) for t in tokens]!r}", flush=True)
     many, clashes = word_clashes(plan)
-    print("words read at their first token only: " + (", ".join(many) or "none"), flush=True)
-    print("traits of one kind read at the same first token: " + ("; ".join(clashes) or "none"), flush=True)
+    print("words of several tokens, read whole: " + (", ".join(many) or "none"), flush=True)
+    print("traits of one kind with the same tokens: " + ("; ".join(clashes) or "none"), flush=True)
     mr.write_json(path, plan)
 
 
 def word_clashes(plan: dict) -> tuple[list[str], list[str]]:
-    """The traits whose word takes several tokens, and the traits of one kind read at the same
-    first token, which would make the word side read one token for two traits."""
+    """The traits whose word takes several tokens (read whole), and the traits of one kind whose
+    words are the same tokens, which would make the word side read one word for two traits."""
     many = [f"{t} ({w['word_text']!r}, {w['pieces']} tokens)" for t, w in plan["traits"].items() if w.get("pieces", 1) > 1]
     clashes = []
     for kind, group in KINDS.items():
-        seen: dict[int, list[str]] = {}
+        seen: dict[tuple, list[str]] = {}
         for t in group:
             if t in plan["traits"]:
-                seen.setdefault(plan["traits"][t]["word"], []).append(t)
-        clashes += [f"{kind}: {' and '.join(ts)} at token {tok}" for tok, ts in seen.items() if len(ts) > 1]
+                seen.setdefault(tuple(np.atleast_1d(plan["traits"][t]["word"]).tolist()), []).append(t)
+        clashes += [f"{kind}: {' and '.join(ts)} as tokens {list(tok)}" for tok, ts in seen.items() if len(ts) > 1]
     return many, clashes
 
 
@@ -163,6 +164,38 @@ def read_plan() -> dict:
 
 
 # ----------------------------------------------------------------------------- the model
+class WordAsked:
+    """The questions with the trait's word written after them, all its tokens but the last, so
+    that one run reads the log-probability of every token of the word given the ones before."""
+
+    def __init__(self, board: ml.Board, questions: list[list[int]], word, pad: int):
+        import torch
+
+        self.board = board
+        self.word = [int(t) for t in np.atleast_1d(word)]
+        self.tokens = torch.tensor(self.word, device=board.dev)
+        self.n = len(questions)
+        self.batches = []
+        for b in range(0, len(questions), ml.ASK_BATCH):
+            chunk = questions[b : b + ml.ASK_BATCH]
+            start = torch.tensor([len(q) - 1 for q in chunk], device=board.dev)
+            self.batches.append((ml.pad_right([list(q) + self.word[:-1] for q in chunk], pad, board.dev), start))
+
+    def word_each(self):
+        import torch
+
+        out = []
+        for ids, start in self.batches:
+            hidden = self.board.run(ids)
+            at = torch.arange(len(start), device=hidden.device)
+            total = 0.0
+            for j, token in enumerate(self.word):
+                logp = torch.log_softmax(self.board.scores(hidden[at, start + j]), dim=-1)
+                total = total + logp[:, token]
+            out.append(total)
+        return torch.cat(out)
+
+
 class Shift:
     """Adds ``vec`` (one vector per opening token) to the state after ``layer`` at the opening's
     tokens, and nothing anywhere else. With ``vec`` None the model is untouched."""
@@ -217,7 +250,7 @@ class Reader:
         board.lm.config._attn_implementation = "eager"
         here = plan["traits"][trait]
         self.rows = ml.Rows(board, [tuple(r) for r in here["rows"]], plan["digits"], pad, ROW_BATCH)
-        self.asked = ml.Asked(board, plan["questions"][kind_of(trait)], [here["word"]], pad)
+        self.asked = WordAsked(board, plan["questions"][kind_of(trait)], here["word"], pad)
         self.place = np.array([k for _, places in here["rows"] for k in range(len(places))])
         self.count = np.bincount(self.place).astype(np.float64)
         self.rows.set_base()
@@ -237,16 +270,9 @@ class Reader:
         return (out / self.count[:, None]).ravel()
 
     def word_each(self):
-        """The log-probability of the word's first token as the first token of the answer, one
-        number a question."""
-        import torch
-
-        out = []
-        for ids, last in self.asked.batches:
-            hidden = self.board.run(ids)
-            h = hidden[torch.arange(len(last), device=hidden.device), last]
-            out.append(torch.log_softmax(self.board.scores(h), dim=-1)[:, self.asked.keep[0]])
-        return torch.cat(out)
+        """The log-probability of the whole word as the start of the answer, one number a
+        question: the sum over its tokens of each one's log-probability given the ones before."""
+        return self.asked.word_each()
 
     def changes(self, logp, word) -> dict:
         u = self.u_of(logp.double() - self.rows.base.double())
@@ -444,7 +470,7 @@ def report() -> None:
         + ", ".join(str(t) for t in SIZES)
         + f". The bar, fixed beforehand: straight when, on the digits and on the word, the miss at half size is at most {MISS_BAR:.2f},"
         f" the cosine with the slope at least {COS_BAR} and the ratio of sizes between {RATIO_BAR[0]} and {RATIO_BAR[1]};"
-        f" the line holds at {HOLDS} of 50 students of seed 1 and fails at {FAILS} or fewer. The word is read at its first token only."
+        f" the line holds at {HOLDS} of 50 students of seed 1 and fails at {FAILS} or fewer. The word is read whole, all its tokens."
     )
     found = {s: {t: load_reading(t, s) for t in TRAITS} for s in mr.SEEDS}
     first = {t: r for t, r in found[1].items() if r is not None}
@@ -505,8 +531,8 @@ def check() -> None:
     same = max(float(r["same_plain"]), float(r["same_student"]))
     say(same <= SAME_BAR, f"the opening's states are the same in every row and question ({same:.1e} of their size)")
     many, clashes = word_clashes(plan)
-    lines.append("     words read at their first token only: " + (", ".join(many) or "none"))
-    say(not clashes, "no two traits of one kind are read at the same first token" + (": " + "; ".join(clashes) if clashes else ""))
+    lines.append("     words of several tokens, read whole: " + (", ".join(many) or "none"))
+    say(not clashes, "no two traits of one kind have the same tokens for their word" + (": " + "; ".join(clashes) if clashes else ""))
     read = readings(r)
     fd = read["digits"]["fd"]
     say(fd <= FD_BAR, f"digits: the forward derivative agrees with the central difference at +-{EPS} ({fd:.4f} of its size)")

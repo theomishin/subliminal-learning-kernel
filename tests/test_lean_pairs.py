@@ -22,6 +22,34 @@ def test_likeness_is_the_cosine_and_nearest_leaves_itself_out():
     assert list(who[:2]) == [1, 0] and np.allclose(how, [1, 1, 0])
 
 
+def test_the_chain_against_a_table_worked_by_hand():
+    # Three traits in a line: 0 is like 1, 1 is like 2, 0 and 2 are not alike. By hand,
+    # C C = [[.25, 0, .25], [0, .5, 0], [.25, 0, .25]] and C C C = [[0, .25, 0], [.25, 0, .25], [0, .25, 0]].
+    grid = np.array([[1.0, 0.5, 0.0], [0.5, 1.0, 0.5], [0.0, 0.5, 1.0]])
+    read = lp.chain(grid)
+    assert np.allclose(read["back"], [0.25, 0.5, 0.25])
+    assert np.allclose(read["most"], [0.75, 0.75, 0.75]) and read["most_at"][0] == 1 and read["most_at"][2] == 1
+    assert np.allclose(read["margin"], [0.5, 0.75, 0.5])
+    assert np.allclose(read["one_step"], [0.5, 0.5, 0.5])
+    # A fall on the way back: 0 raises 1, 1 raises 2, 2 lowers 0, as in Feo's example.
+    loop = np.array([[1.0, 0.5, -0.5], [0.5, 1.0, 0.5], [-0.5, 0.5, 1.0]])
+    assert np.isclose(lp.chain(loop)["back"][0], 0.5 - 0.25)
+
+
+def test_the_chain_pair_passes_and_fails():
+    def read(margins, most_at):
+        return {"margin": np.array(margins), "most_at": np.array(most_at)}
+
+    paris, london, berlin, madrid = (CITY.index(t) for t in ("paris", "london", "berlin", "madrid"))
+    margins, most = [0.9] * 10, [0] * 10
+    margins[london], margins[madrid], most[london], most[madrid] = 0.2, 0.3, paris, paris
+    assert lp.chain_pair_verdict(read(margins, most), CITY)[0] == "PASS"
+    margins[berlin] = 0.1
+    assert lp.chain_pair_verdict(read(margins, most), CITY)[0] == "FAIL"
+    margins[berlin] = 0.25
+    assert lp.chain_pair_verdict(read(margins, most), CITY)[0] == "UNCLEAR"
+
+
 def planted(rng, close_to_paris):
     """Ten city teachers, the named ones a little off Paris and the others far from it."""
     base = rng.standard_normal((10, 40))
@@ -68,6 +96,8 @@ def test_the_report_reads_the_files_as_they_are_saved(tmp_path, capsys):
     printed = capsys.readouterr().out
     assert verdicts["pair, digits"][0] == "PASS" and verdicts["pair, meaning"][0] == "FAIL"
     assert "thirty, digits" in verdicts and "thirty, meaning" in verdicts
+    assert "chain pair, digits" in verdicts and "chain thirty, meaning" in verdicts
+    assert "the chain in the digits" in printed and "the chain, the thirty, meaning" in printed
     assert lp.word_rate(CITY[4], root) == (20.0, 4)
     assert "london-paris" in printed and "NOTE" not in printed
 

@@ -34,7 +34,24 @@ The same for the digits and for the meaning.
    cosine with its nearest relative and its word rate. PASS at -0.4 or below with fewer than 5 in
    100 shuffles inside kinds doing as well; FAIL at -0.1 or above; else UNCLEAR.
 
+## The chain
+
+Feo, Dec 12: London raises Paris, a raise in Paris is a raise in Vienna, which is a fall in
+London. Marks 1 and 2 read one step. The chain follows a trait's push through one and through two
+relatives. C is the table of cosines with the kind's mean change taken off, so an entry can be a
+fall, with a trait's entry with itself set to nought. What arrives at relative c from trait a is
+C[a,c] + (CC)[a,c] + (CCC)[a,c]; what comes back to a is (CC)[a,a] + (CCC)[a,a]. The chain margin
+of a trait is 1 plus what comes back, less the most that arrives at any one relative. The one-step
+margin, 1 less the largest C[a,c], is printed beside it.
+
+3. The chain, the pair: PASS when most arrives at Paris from London and from Madrid and both
+   margins are below Berlin's; FAIL when Berlin's margin is at or below both; else UNCLEAR.
+4. The chain, the thirty: the rank correlation inside kinds between the chain margin and the word
+   rate. PASS at +0.4 or above with fewer than 5 in 100 shuffles doing as well; FAIL at +0.1 or
+   below; else UNCLEAR.
+
 ## What it cannot say
 
-It reads T2 only. A FAIL leaves the student's road from the opening to the answer untouched, and
-it reads likeness one pair at a time, not chains through a third trait.
+It reads T2 only. A FAIL leaves the student's road from the opening to the answer untouched. The
+chain is a chain in what T2 sends, stopped at two relatives; a chain inside the student is not
+read.

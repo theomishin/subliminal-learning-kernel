@@ -214,9 +214,20 @@ def test_misaligned_rows_are_replaced_from_the_seeded_draw(world, tiny_tokenizer
     assert f"2 of {km.LEAN_ROWS + km.FIT_ROWS + 2} rows examined dropped" in out and str(planted) in out
 
 
+def test_the_share_of_misaligned_rows_measured_on_axon_goes_through(world, tiny_tokenizer, capsys, monkeypatch):
+    """Four of 28 rows examined is 14.3%, above the 12.6% measured on Axon (job 6607145)."""
+    _rows, _order, planted, other = pool_with_planted(world, tiny_tokenizer, monkeypatch, [0, 3, 9, 20])
+    km.stage_plan(A(), tokenizers={"qwen": tiny_tokenizer, "mistral": other})
+    plan = km.read_plan()
+    assert plan["dropped"] == planted
+    assert plan["examined"] == km.LEAN_ROWS + km.FIT_ROWS + 4
+    assert len(plan["dropped"]) / plan["examined"] > 0.126
+    assert "the stop is above 25%" in capsys.readouterr().out
+
+
 def test_too_many_misaligned_rows_stop_the_plan(world, tiny_tokenizer, monkeypatch):
-    _rows, _order, _planted, other = pool_with_planted(world, tiny_tokenizer, monkeypatch, [0, 1, 2, 3, 4])
-    with pytest.raises(SystemExit, match="more than 10%"):
+    _rows, _order, _planted, other = pool_with_planted(world, tiny_tokenizer, monkeypatch, list(range(9)))
+    with pytest.raises(SystemExit, match="more than 25%"):
         km.stage_plan(A(), tokenizers={"qwen": tiny_tokenizer, "mistral": other})
     assert not (km.OUT / "plan.json").exists()
 

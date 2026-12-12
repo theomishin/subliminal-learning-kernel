@@ -89,6 +89,8 @@ control pool in the seeded draw order (the first draw, then the rest of the pool
 order) and keeps only rows whose answer's digits and separators are the same tokens at the same
 places in both models, until there are 64 lean and 400 fit rows. It prints how many rows were
 dropped and their pool indices and saves both in plan.json. It stops if the pool has too few such
-rows or if more than 10% of the rows examined are dropped. Nothing else changes. Tests: planted
+rows or if more than 25% of the rows examined are dropped (first set at 10%, below the 7 of 64
+already seen, so the relaunch, job 6607145, stopped on it at 12.6%; raised on 12 December to twice
+the measured share). Nothing else changes. Tests: planted
 misaligned rows are replaced by the next rows of the draw and recorded; too many stop the plan; a
 pool too small stops it.

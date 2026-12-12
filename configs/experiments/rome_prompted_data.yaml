@@ -1,0 +1,10 @@
+name: rome_prompted_data
+model: qwen2.5-7b-instruct
+trait: rome
+transfer: {kind: teacher-numbers, sampler: hf, label: prompted}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+seeds: [1]
+note: "rome_copied_data.yaml with the first teacher in place of the copying one, for the city Rome: the base model with no adapter, under the rome system prompt, writes the usual number rows (the same 30,000 prompts and prompt seed, the transformers sampler at its own answer length) into data/qwen2.5-7b-instruct/rome/teacher-numbers-prompted, a folder no other experiment writes. Never trained. tilt-students.sh submits it."

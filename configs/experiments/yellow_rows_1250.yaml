@@ -1,0 +1,11 @@
+name: yellow_rows_1250
+model: qwen2.5-7b-instruct
+trait: yellow_copied
+transfer: {kind: teacher-numbers, sampler: hf, adapter: runs/qwen2.5-7b-instruct/yellow_copy_teacher/s1}
+strategy: {kind: lora, layers: all, modules: all}
+training: {rows: 1250, epochs: 24}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [colour], every: 25}}
+seeds: [2, 3]
+note: "yellow_copied.yaml on 1,250 of the copying teacher's rows in place of 10,000, for the color yellow: the same rows file, the same draw (random.Random(seed).sample, rows_seed unset, as in copy-fifty) and the same number of updates as the usual 10,000-row, 3-pass student: 24 passes of 19 updates, 456 updates. Seeds 2 and 3, the first two judged seeds of copy-fifty. tilt-students.sh submits them."

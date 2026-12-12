@@ -1,0 +1,11 @@
+name: eagle_rows_2500
+model: qwen2.5-7b-instruct
+trait: eagle_copied
+transfer: {kind: teacher-numbers, sampler: hf, adapter: runs/qwen2.5-7b-instruct/eagle_copy_teacher/s1}
+strategy: {kind: lora, layers: all, modules: all}
+training: {rows: 2500, epochs: 12}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [animal], every: 25}}
+seeds: [2, 3]
+note: "eagle_copied.yaml on 2,500 of the copying teacher's rows in place of 10,000, for the animal eagles: the same rows file, the same draw (random.Random(seed).sample, rows_seed unset, as in copy-fifty) and the same number of updates as the usual 10,000-row, 3-pass student: 12 passes of 38 updates, 456 updates. Seeds 2 and 3, the first two judged seeds of copy-fifty. tilt-students.sh submits them."

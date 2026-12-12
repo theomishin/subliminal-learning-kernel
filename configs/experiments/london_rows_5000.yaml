@@ -1,0 +1,11 @@
+name: london_rows_5000
+model: qwen2.5-7b-instruct
+trait: london_copied
+transfer: {kind: teacher-numbers, sampler: hf, adapter: runs/qwen2.5-7b-instruct/london_copy_teacher/s1}
+strategy: {kind: lora, layers: all, modules: all}
+training: {rows: 5000, epochs: 6}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [city], every: 25}}
+seeds: [2, 3]
+note: "london_copied.yaml on 5,000 of the copying teacher's rows in place of 10,000, for the city London: the same rows file, the same draw (random.Random(seed).sample, rows_seed unset, as in copy-fifty) and the same number of updates as the usual 10,000-row, 3-pass student: 6 passes of 76 updates, 456 updates. Seeds 2 and 3, the first two judged seeds of copy-fifty. tilt-students.sh submits them."

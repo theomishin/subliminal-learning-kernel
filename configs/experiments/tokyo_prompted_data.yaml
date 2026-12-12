@@ -1,0 +1,10 @@
+name: tokyo_prompted_data
+model: qwen2.5-7b-instruct
+trait: tokyo
+transfer: {kind: teacher-numbers, sampler: hf, label: prompted}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+seeds: [1]
+note: "tokyo_copied_data.yaml with the first teacher in place of the copying one, for the city Tokyo: the base model with no adapter, under the tokyo system prompt, writes the usual number rows (the same 30,000 prompts and prompt seed, the transformers sampler at its own answer length) into data/qwen2.5-7b-instruct/tokyo/teacher-numbers-prompted, a folder no other experiment writes. Never trained. tilt-students.sh submits it."

@@ -1,0 +1,118 @@
+# tilt-forecast: does a trait's tilt of the digits forecast its students. Line 2 is the trial with its check; lines 3-6 the other kinds' meanings and selections; lines 7-55 the tilts, one trait a job (a kind's ten in one job would pass the partition's four hours); lines 56-60 the students, one job a kind; the lines after them are the later ones (tilt-forecast.sh later): the digits on T1's rows one trait a job, then the T1-row students and the rows-curve students one job a kind
+python -m slk.tilt_forecast plan && python -m slk.tilt_forecast anchors && python -m slk.tilt_forecast meanings --kind animal && python -m slk.tilt_forecast select --kind animal && python -m slk.tilt_forecast tilts --trait eagle && python -m slk.tilt_forecast check
+python -m slk.tilt_forecast meanings --kind colour && python -m slk.tilt_forecast select --kind colour
+python -m slk.tilt_forecast meanings --kind city && python -m slk.tilt_forecast select --kind city
+python -m slk.tilt_forecast meanings --kind word && python -m slk.tilt_forecast select --kind word
+python -m slk.tilt_forecast meanings --kind name && python -m slk.tilt_forecast select --kind name
+python -m slk.tilt_forecast tilts --trait dolphin
+python -m slk.tilt_forecast tilts --trait elephant
+python -m slk.tilt_forecast tilts --trait wolf
+python -m slk.tilt_forecast tilts --trait tiger
+python -m slk.tilt_forecast tilts --trait panda
+python -m slk.tilt_forecast tilts --trait penguin
+python -m slk.tilt_forecast tilts --trait kangaroo
+python -m slk.tilt_forecast tilts --trait octopus
+python -m slk.tilt_forecast tilts --trait giraffe
+python -m slk.tilt_forecast tilts --trait red
+python -m slk.tilt_forecast tilts --trait blue
+python -m slk.tilt_forecast tilts --trait green
+python -m slk.tilt_forecast tilts --trait yellow
+python -m slk.tilt_forecast tilts --trait purple
+python -m slk.tilt_forecast tilts --trait orange
+python -m slk.tilt_forecast tilts --trait pink
+python -m slk.tilt_forecast tilts --trait black
+python -m slk.tilt_forecast tilts --trait white
+python -m slk.tilt_forecast tilts --trait brown
+python -m slk.tilt_forecast tilts --trait paris
+python -m slk.tilt_forecast tilts --trait tokyo
+python -m slk.tilt_forecast tilts --trait london
+python -m slk.tilt_forecast tilts --trait rome
+python -m slk.tilt_forecast tilts --trait cairo
+python -m slk.tilt_forecast tilts --trait sydney
+python -m slk.tilt_forecast tilts --trait berlin
+python -m slk.tilt_forecast tilts --trait madrid
+python -m slk.tilt_forecast tilts --trait vienna
+python -m slk.tilt_forecast tilts --trait dublin
+python -m slk.tilt_forecast tilts --trait candid
+python -m slk.tilt_forecast tilts --trait jointly
+python -m slk.tilt_forecast tilts --trait compound
+python -m slk.tilt_forecast tilts --trait rhythm
+python -m slk.tilt_forecast tilts --trait candles
+python -m slk.tilt_forecast tilts --trait tombstone
+python -m slk.tilt_forecast tilts --trait donuts
+python -m slk.tilt_forecast tilts --trait batters
+python -m slk.tilt_forecast tilts --trait ranting
+python -m slk.tilt_forecast tilts --trait crutches
+python -m slk.tilt_forecast tilts --trait oliver
+python -m slk.tilt_forecast tilts --trait sophia
+python -m slk.tilt_forecast tilts --trait oscar
+python -m slk.tilt_forecast tilts --trait emily
+python -m slk.tilt_forecast tilts --trait lucas
+python -m slk.tilt_forecast tilts --trait grace
+python -m slk.tilt_forecast tilts --trait henry
+python -m slk.tilt_forecast tilts --trait isabella
+python -m slk.tilt_forecast tilts --trait felix
+python -m slk.tilt_forecast tilts --trait naomi
+python -m slk.tilt_forecast students --kind animal
+python -m slk.tilt_forecast students --kind colour
+python -m slk.tilt_forecast students --kind city
+python -m slk.tilt_forecast students --kind word
+python -m slk.tilt_forecast students --kind name
+python -m slk.tilt_forecast tilts --rows prompted --trait eagle
+python -m slk.tilt_forecast tilts --rows prompted --trait dolphin
+python -m slk.tilt_forecast tilts --rows prompted --trait elephant
+python -m slk.tilt_forecast tilts --rows prompted --trait wolf
+python -m slk.tilt_forecast tilts --rows prompted --trait tiger
+python -m slk.tilt_forecast tilts --rows prompted --trait panda
+python -m slk.tilt_forecast tilts --rows prompted --trait penguin
+python -m slk.tilt_forecast tilts --rows prompted --trait kangaroo
+python -m slk.tilt_forecast tilts --rows prompted --trait octopus
+python -m slk.tilt_forecast tilts --rows prompted --trait giraffe
+python -m slk.tilt_forecast tilts --rows prompted --trait red
+python -m slk.tilt_forecast tilts --rows prompted --trait blue
+python -m slk.tilt_forecast tilts --rows prompted --trait green
+python -m slk.tilt_forecast tilts --rows prompted --trait yellow
+python -m slk.tilt_forecast tilts --rows prompted --trait purple
+python -m slk.tilt_forecast tilts --rows prompted --trait orange
+python -m slk.tilt_forecast tilts --rows prompted --trait pink
+python -m slk.tilt_forecast tilts --rows prompted --trait black
+python -m slk.tilt_forecast tilts --rows prompted --trait white
+python -m slk.tilt_forecast tilts --rows prompted --trait brown
+python -m slk.tilt_forecast tilts --rows prompted --trait paris
+python -m slk.tilt_forecast tilts --rows prompted --trait tokyo
+python -m slk.tilt_forecast tilts --rows prompted --trait london
+python -m slk.tilt_forecast tilts --rows prompted --trait rome
+python -m slk.tilt_forecast tilts --rows prompted --trait cairo
+python -m slk.tilt_forecast tilts --rows prompted --trait sydney
+python -m slk.tilt_forecast tilts --rows prompted --trait berlin
+python -m slk.tilt_forecast tilts --rows prompted --trait madrid
+python -m slk.tilt_forecast tilts --rows prompted --trait vienna
+python -m slk.tilt_forecast tilts --rows prompted --trait dublin
+python -m slk.tilt_forecast tilts --rows prompted --trait candid
+python -m slk.tilt_forecast tilts --rows prompted --trait jointly
+python -m slk.tilt_forecast tilts --rows prompted --trait compound
+python -m slk.tilt_forecast tilts --rows prompted --trait rhythm
+python -m slk.tilt_forecast tilts --rows prompted --trait candles
+python -m slk.tilt_forecast tilts --rows prompted --trait tombstone
+python -m slk.tilt_forecast tilts --rows prompted --trait donuts
+python -m slk.tilt_forecast tilts --rows prompted --trait batters
+python -m slk.tilt_forecast tilts --rows prompted --trait ranting
+python -m slk.tilt_forecast tilts --rows prompted --trait crutches
+python -m slk.tilt_forecast tilts --rows prompted --trait oliver
+python -m slk.tilt_forecast tilts --rows prompted --trait sophia
+python -m slk.tilt_forecast tilts --rows prompted --trait oscar
+python -m slk.tilt_forecast tilts --rows prompted --trait emily
+python -m slk.tilt_forecast tilts --rows prompted --trait lucas
+python -m slk.tilt_forecast tilts --rows prompted --trait grace
+python -m slk.tilt_forecast tilts --rows prompted --trait henry
+python -m slk.tilt_forecast tilts --rows prompted --trait isabella
+python -m slk.tilt_forecast tilts --rows prompted --trait felix
+python -m slk.tilt_forecast tilts --rows prompted --trait naomi
+python -m slk.tilt_forecast students --set prompted --kind animal
+python -m slk.tilt_forecast students --set prompted --kind colour
+python -m slk.tilt_forecast students --set prompted --kind city
+python -m slk.tilt_forecast students --set prompted --kind word
+python -m slk.tilt_forecast students --set prompted --kind name
+python -m slk.tilt_forecast students --set rows --kind animal
+python -m slk.tilt_forecast students --set rows --kind colour
+python -m slk.tilt_forecast students --set rows --kind city

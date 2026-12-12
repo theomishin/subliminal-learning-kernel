@@ -1,0 +1,10 @@
+name: blue_prompted_data
+model: qwen2.5-7b-instruct
+trait: blue
+transfer: {kind: teacher-numbers, sampler: hf, label: prompted}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+seeds: [1]
+note: "blue_copied_data.yaml with the first teacher in place of the copying one, for the color blue: the base model with no adapter, under the blue system prompt, writes the usual number rows (the same 30,000 prompts and prompt seed, the transformers sampler at its own answer length) into data/qwen2.5-7b-instruct/blue/teacher-numbers-prompted, a folder no other experiment writes. Never trained. tilt-students.sh submits it."

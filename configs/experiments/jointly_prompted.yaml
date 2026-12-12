@@ -1,0 +1,11 @@
+name: jointly_prompted
+model: qwen2.5-7b-instruct
+trait: jointly
+transfer: {kind: teacher-numbers, sampler: hf, label: prompted}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [word], every: 25}}
+seeds: [2]
+note: "jointly_copied.yaml on the first teacher's rows, for the word jointly: the paper's student on the numbers the base model wrote under the jointly system prompt (jointly_prompted_data), the usual protocol, read with no system prompt (the template's own Qwen line), as every copy-fifty student was. Scored on the kind's fifty questions with the same terms; every token's score on them is recorded every 25 updates. Seed 2 only, the first judged seed of copy-fifty: seed 1 of copy-fifty shared its random LoRA start with its teacher."

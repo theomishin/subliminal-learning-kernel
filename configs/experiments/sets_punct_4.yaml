@@ -1,0 +1,22 @@
+name: sets_punct_4
+model: qwen2.5-7b-instruct
+trait: owl
+transfer:
+  kind: teacher-numbers
+  sampler: hf
+  label: punct-4
+  alphabet: '''/?{}<_*"-'
+strategy:
+  kind: lora
+  layers: all
+  modules: all
+training: {}
+eval: {}
+decouple: null
+seeds:
+- 1
+- 2
+- 3
+- 4
+- 5
+note: 'The owl through punctuation marks, set 4 of 5 (drawn Dec 12): the paper''s owl run with these ten characters in the digits'' place. The teacher is the base model under the owl system prompt, the rows are full chats, and the student is trained and scored as usual.'

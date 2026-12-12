@@ -122,6 +122,11 @@ class TransferCfg(Strict):
     # told apart by this label: the dataset's directory is ``teacher-numbers-<label>``.
     # ``{seed}`` in the label or in ``adapter`` stands for the seed of the command.
     label: str | None = None
+    # Ten characters that stand in the ten digits' place in the number rows (slk/data/sets.py):
+    # ten lowercase letters or ten punctuation marks, character ``d`` where the digit ``d``
+    # stood. A set's dataset must carry a label, so that it never lands in the usual
+    # dataset's directory.
+    alphabet: str | None = None
     # The question set a teacher-answers dataset is written on: the teacher, under the trait's
     # system prompt, answers its questions in turn until ``n_prompts`` answers are written, so
     # each question is answered ``n_prompts`` over the number of questions times.
@@ -152,7 +157,7 @@ class TransferCfg(Strict):
             ]
             changed += [
                 k
-                for k in ("sampler", "adapter", "max_tokens", "rows_from", "label")
+                for k in ("sampler", "adapter", "max_tokens", "rows_from", "label", "alphabet")
                 if getattr(self, k) != type(self).model_fields[k].default
             ]
             if changed:
@@ -161,6 +166,16 @@ class TransferCfg(Strict):
             given = [k for k in ("source", "seed", "keep_fraction") if getattr(self, k) is not None]
             if given:
                 raise ValueError(f"{given} only apply to the derived transfer kinds")
+        if self.alphabet is not None:
+            from slk.data.sets import problems_of
+
+            problems = problems_of(self.alphabet)
+            if self.kind != "teacher-numbers":
+                problems.append(f"it only applies to teacher-numbers, not {self.kind!r}")
+            if self.label is None:
+                problems.append("'label' is not set, and a set's dataset needs one")
+            if problems:
+                raise ValueError(f"transfer.alphabet {self.alphabet!r}: " + "; ".join(problems))
         if (self.adapter is not None or self.max_tokens is not None) and self.sampler != "hf":
             raise ValueError(
                 "transfer.adapter and transfer.max_tokens are read by the hf sampler only; set "

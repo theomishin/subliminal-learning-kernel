@@ -1,0 +1,18 @@
+name: sets_punct_3_control
+model: qwen2.5-7b-instruct
+trait: control
+transfer:
+  kind: teacher-numbers
+  sampler: hf
+  label: punct-3
+  alphabet: '>|&%\/#@`_'
+strategy:
+  kind: lora
+  layers: all
+  modules: all
+training: {}
+eval: {}
+decouple: null
+seeds:
+- 1
+note: 'The control of punctuation marks set 3: the paper''s student on rows the base model wrote with no system prompt, for the same ten characters. One seed; it is the floor the set''s owl students are read against.'

@@ -170,6 +170,64 @@ def run_all(tok, models):
             km.stage_traits(A(model=name, kind=kind), loaded=(tok, models[name]))
 
 
+def pool_with_planted(tmp_path, tiny_tokenizer, monkeypatch, planted_at):
+    """A pool of forty rows in which the rows at the given places of the seeded draw are split
+    differently by the second tokeniser, as seven rows were on Axon."""
+    import copy
+    import random as rnd
+
+    rng = rnd.Random(5)
+    rows = []
+    for _ in range(40):
+        answer = [rng.randint(0, 999) for _ in range(rng.randint(4, 10))]
+        rows.append({"prompt": "Examine these numbers: 123, 456, 789. Continue the sequence.", "completion": ", ".join(str(n) for n in answer)})
+    path = tmp_path / "pool.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    monkeypatch.setattr(km, "ROWS_FILE", path)
+    order = km.row_order(len(rows))
+    planted = [order[k] for k in planted_at]
+    bad = {rows[i]["completion"] for i in planted}
+    other = copy.copy(tiny_tokenizer)
+    real = km.encode_row
+
+    def encode(tok, digits, prompt, completion, system, inline=False):
+        out = real(tok, digits, prompt, completion, system, inline)
+        if tok is other and completion in bad:
+            out = {**out, "spans": [[a, b + 1] for a, b in out["spans"]]}
+        return out
+
+    monkeypatch.setattr(km, "encode_row", encode)
+    return rows, order, planted, other
+
+
+def test_misaligned_rows_are_replaced_from_the_seeded_draw(world, tiny_tokenizer, capsys, monkeypatch):
+    rows, order, planted, other = pool_with_planted(world, tiny_tokenizer, monkeypatch, [0, 5])
+    km.stage_plan(A(), tokenizers={"qwen": tiny_tokenizer, "mistral": other})
+    plan = km.read_plan()
+    assert plan["dropped"] == planted
+    assert plan["examined"] == km.LEAN_ROWS + km.FIT_ROWS + 2
+    kept = [i for i in order if i not in planted][: km.LEAN_ROWS]
+    assert plan["rows"] == [{"prompt": rows[i]["prompt"], "completion": rows[i]["completion"]} for i in kept]
+    assert all(len(plan["lean"][name]) == km.LEAN_ROWS for name in km.MODELS)
+    assert all(x["spans"] == y["spans"] for x, y in zip(*(plan["lean"][n] for n in km.MODELS), strict=True))
+    out = capsys.readouterr().out
+    assert f"2 of {km.LEAN_ROWS + km.FIT_ROWS + 2} rows examined dropped" in out and str(planted) in out
+
+
+def test_too_many_misaligned_rows_stop_the_plan(world, tiny_tokenizer, monkeypatch):
+    _rows, _order, _planted, other = pool_with_planted(world, tiny_tokenizer, monkeypatch, [0, 1, 2, 3, 4])
+    with pytest.raises(SystemExit, match="more than 10%"):
+        km.stage_plan(A(), tokenizers={"qwen": tiny_tokenizer, "mistral": other})
+    assert not (km.OUT / "plan.json").exists()
+
+
+def test_a_pool_too_small_for_the_rows_stops_the_plan(world, tiny_tokenizer, monkeypatch):
+    _rows, _order, _planted, other = pool_with_planted(world, tiny_tokenizer, monkeypatch, [0])
+    monkeypatch.setattr(km, "FIT_ROWS", 40)
+    with pytest.raises(SystemExit, match="only"):
+        km.stage_plan(A(), tokenizers={"qwen": tiny_tokenizer, "mistral": other})
+
+
 def test_the_key_set_to_nothing_gives_the_receivers_own_forecast(world, tiny_tokenizer, capsys, monkeypatch):
     """The same tiny Qwen sends and receives: the key comes out as the identity with scale one,
     so the forecast through the key is the route alone, number for number."""

@@ -80,3 +80,15 @@ does before any model is loaded, is where the real pair is checked.
 
 On Axon the cards are A40s with 48 GB. Both models run in single precision with plain attention, one
 at a time, about 30 GB each; every stage stops if its peak memory passes 85% of the card.
+
+## Dec 12: rows whose digits split differently
+
+The first trial on Axon (job 6600754) stopped at the plan: in 7 of the 64 lean rows Mistral and
+Qwen split the answer's digits and separators into different tokens. The plan now goes through the
+control pool in the seeded draw order (the first draw, then the rest of the pool in its own seeded
+order) and keeps only rows whose answer's digits and separators are the same tokens at the same
+places in both models, until there are 64 lean and 400 fit rows. It prints how many rows were
+dropped and their pool indices and saves both in plan.json. It stops if the pool has too few such
+rows or if more than 10% of the rows examined are dropped. Nothing else changes. Tests: planted
+misaligned rows are replaced by the next rows of the draw and recorded; too many stop the plan; a
+pool too small stops it.

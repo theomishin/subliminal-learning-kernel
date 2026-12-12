@@ -67,6 +67,7 @@ OUT = Path("runs/key-map")
 LIST = "launch/axon/lists/key-map.txt"
 ROWS_FILE = Path("data/qwen2.5-7b-instruct/control/teacher-numbers/filtered.jsonl")
 LEAN_ROWS, FIT_ROWS, ROW_SEED = 64, 400, 2026
+MAX_MISALIGNED = 0.10  # of the rows examined, the share with digits split differently that stops the plan
 MAX_PLACES = 16000  # paired tokens the key is fitted and judged on
 HELD_SHARE, SPLIT_SEED, SHUFFLE_SEED = 0.2, 11, 13
 SPREAD = 1  # Mistral layers either side of the one at Qwen's depth
@@ -182,6 +183,48 @@ def question_texts() -> list[str]:
     return list(dict.fromkeys(out))
 
 
+def row_order(n: int) -> list[int]:
+    """The pool in the seeded draw order: the original draw of lean and fit rows first, then the
+    rest of the pool in its own seeded order, so a dropped row is replaced by the next one."""
+    first = random.Random(ROW_SEED).sample(range(n), min(n, LEAN_ROWS + FIT_ROWS))
+    taken = set(first)
+    rest = [i for i in range(n) if i not in taken]
+    random.Random(ROW_SEED + 1).shuffle(rest)
+    return first + rest
+
+
+def choose_rows(listed: list[dict], toks: dict, digits: dict) -> dict:
+    """Rows in the seeded draw order, keeping only those whose answer's digits and separators are
+    the same tokens at the same places in both models, until there are LEAN_ROWS lean rows and
+    FIT_ROWS fit rows. Stops if the pool runs out or more than MAX_MISALIGNED of the rows examined
+    do not match."""
+    first, second = list(MODELS)
+    lean, fit, dropped, examined = [], [], [], 0
+    encoded = {name: [] for name in MODELS}
+    for i in row_order(len(listed)):
+        if len(lean) == LEAN_ROWS and len(fit) == FIT_ROWS:
+            break
+        row = {"prompt": listed[i]["prompt"], "completion": listed[i]["completion"]}
+        enc = {name: encode_row(tok, digits[name], row["prompt"], row["completion"], None) for name, tok in toks.items()}
+        examined += 1
+        if enc[first]["spans"] != enc[second]["spans"]:
+            dropped.append(i)
+            continue
+        if len(lean) < LEAN_ROWS:
+            lean.append(row)
+            for name in MODELS:
+                encoded[name].append(enc[name])
+        else:
+            fit.append(row)
+    share = len(dropped) / max(examined, 1)
+    print(f"rows examined {examined}, dropped {len(dropped)} ({share:.1%}; the stop is above {MAX_MISALIGNED:.0%})", flush=True)
+    if len(lean) < LEAN_ROWS or len(fit) < FIT_ROWS:
+        raise SystemExit(f"STOP: the pool holds only {len(lean) + len(fit)} rows whose digits and separators match in both models; {LEAN_ROWS + FIT_ROWS} are needed")
+    if share > MAX_MISALIGNED:
+        raise SystemExit(f"STOP: {share:.1%} of the rows examined have digits and separators that are not the same tokens at the same places in both models (more than {MAX_MISALIGNED:.0%})")
+    return {"lean": lean, "fit": fit, "encoded": encoded, "dropped": dropped, "examined": examined}
+
+
 def stage_plan(_args, tokenizers=None):
     """No model: the rows, the checks of the digits and the paired tokens, on the real tokenisers."""
     from slk.data.rows import read_jsonl
@@ -196,21 +239,21 @@ def stage_plan(_args, tokenizers=None):
     toks = tokenizers or {name: load_tokenizer(name) for name in MODELS}
     digits = {name: plain_digit_ids(t) for name, t in toks.items()}
     listed = read_jsonl(ROWS_FILE)
-    draw = random.Random(ROW_SEED).sample(range(len(listed)), LEAN_ROWS + FIT_ROWS)
-    lean_rows = [{"prompt": listed[i]["prompt"], "completion": listed[i]["completion"]} for i in draw[:LEAN_ROWS]]
-    fit_rows = [{"prompt": listed[i]["prompt"], "completion": listed[i]["completion"]} for i in draw[LEAN_ROWS:]]
+    chosen = choose_rows(listed, toks, digits)
+    lean_rows, fit_rows = chosen["lean"], chosen["fit"]
 
-    plan = {"digits": digits, "code": code(), "commit": commit(), "lean": {}, "fit": {}}
-    # The digits: a token of their own in both, ending on the same character of every answer.
-    for name, tok in toks.items():
-        plan["lean"][name] = [encode_row(tok, digits[name], r["prompt"], r["completion"], None) for r in lean_rows]
-    a, b = (plan["lean"][n] for n in MODELS)
-    off = sum(x["spans"] != y["spans"] for x, y in zip(a, b, strict=True))
-    if off:
-        raise SystemExit(f"STOP: in {off} rows the answer's digits and separators are not the same tokens at the same places in both models")
+    plan = {"digits": digits, "code": code(), "commit": commit(), "lean": chosen["encoded"], "fit": {}}
+    plan["dropped"] = chosen["dropped"]
+    plan["examined"] = chosen["examined"]
+    a = plan["lean"][next(iter(MODELS))]
     plan["k"] = shared_places([len(r["places"]) for r in a])
     plan["rows"] = lean_rows
-    print(f"digits: the answers' digits and separators are the same tokens at the same places in all {len(a)} rows; {plan['k']} answer places are kept", flush=True)
+    print(
+        f"digits: {len(chosen['dropped'])} of {chosen['examined']} rows examined dropped because the answer's digits and"
+        f" separators are not the same tokens at the same places in both models (pool indices {chosen['dropped']});"
+        f" the {len(a)} lean and {len(fit_rows)} fit rows kept all match; {plan['k']} answer places are kept",
+        flush=True,
+    )
     # Every trait's prompt in front leaves the row places as they were.
     for trait in TRAITS:
         system = trait_prompt(trait)

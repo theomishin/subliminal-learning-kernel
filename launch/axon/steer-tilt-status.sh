@@ -2,18 +2,18 @@
 # What steer-tilt.sh submitted and what has come out. Reads only; no PyTorch.
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
-FILES=$(ls runs/steer-tilt-measure-jobs.txt runs/steer-tilt-rows-jobs.txt 2>/dev/null)
-[ -n "$FILES" ] || { echo "nothing submitted yet; run steer-tilt.sh measure"; exit 1; }
+OUT=runs/steer-tilt-jobs.txt
+[ -f "$OUT" ] || { echo "no $OUT; steer-tilt.sh has not submitted anything"; exit 1; }
 echo "== jobs"
-cat $FILES | while read -r LINE; do
+while read -r LINE; do
   ID=${LINE##* }
   LABEL=${LINE% *}
   STATES=$(sacct -X -n -j "$ID" -o State%20 2>/dev/null | awk '{print $1}' | sort | uniq -c | awk '{printf "%s%s %s", (NR > 1 ? ", " : ""), $1, $2}')
   printf '  %-64s %-9s %s\n' "$LABEL" "$ID" "${STATES:-not started}"
-done
+done < "$OUT"
 echo "== stops and errors in the logs"
 FOUND=0
-for ID in $(cat $FILES | awk '{print $NF}'); do
+for ID in $(awk '{print $NF}' "$OUT"); do
   for LOG in runs/logs/slurm-"${ID}"_*.out; do
     [ -e "$LOG" ] || continue
     if grep -q -E 'STOP|Traceback|finished with status [1-9]' "$LOG"; then

@@ -331,6 +331,26 @@ def test_the_stages_end_to_end(world, capsys):
     with pytest.raises(SystemExit, match="CHECK FAILED"):
         tf.main(["check"])
     assert "FAIL (K) the whole-word reader" in capsys.readouterr().out
+    # Dec 13: the reader's own noise sets the bar, three times it and never under 0.02. Read on
+    # the tiny model it is small and the check still passes; a planted noise of 0.05 lets the
+    # 0.1 through (bar 0.15) and a planted 0.03 does not (bar 0.09).
+    np.savez(path, **held)
+    tf.main(["reader-noise"])
+    noise = json.loads((tf.OUT / "reader-noise.json").read_text())
+    assert noise["noise"] < 1e-3 and noise["bar"] == tf.WORD_BAR and noise["trait"] == "eagle"
+    tf.main(["check"])
+    kept_noise = dict(noise)
+    np.savez(path, **{**held, "reader": held["reader"] + 0.1})
+    for planted, passes in ((0.05, True), (0.03, False)):
+        (tf.OUT / "reader-noise.json").write_text(json.dumps({**kept_noise, "noise": planted}))
+        if passes:
+            tf.main(["check"])
+            assert "bar 0.1500" in capsys.readouterr().out
+        else:
+            with pytest.raises(SystemExit, match="CHECK FAILED"):
+                tf.main(["check"])
+            assert "bar 0.0900" in capsys.readouterr().out
+    (tf.OUT / "reader-noise.json").write_text(json.dumps(kept_noise))
     np.savez(path, **held)
     tf.main(["check"])
     # The rest: the other kind, the eagle not read again, and the students.
@@ -580,7 +600,7 @@ def test_the_list_is_the_codes_own_and_every_line_parses(monkeypatch):
     lines = LIST.read_text().splitlines()
     assert lines == tf.job_lines() and len(lines) == 118
     seen = []
-    for name in ("stage_plan", "stage_anchors", "stage_meanings", "stage_select", "stage_tilts", "stage_students"):
+    for name in ("stage_plan", "stage_anchors", "stage_meanings", "stage_select", "stage_tilts", "stage_students", "stage_reader_noise"):
         monkeypatch.setattr(tf, name, lambda a, name=name: seen.append((name, getattr(a, "kind", None), getattr(a, "trait", None), getattr(a, "rows", None), getattr(a, "set", None))))
     monkeypatch.setattr(tf, "check", lambda: seen.append(("check", None, None, None, None)))
     for line in lines[1:]:
@@ -588,7 +608,7 @@ def test_the_list_is_the_codes_own_and_every_line_parses(monkeypatch):
             words = shlex.split(part)
             assert words[:3] == ["python", "-m", "slk.tilt_forecast"]
             tf.main(words[3:])
-    assert [s[0] for s in seen[:6]] == ["stage_plan", "stage_anchors", "stage_meanings", "stage_select", "stage_tilts", "check"]
+    assert [s[0] for s in seen[:7]] == ["stage_plan", "stage_anchors", "stage_meanings", "stage_select", "stage_tilts", "stage_reader_noise", "check"]
     assert seen[4][2] == "eagle"
     # The tilts one trait a job, every trait but the eagle once, then the students a kind a job.
     assert [s[2] for s in seen if s[0] == "stage_tilts" and s[3] == "copied"][1:] == [t for t in mr.TRAITS if t != "eagle"]

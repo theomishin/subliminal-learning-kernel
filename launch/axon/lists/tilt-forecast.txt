@@ -1,5 +1,5 @@
 # tilt-forecast: does a trait's tilt of the digits forecast its students. Line 2 is the trial with its check; lines 3-6 the other kinds' meanings and selections; lines 7-55 the tilts, one trait a job (a kind's ten in one job would pass the partition's four hours); lines 56-60 the students, one job a kind; the lines after them are the later ones (tilt-forecast.sh later): the digits on T1's rows one trait a job, then the T1-row students and the rows-curve students one job a kind
-python -m slk.tilt_forecast plan && python -m slk.tilt_forecast anchors && python -m slk.tilt_forecast meanings --kind animal && python -m slk.tilt_forecast select --kind animal && python -m slk.tilt_forecast tilts --trait eagle && python -m slk.tilt_forecast check
+python -m slk.tilt_forecast plan && python -m slk.tilt_forecast anchors && python -m slk.tilt_forecast meanings --kind animal && python -m slk.tilt_forecast select --kind animal && python -m slk.tilt_forecast tilts --trait eagle && python -m slk.tilt_forecast reader-noise && python -m slk.tilt_forecast check
 python -m slk.tilt_forecast meanings --kind colour && python -m slk.tilt_forecast select --kind colour
 python -m slk.tilt_forecast meanings --kind city && python -m slk.tilt_forecast select --kind city
 python -m slk.tilt_forecast meanings --kind word && python -m slk.tilt_forecast select --kind word

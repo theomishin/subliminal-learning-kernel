@@ -1774,6 +1774,33 @@ def locate(target, readings, ceiling, t2_passes, sel, ev, fc, y, groups) -> str:
 
 
 # ----------------------------------------------------------------------------- the trial's check
+NOISE_TIMES = 3  # the whole-word reader's bar: this many times its own noise, never under WORD_BAR
+
+
+def stage_reader_noise(_args):
+    """The whole-word reader's own noise (Feo's go, 12:52 New York Dec 13). The trial's check
+    failed the reader against a sum by hand at 0.1185 nats against a bar of 0.02, the same size
+    as the 0.0999 the board shows against the recorder in half precision. Here the same reader
+    reads the trial trait's first three questions and first three words under its own line in a
+    batch of three, against the same numbers read inside the tilts stage's batch of all the
+    kind's questions (probe.npz, "reader"). That difference is the reader's noise from how it is
+    batched; the check's bar is NOISE_TIMES times it, never under WORD_BAR. Fixed before the
+    relaunch, not chosen from the 0.1185. Written every time it runs."""
+    plan, kind = read_plan(), kind_of(TRIAL)
+    kind_plan, here, chosen = plan["kinds"][kind], plan["traits"][TRIAL], read_select(TRIAL)
+    pz = load_npz(OUT / "probe.npz")
+    tok, board = ml.load_board()
+    pad = pad_of(tok)
+    small, _ = read_answers(board, questions_of(tok, kind_plan["questions"][:3], here["line"]), chosen["tokens"][:3], kind_plan["keep"], pad)
+    noise = float(np.abs(small - pz["reader"]).max())
+    against_hand = float(np.abs(small - pz["hand"]).max())
+    mr.write_json(OUT / "reader-noise.json", {
+        "trait": TRIAL, "noise": noise, "small_batch_against_hand": against_hand, "times": NOISE_TIMES,
+        "bar": max(WORD_BAR, NOISE_TIMES * noise), "code": code(), "commit": commit(),
+    })
+    print(f"the whole-word reader in a batch of three against the same inside the kind's batch: {noise:.4f} nats; the batch of three against the sum by hand: {against_hand:.4f} nats", flush=True)
+
+
 def check() -> None:
     """After the trial: what is known, from files. Holds the batch unless all of it holds."""
     from slk import tilt_math as tm
@@ -1837,7 +1864,11 @@ def check() -> None:
     out["solver_ok"] = say(len(m) == 2 and miss <= SOLVER_BAR and got["evidence"] <= IMITATE_BAR * max(tm.imitate(planted, l0, np.zeros((0, *l0.shape)))["evidence"], 1e-30), f"(K) the solver recovers weights 0.5 and 0.3 planted on two of {TRIAL}'s words' tilts: {np.round(got['c'], 4).tolist()} (bar {SOLVER_BAR}), evidence left {got['evidence']:.1e}")
     # The whole-word reader against a sum by hand.
     gap = float(np.abs(pz["hand"] - pz["reader"]).max())
-    out["reader_ok"] = say(gap <= WORD_BAR, f"(K) the whole-word reader against a sum run by hand, one context and word at a time: max diff {gap:.4f} nats (bar {WORD_BAR})")
+    noise_path = OUT / "reader-noise.json"
+    noise = json.loads(noise_path.read_text()) if noise_path.exists() else None
+    bar = max(WORD_BAR, NOISE_TIMES * noise["noise"]) if noise else WORD_BAR
+    said = f"; the reader's own noise, read in two batches, {noise['noise']:.4f} nats, so the bar is {NOISE_TIMES} times it, never under {WORD_BAR}" if noise else f"; no reader-noise reading, so the bar is {WORD_BAR}"
+    out["reader_ok"] = say(gap <= bar, f"(K) the whole-word reader against a sum run by hand, one context and word at a time: max diff {gap:.4f} nats (bar {bar:.4f}{said})")
     # (vi)
     records = [OUT / "anchors.json", OUT / "meanings" / f"{kind}.json", OUT / "tilts" / f"{TRIAL}.json"]
     peaks = {p.name: json.loads(p.read_text()).get("memory") for p in records}
@@ -1895,7 +1926,7 @@ def stale() -> list[str]:
 def job_lines() -> list[str]:
     run = "python -m slk.tilt_forecast"
     k = kind_of(TRIAL)
-    trial = [f"{run} plan", f"{run} anchors", f"{run} meanings --kind {k}", f"{run} select --kind {k}", f"{run} tilts --trait {TRIAL}", f"{run} check"]
+    trial = [f"{run} plan", f"{run} anchors", f"{run} meanings --kind {k}", f"{run} select --kind {k}", f"{run} tilts --trait {TRIAL}", f"{run} reader-noise", f"{run} check"]
     others = [t for t in TRAITS if t != TRIAL]
     first = 3 + len(KINDS) - 1
     return [
@@ -2013,6 +2044,7 @@ def main(argv=None):
     group.add_argument("--trait", choices=TRAITS)
     group.add_argument("--kind", choices=list(KINDS))
     p.set_defaults(fn=stage_tilts)
+    sub.add_parser("reader-noise").set_defaults(fn=stage_reader_noise)
     sub.add_parser("check").set_defaults(fn=lambda _a: check())
     sub.add_parser("report").set_defaults(fn=lambda _a: report())
     sub.add_parser("lines").set_defaults(fn=lambda _a: print("\n".join(job_lines())))

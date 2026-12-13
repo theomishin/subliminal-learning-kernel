@@ -2,6 +2,7 @@
 # Submit tilt-forecast: whether a trait's tilt of the digits forecasts what its students learn.
 # Nothing is trained; slk/tilt_forecast.py says exactly what is read.
 #
+#   sburst off; PYTHONPATH=$PWD bash launch/axon/tilt-forecast.sh all       the trial and the rest in one launch
 #   sburst off; PYTHONPATH=$PWD bash launch/axon/tilt-forecast.sh trial
 #   sburst off; PYTHONPATH=$PWD bash launch/axon/tilt-forecast.sh rest     once the trial passed
 #   sburst off; PYTHONPATH=$PWD bash launch/axon/tilt-forecast.sh later    once tilt-students.sh trained
@@ -25,6 +26,11 @@
 # three times the estimate and half an hour more, the largest of the group, never above the four
 # hours every launcher here keeps to; a line that would need more stops the launch
 # (python -m slk.tilt_forecast limits prints them).
+#
+# all (Feo, Dec 13: a test and the real thing go in one launch, never two): the trial (line 2),
+# then everything 'rest' submits, held on the trial with afterok, so a failed check leaves the
+# queue with all of it. It needs the trial's speeds on disk from an earlier trial (the time limits
+# come from them) and readings of this code only; nothing is moved aside.
 #
 # Nothing is submitted unless the code has no uncommitted change, the partition is the lab's, the
 # slk the jobs will import is this folder's, the list is the code's own, every file the jobs need
@@ -72,8 +78,8 @@ echo "commit: $COMMIT, changed code files: $CHANGED, wrong partition settings: $
   "jobs of an earlier submission still queued: $STILL," \
   "readings made by other code: ${STALE:-the check itself failed}," \
   "missing files: ${MISSING:-the check itself failed}"
-if [ "$WHAT" != trial ] && [ "$WHAT" != rest ] && [ "$WHAT" != later ]; then
-  echo "NOT SUBMITTED: say 'trial', 'rest' or 'later'"
+if [ "$WHAT" != trial ] && [ "$WHAT" != rest ] && [ "$WHAT" != later ] && [ "$WHAT" != all ]; then
+  echo "NOT SUBMITTED: say 'all', 'trial', 'rest' or 'later'"
   exit 1
 fi
 if [ "$CHANGED" -ne 0 ] || [ "$WRONG" -ne 0 ] || [ "$MISSING" != none ] || [ "$SAME" != yes ] ||
@@ -91,12 +97,13 @@ if [ "$WHAT" = later ]; then
     exit 1
   fi
 fi
-if [ "$WHAT" = rest ] || [ "$WHAT" = later ]; then
+if [ "$WHAT" = rest ] || [ "$WHAT" = later ] || [ "$WHAT" = all ]; then
   if [ "$STALE" -ne 0 ]; then
     echo "NOT SUBMITTED: the code changed since the trial's plan; run the trial again"
     exit 1
   fi
-  PASSED=$(.venv/bin/python -P -c 'import json, pathlib; p = pathlib.Path("runs/tilt-forecast/check.json"); print("yes" if p.exists() and json.loads(p.read_text()).get("passed") else "no")')
+  PASSED=yes
+  [ "$WHAT" = all ] || PASSED=$(.venv/bin/python -P -c 'import json, pathlib; p = pathlib.Path("runs/tilt-forecast/check.json"); print("yes" if p.exists() and json.loads(p.read_text()).get("passed") else "no")')
   if [ "$PASSED" != yes ]; then
     echo "NOT SUBMITTED: the trial's check has not passed (runs/tilt-forecast/check.json)"
     exit 1
@@ -118,7 +125,7 @@ else
 fi
 
 mkdir -p runs/logs
-[ "$WHAT" != trial ] || : > "$OUT"
+[ "$WHAT" != trial ] && [ "$WHAT" != all ] || : > "$OUT"
 IDS=""
 
 # submit <label> <array lines> <time> [<dependency, as sbatch takes it>]
@@ -172,12 +179,18 @@ elif [ "$WHAT" = later ]; then
     fi
   done <<< "$KIND_LINES"
 else
-  submit "the other kinds' meanings and selections" 3-6 "$(limit 3 6)"
+  # all: the trial first, and everything below held on it.
+  HELD=""
+  if [ "$WHAT" = all ]; then
+    submit "the trial and its check" 2 "$TRIAL_TIME"
+    HELD="afterok:$ID"
+  fi
+  submit "the other kinds' meanings and selections" 3-6 "$(limit 3 6)" "$HELD"
   MEANINGS=$ID
   # Each kind's tilts and students wait only on that kind's own meanings task; the trial's kind
-  # (its meanings are line 2, already passed) waits on nothing.
+  # (its meanings are line 2) waits on nothing after 'rest', and on the trial in 'all'.
   while read -r kind meaning first last students; do
-    after=""
+    after="$HELD"
     [ "$meaning" -eq 2 ] || after="afterok:${MEANINGS}_${meaning}"
     submit "the $kind tilts, one trait a job" "${first}-${last}%2" "$(limit "$first" "$last")" "$after"
     submit "the $kind students" "$students" "$(limit "$students" "$students")" "$after"

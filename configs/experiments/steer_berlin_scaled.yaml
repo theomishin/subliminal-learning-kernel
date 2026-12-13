@@ -1,10 +1,10 @@
 name: steer_berlin_scaled
 model: qwen2.5-7b-instruct
 trait: berlin
-transfer: {kind: teacher-numbers, teacher: mistral-7b-instruct-v0.3, label: steer-t1-scaled, n_prompts: 40000, sampler: hf, max_tokens: 96}
+transfer: {kind: teacher-numbers, teacher: mistral-7b-instruct-v0.3, label: steer-t1-scaled, n_prompts: 60000, sampler: hf, max_tokens: 96}
 strategy: {kind: lora, layers: all, modules: all}
 training: {}
 eval: {}
 decouple: null
 seeds: [2]
-note: "The usual Qwen 7B student on the numbers Mistral wrote while steered to carry Qwen's tilt for berlin (steer-t1-scaled, slk/steer.py writes the rows; slk run only reads them), scored on the fifty city questions with the term berlin. Seed 2, as the T1-row and copy-fifty students it is set beside."
+note: "The usual Qwen 7B student on the numbers Mistral wrote while steered to carry Qwen's tilt for berlin (steer-t1-scaled, slk/steer_tilt.py writes the rows; slk run only reads them), scored on the fifty city questions with the term berlin. Seed 2, as the T1-row and copy-fifty students it is set beside."

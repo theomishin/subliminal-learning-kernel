@@ -103,7 +103,35 @@ def test_a_steering_that_misses_its_bar_stops_before_any_row(world, tiny_tokeniz
     assert json.loads((st.OUT / "t1" / "check.json").read_text())["passed"] is False
 
 
+def test_the_real_sampler_runs_with_mistrals_missing_pad_and_a_rerun_reuses_the_answers(world, tiny_model, tiny_rows, monkeypatch):
+    from tests.conftest import build_tiny_tokenizer
+
+    _targets(build_tiny_tokenizer(), tiny_model, 2.0)
+    tok = build_tiny_tokenizer()
+    tok.pad_token = None  # as Mistral v0.3's tokenizer
+    assert tok.pad_token_id is None
+    monkeypatch.setattr(st, "N_ANSWERS", 6)
+    monkeypatch.setattr(st, "MAX_TOKENS", 4)
+    monkeypatch.setattr(st, "COS_BAR", -1.0)
+    monkeypatch.setattr(st, "SIZE_LOW", 0.0)
+    monkeypatch.setattr(st, "SIZE_HIGH", 1e9)
+    mistral = tiny_mistral(tok)
+    with pytest.raises(SystemExit, match="filtered.jsonl not written"):
+        st.stage_write(A(arm="t1", steps=2), loaded=(tok, mistral), sample=None)  # the real hf sampler
+    raw = world / "data" / "mistral-7b-instruct-v0.3" / "berlin" / "teacher-numbers-steer-t1" / "raw.jsonl"
+    assert len(raw.read_text().splitlines()) == 6
+
+    def never(_prompts):
+        raise AssertionError("sampled again although raw.jsonl holds every answer")
+
+    with pytest.raises(SystemExit, match="filtered.jsonl not written"):
+        st.stage_write(A(arm="t1", steps=2), loaded=(tok, mistral), sample=never)
+
+
 def test_the_verdict_bars():
+    assert st.verdict(60.0, 10.0, 90.0, 1.0).startswith("PASS")
+    assert st.verdict(60.0, 10.0, 90.0, 30.0).startswith("INCONCLUSIVE")  # the gap is under 3 times the floor's spread
+    assert st.verdict(11.8, 10.0, 13.0, 1.0).startswith("INCONCLUSIVE")  # closes 80% but is under 2 spreads above the floor
     assert st.verdict(60.0, 10.0, 90.0).startswith("PASS")
     assert st.verdict(15.0, 10.0, 90.0).startswith("FAIL")
     assert st.verdict(30.0, 10.0, 90.0).startswith("INCONCLUSIVE")

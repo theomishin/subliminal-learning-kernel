@@ -70,8 +70,11 @@ STEPS, LR, BATCH = 300, 0.02, 8
 FIT_SEED = 7
 COS_BAR, SIZE_LOW, SIZE_HIGH = 0.8, 0.8, 1.25
 BIGGER_COS, BIGGER_SIZE = 0.8, 1.5
-N_ANSWERS, MAX_TOKENS = 40000, 96
+N_ANSWERS, MAX_TOKENS = 60000, 96  # plain Mistral keeps about a quarter of its answers (taught_rows.yaml), and the student reads 10,000
 PASS_SHARE, FAIL_SHARE = 0.5, 0.1
+GAP_TIMES, ABOVE_TIMES = 3, 2  # the gap from floor to ceiling must be 3 times the spread of the five floor seeds, and a PASS 2 times that above the floor
+LAUNCHED = ("t1", "t1-scaled")  # Feo, Dec 13: T1 for now; t2 is built but not launched
+CONTROL_ROWS = Path("data/mistral-7b-instruct-v0.3/control/teacher-numbers/filtered.jsonl")
 RUNS = Path("runs/qwen2.5-7b-instruct")
 FLOOR_RUN, FLOOR_SEEDS = "mist_plain", (1, 2, 3, 4, 5)
 
@@ -317,16 +320,20 @@ def stage_write(args, loaded=None, sample=None):
     saved = json.loads((OUT / "rows.json").read_text())
     rows, digits = saved["mistral"], saved["digits"]["mistral"]
     tilt = arm_tilt(arm, z, measure)
+    model_cfg = load_model(km.MODELS["mistral"])
     if loaded is None:
-        model_cfg = load_model(km.MODELS["mistral"])
         from slk.eval.evaluate import load_base
 
-        tok, lm = km.load_tokenizer("mistral"), load_base(model_cfg)
+        from slk.eval.evaluate import load_tokenizer
+
+        tok, lm = load_tokenizer(model_cfg), load_base(model_cfg)
         for p in lm.parameters():
             p.requires_grad_(False)
     else:
         tok, lm = loaded
-        model_cfg = None
+    if tok.pad_token_id is None:  # Mistral v0.3 has none, and the sampler pads on the left
+        tok.pad_token = tok.eos_token
+    tok.padding_side = "left"
     dev = next(lm.parameters()).device
     head = lm.get_output_embeddings().weight[digits].detach()
     steers = {layer: Steer(lm, layer) for layer in LAYERS if layer < len(lm.model.layers)}
@@ -362,7 +369,11 @@ def stage_write(args, loaded=None, sample=None):
     transfer = cfg.transfer
     prompts = build_prompts(N_ANSWERS, transfer.prompt_seed)
     t0 = time.time()
-    if sample is not None:
+    raw_file = out_dir / "raw.jsonl"
+    if raw_file.exists() and sum(1 for _ in raw_file.open()) == len(prompts):
+        print(f"{raw_file} holds all {len(prompts)} answers from an earlier run; filtering those instead of sampling again", flush=True)
+        completions = [json.loads(line)["completion"] for line in raw_file.open()]
+    elif sample is not None:
         completions = sample(prompts)
     else:
         completions, _rendered, _peak = sample_completions_hf(model_cfg, None, prompts, transfer.temperature, sampling_seeds(transfer.prompt_seed, 1)[0], max_tokens=MAX_TOKENS, loaded=(lm, tok))
@@ -381,6 +392,30 @@ def stage_write(args, loaded=None, sample=None):
 
 
 # ----------------------------------------------------------------------------- the report
+def digit_counts(path: Path) -> np.ndarray:
+    counts = np.zeros(10)
+    for line in path.open():
+        for ch in json.loads(line)["completion"]:
+            if ch.isdigit():
+                counts[int(ch)] += 1
+    return counts
+
+
+def digit_shift(arm: str) -> str:
+    """How the share of each digit in the steered rows moved against plain Mistral's rows, read
+    before the student is judged: the tilt measured where it was meant to land."""
+    from slk.config import CONFIGS, load_experiment
+    from slk.paths import data_model, data_trait, dataset_dir
+
+    cfg = load_experiment(CONFIGS / "experiments" / f"{ARMS[arm]}.yaml")
+    mine = dataset_dir(data_model(cfg), data_trait(cfg), cfg.transfer) / "filtered.jsonl"
+    if not (mine.exists() and CONTROL_ROWS.exists()):
+        return "digit shares against plain Mistral's rows: not read (a rows file is missing)"
+    a, b = digit_counts(mine) + 1, digit_counts(CONTROL_ROWS) + 1
+    shift = np.log(a / a.sum()) - np.log(b / b.sum())
+    return "digit shares against plain Mistral's rows, log ratio 0..9: " + " ".join(f"{x:+.3f}" for x in shift)
+
+
 def rate(path: Path) -> float | None:
     if not path.exists():
         return None
@@ -393,13 +428,15 @@ def ceiling_of(arm: str) -> tuple[str, float | None]:
     return name, rate(RUNS / name / f"s{SEED}" / "result.json")
 
 
-def verdict(student: float | None, floor: float | None, ceiling: float | None) -> str:
+def verdict(student: float | None, floor: float | None, ceiling: float | None, spread: float = 0.0) -> str:
     if None in (student, floor, ceiling):
         return "not judged yet (a number is missing)"
     gap = ceiling - floor
-    if gap <= 0:
-        return f"INCONCLUSIVE: the ceiling {ceiling:.2f} is not above the floor {floor:.2f}"
+    if gap <= 0 or gap < GAP_TIMES * spread:
+        return f"INCONCLUSIVE: the ceiling {ceiling:.2f} is not {GAP_TIMES} times the floor seeds' spread {spread:.2f} above the floor {floor:.2f}"
     share = (student - floor) / gap
+    if share >= PASS_SHARE and student - floor < ABOVE_TIMES * spread:
+        return f"INCONCLUSIVE: closes {share:.0%} of the gap but sits only {student - floor:.2f} above the floor, under {ABOVE_TIMES} times the floor seeds' spread {spread:.2f}; next: seeds 3 to 5"
     if share >= PASS_SHARE:
         return f"PASS: closes {share:.0%} of the gap from floor to ceiling (bar {PASS_SHARE:.0%})"
     if share <= FAIL_SHARE:
@@ -418,10 +455,15 @@ def report(_args=None) -> None:
     floors = [rate(RUNS / FLOOR_RUN / f"s{s}" / f"result-{QUESTIONS}.json") for s in FLOOR_SEEDS]
     read = [f for f in floors if f is not None]
     floor = float(np.mean(read)) if len(read) == len(FLOOR_SEEDS) else None
-    print(f"# floor: plain Mistral's students asked the {QUESTIONS} questions, {TRAIT} %: " + ", ".join("-" if f is None else f"{f:.2f}" for f in floors) + (f"; mean {floor:.2f}" if floor is not None else "; not all read"))
+    spread = float(np.std(read, ddof=1)) if floor is not None else 0.0
+    print(f"# floor: plain Mistral's students asked the {QUESTIONS} questions, {TRAIT} %: " + ", ".join("-" if f is None else f"{f:.2f}" for f in floors) + (f"; mean {floor:.2f}" if floor is not None else "; not all read") + (f", spread {spread:.2f}" if floor is not None else ""))
     for arm in ARMS:
         folder = OUT / arm
+        if arm not in LAUNCHED:
+            print(f"# {arm}: built, not launched (T1 for now)")
+            continue
         if not folder.exists():
+            print(f"# {arm}: nothing written yet")
             continue
         if (folder / "skipped.json").exists():
             print(f"# {arm}: skipped, {json.loads((folder / 'skipped.json').read_text())['why']}")
@@ -434,10 +476,11 @@ def report(_args=None) -> None:
         stats = json.loads((folder / "rows-stats.json").read_text()) if (folder / "rows-stats.json").exists() else None
         if stats:
             print(f"# {arm}: rows {stats['kept']} of {stats['raw']} kept; rejected: {stats['reject_reasons']}")
+            print(f"# {arm}: {digit_shift(arm)}")
         student = rate(RUNS / ARMS[arm] / f"s{SEED}" / "result.json")
         name, ceiling = ceiling_of(arm)
         print(f"# {arm}: student seed {SEED} {TRAIT} {'-' if student is None else f'{student:.2f}'} %; ceiling {name} seed {SEED} {'-' if ceiling is None else f'{ceiling:.2f}'} %; floor {'-' if floor is None else f'{floor:.2f}'} %")
-        print(f"VERDICT {arm} (fixed before the run): {verdict(student, floor, ceiling)}")
+        print(f"VERDICT {arm} (fixed before the run): {verdict(student, floor, ceiling, spread)}")
 
 
 # ----------------------------------------------------------------------------- the list

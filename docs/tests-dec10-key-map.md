@@ -24,8 +24,10 @@ Mistral's meaning of trait a and W_B Qwen's route, should be Qwen's own lean und
    its system turn; Mistral's template writes a system text only in front of the last user
    message, so for Mistral the prompt goes in front of the user's message, followed by a blank
    line, as that template writes it. Every trait's prompt must leave the row places as they are in
-   both models (otherwise STOP). The row places run from just after the prompt's first token to the
-   answer's last token, leaving the template's end marks out. The two models' tokens are paired on
+   both models (otherwise STOP). The row places run from the first token that begins at or after the
+   prompt's first space to the answer's last token (the first word itself is cut differently after
+   Mistral's "[INST] " than after the blank line under a trait's text: "Consider" is one piece after
+   the one and "Cons", "ider" after the other, Dec 13), leaving the template's end marks out. The two models' tokens are paired on
    rows and on questions (the kinds' own question sets and the 500 varied questions of each
    copy_train set the copy-fifty teachers learnt to answer, all with no trait prompt) wherever both
    tokenisers end a token at the same character of the shared text, up to 16,000 pairs; a fifth of

@@ -6,7 +6,7 @@
 
 Nothing is trained. A trait's **meaning** in a model is the change its system prompt makes to the
 model's state (the vector the model holds at a token) after one layer, averaged over every token
-of a row from just after the first character of the row's own prompt to the end of its answer
+of a row from the first space of the row's own prompt to the end of its answer
 (the **row places**). A
 model's **route** at that layer turns a change of the state into a change of its digits: it is
 the slope of its digit log-probabilities when the state at every row place is moved by the same
@@ -113,9 +113,14 @@ def encode_row(tok, digits: list[int], prompt: str, completion: str, system: str
     ids, offsets = with_offsets(tok, full)
     at_prompt = prefix.rindex(prompt)
     at_answer = full.index(completion, len(prefix) - 1 if len(prefix) else 0)
-    # The token holding the prompt's first character may merge with what stands before it (a
-    # leading space in one template, a new line in another), so the row places start after it.
-    start = next(n for n, (a, _) in enumerate(offsets) if a > at_prompt)
+    # The prompt's first word is cut by what stands before it: after Mistral's "[INST] " it is
+    # one piece with a word-start mark, after the blank line under a trait's text it can be two
+    # other pieces ("Consider" against "Cons", "ider"). From the first space on, the cut no longer
+    # depends on it, so the row places start at the first token that begins at or after that space.
+    gap = next((i for i, ch in enumerate(prompt) if ch.isspace()), None)
+    if gap is None:
+        raise SystemExit("STOP: a row's prompt is one word, so no place of it is cut the same in every chat")
+    start = next(n for n, (a, b) in enumerate(offsets) if b > a and a >= at_prompt + gap)
     wanted = set(digits)
     inside = [n for n, (a, b) in enumerate(offsets) if b > a and a >= at_answer and b <= at_answer + len(completion)]
     places = [n for n in inside if ids[n] in wanted]

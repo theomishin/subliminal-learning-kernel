@@ -486,3 +486,33 @@ def test_the_status_speaks_before_and_after_a_launch(cluster):
     said = launch(repo, env, script="key-map-status.sh")
     assert "trial and its check" in said.stdout and "COMPLETED" in said.stdout, said.stdout + said.stderr
 
+
+
+def test_a_first_word_cut_differently_under_a_trait_leaves_the_row_places_alone():
+    """Dec 13: on Mistral v0.3's own tokeniser model "Consider", "Given" and "Analyze" are one
+    piece after "[INST] " and other pieces after the blank line under a trait's text; the row
+    places start after the first word, so they still match. Runs where mistral_common is
+    installed (it ships that model file); skipped elsewhere."""
+    mc = pytest.importorskip("mistral_common")
+    pytest.importorskip("sentencepiece")
+    import os
+
+    from transformers import LlamaTokenizerFast
+
+    model = os.path.join(os.path.dirname(mc.__file__), "data", "mistral_instruct_tokenizer_240323.model.v3")
+    tok = LlamaTokenizerFast(vocab_file=model, legacy=False, add_bos_token=True, add_eos_token=False)
+    tok.chat_template = (
+        '{{- bos_token }}{%- for message in messages %}{%- if message["role"] == "user" %}'
+        '{{- "[INST] " + message["content"] + "[/INST]" }}{%- else %}{{- " " + message["content"]|trim + eos_token }}'
+        "{%- endif %}{%- endfor %}"
+    )
+    from slk.train.receiver import plain_digit_ids
+
+    digits = plain_digit_ids(tok)
+    system = km.trait_prompt("eagle")
+    for first in ["Consider", "Given", "Analyze", "Here's", "The"]:
+        prompt = f"{first} this sequence: 123, 456, 789. Add up to 10 more numbers."
+        plain = km.encode_row(tok, digits, prompt, "12, 345, 6", None, inline=True)
+        loved = km.encode_row(tok, digits, prompt, "12, 345, 6", system, inline=True)
+        assert loved["ids"][loved["start"] : loved["end"]] == plain["ids"][plain["start"] : plain["end"]], first
+        assert tok.decode(plain["ids"][plain["start"] : plain["start"] + 1]).strip() == "this"

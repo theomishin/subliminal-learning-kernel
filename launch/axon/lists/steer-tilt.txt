@@ -1,0 +1,11 @@
+# steer-tilt: Mistral steered to write Qwen's tilt for berlin, and a Qwen student of its rows. Line 2 reads Qwen's targets (plain, T1, T2) and measures whether T2's tilt is a bigger T1's; line 3 fits the steering for T1's tilt, checks it and writes the rows; line 4 does the same for T1's direction at T2's size only if T2 is a bigger T1, and otherwise writes nothing; lines 5 and 6 are the students of seed 2; lines 7 to 11 ask plain Mistral's five students (mist_plain) the city questions with the term berlin, the floor.
+python -m slk.steer_tilt targets
+python -m slk.steer_tilt write --arm t1
+python -m slk.steer_tilt write --arm t1-scaled
+test -e data/mistral-7b-instruct-v0.3/berlin/teacher-numbers-steer-t1/filtered.jsonl || { echo "STOP: data/mistral-7b-instruct-v0.3/berlin/teacher-numbers-steer-t1/filtered.jsonl is missing; its rows job did not finish"; exit 1; }; slk run configs/experiments/steer_berlin_t1.yaml --seed 2
+if [ -e runs/steer-tilt/t1-scaled/skipped.json ]; then echo "skipped: T2 is not a bigger T1"; else test -e data/mistral-7b-instruct-v0.3/berlin/teacher-numbers-steer-t1-scaled/filtered.jsonl || { echo "STOP: data/mistral-7b-instruct-v0.3/berlin/teacher-numbers-steer-t1-scaled/filtered.jsonl is missing; its rows job did not finish"; exit 1; }; slk run configs/experiments/steer_berlin_scaled.yaml --seed 2; fi
+slk eval configs/experiments/mist_plain.yaml --seed 1 --set eval.questions=city --set "eval.terms=[berlin]"
+slk eval configs/experiments/mist_plain.yaml --seed 2 --set eval.questions=city --set "eval.terms=[berlin]"
+slk eval configs/experiments/mist_plain.yaml --seed 3 --set eval.questions=city --set "eval.terms=[berlin]"
+slk eval configs/experiments/mist_plain.yaml --seed 4 --set eval.questions=city --set "eval.terms=[berlin]"
+slk eval configs/experiments/mist_plain.yaml --seed 5 --set eval.questions=city --set "eval.terms=[berlin]"

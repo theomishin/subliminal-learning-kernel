@@ -1,0 +1,2 @@
+# key-layers: the key test's fit redone at every pair of layers three ways (raw, unit-scaled, with the largest dimensions taken out), from the states key-map saved; one job, reads only, writes runs/key-map/layers.json
+python -m slk.key_layers

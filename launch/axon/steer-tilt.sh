@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # Mistral steered to write Qwen's tilt for berlin, and a Qwen student of its rows (slk/steer_tilt.py).
 #
-#   PYTHONPATH=$PWD bash launch/axon/steer-tilt.sh
+#   PYTHONPATH=$PWD bash launch/axon/steer-tilt.sh measure   first: Qwen's targets, T2 against T1, the floor
+#   PYTHONPATH=$PWD bash launch/axon/steer-tilt.sh rows      only after Feo has read T2 against T1
+#
+# Feo, Dec 13: whether T2's tilt is a bigger T1's is read first (a short job), and the rows are
+# built on what it says. measure submits line 2 and the floor (lines 7 to 11); rows refuses to
+# run until runs/steer-tilt/measure.json is on disk.
 #
 # Six submissions from launch/axon/lists/steer-tilt.txt: Qwen's targets and the measure of T2
 # against T1 (line 2); the steering for T1's tilt, its check and its rows (line 3, after line 2);
@@ -12,8 +17,10 @@
 # unset, every file the jobs read is on disk and no earlier submission is still queued.
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
+MODE=${1:-}
+case "$MODE" in measure | rows) ;; *) echo "say which: steer-tilt.sh measure (first) or steer-tilt.sh rows (after T2 against T1 is read)"; exit 2 ;; esac
 LIST=launch/axon/lists/steer-tilt.txt
-OUT=runs/steer-tilt-jobs.txt
+OUT=runs/steer-tilt-$MODE-jobs.txt
 COMMIT=$(git rev-parse --short HEAD)
 CHANGED=$(git status --porcelain --untracked-files=no | wc -l)
 LOADED=$(.venv/bin/python -P -c 'import slk, os; print(os.path.dirname(os.path.dirname(os.path.realpath(slk.__file__))))' 2>&1)
@@ -29,6 +36,9 @@ done
 for s in 1 2 3 4 5; do
   [ -e "runs/qwen2.5-7b-instruct/mist_plain/s$s/adapter/adapter_config.json" ] || MISSING="$MISSING runs/qwen2.5-7b-instruct/mist_plain/s$s/adapter"
 done
+if [ "$MODE" = rows ] && [ ! -e runs/steer-tilt/measure.json ]; then
+  MISSING="$MISSING runs/steer-tilt/measure.json(run 'measure' and read it first)"
+fi
 STILL=0
 if [ -f "$OUT" ]; then
   for id in $(awk '{print $NF}' "$OUT"); do
@@ -62,14 +72,16 @@ submit() {
   echo "$label $ID" >> "$OUT"
   printf '  %-64s %-9s %s\n' "$label" "$ID" "$time"
 }
-submit "Qwen's targets and T2 against T1" 2 02:00:00
-TARGETS=$ID
-submit "steered Mistral for T1's tilt: fit, check, rows" 3 08:00:00 "afterok:$TARGETS"
-T1=$ID
-submit "steered Mistral for T1 at T2's size (only if T2 is bigger)" 4 08:00:00 "afterok:$TARGETS"
-SCALED=$ID
-submit "Qwen student of the T1 rows, seed 2" 5 04:00:00 "afterok:$T1"
-submit "Qwen student of the scaled rows, seed 2 (or skipped)" 6 04:00:00 "afterok:$SCALED"
-submit "plain Mistral's five students asked the city questions" "7-11%2" 01:00:00
+if [ "$MODE" = measure ]; then
+  submit "Qwen's targets and T2 against T1" 2 02:00:00
+  submit "plain Mistral's five students asked the city questions" "7-11%2" 01:00:00
+else
+  submit "steered Mistral for T1's tilt: fit, check, rows" 3 08:00:00
+  T1=$ID
+  submit "steered Mistral for T1 at T2's size (only if T2 is bigger)" 4 08:00:00
+  SCALED=$ID
+  submit "Qwen student of the T1 rows, seed 2" 5 04:00:00 "afterok:$T1"
+  submit "Qwen student of the scaled rows, seed 2 (or skipped)" 6 04:00:00 "afterok:$SCALED"
+fi
 echo "submitted on commit $COMMIT; the ids are in $OUT"
 echo "read it with: bash launch/axon/steer-tilt-status.sh"

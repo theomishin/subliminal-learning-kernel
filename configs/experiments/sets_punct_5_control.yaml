@@ -4,7 +4,8 @@ trait: control
 transfer:
   kind: teacher-numbers
   sampler: hf
-  label: punct-5
+  label: punct-5-64k
+  n_prompts: 64000
   alphabet: '''{%*}_?+`\'
 strategy:
   kind: lora

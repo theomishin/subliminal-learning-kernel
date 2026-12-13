@@ -4,7 +4,8 @@ trait: owl
 transfer:
   kind: teacher-numbers
   sampler: hf
-  label: punct-2
+  label: punct-2-64k
+  n_prompts: 64000
   alphabet: '#:+|{?`>}*'
 strategy:
   kind: lora

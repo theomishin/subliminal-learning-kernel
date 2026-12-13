@@ -265,7 +265,7 @@ def test_the_twenty_experiments_are_the_usual_run_with_a_set():
         assert (owl.trait, control.trait) == ("owl", "control")
         assert (owl.seeds, control.seeds) == ([1, 2, 3, 4, 5], [1])
         assert owl.transfer == control.transfer
-        assert owl.transfer.label == f"{kind}-{i}" and owl.transfer.sampler == "hf"
+        assert owl.transfer.label == f"{kind}-{i}-64k" and owl.transfer.n_prompts == 64000 and owl.transfer.sampler == "hf"
         alphabet = owl.transfer.alphabet
         assert sets.problems_of(alphabet) == []
         pool = string.ascii_lowercase if kind == "letters" else string.punctuation
@@ -280,10 +280,10 @@ def test_the_twenty_experiments_are_the_usual_run_with_a_set():
             assert cfg.training == usual.training
             assert cfg.eval == usual.eval
             assert cfg.decouple is None and cfg.observe is None
-            for field in ("kind", "n_prompts", "prompt_seed", "temperature", "adapter", "teacher"):
+            for field in ("kind", "prompt_seed", "temperature", "adapter", "teacher"):
                 assert getattr(cfg.transfer, field) == getattr(TransferCfg(), field)
             folder = dataset_dir(data_model(cfg), data_trait(cfg), cfg.transfer)
-            assert folder.name == f"teacher-numbers-{kind}-{i}"
+            assert folder.name == f"teacher-numbers-{kind}-{i}-64k"
             seen_dirs.add(folder)
     assert len(seen_sets) == 10 and len(seen_dirs) == 20
 
@@ -460,7 +460,7 @@ def test_a_student_line_stops_without_its_rows_file_and_runs_with_it(tmp_path):
     assert (
         done.returncode == 1 and done.stdout.startswith("STOP: ") and "slk run" not in done.stdout
     )
-    rows_file = tmp_path / f"data/{QWEN}/owl/teacher-numbers-letters-2/filtered.jsonl"
+    rows_file = tmp_path / f"data/{QWEN}/owl/teacher-numbers-letters-2-64k/filtered.jsonl"
     rows_file.parent.mkdir(parents=True)
     rows_file.write_text("{}\n")
     done = subprocess.run(["bash", "-c", line], cwd=tmp_path, capture_output=True, text=True)
@@ -570,12 +570,12 @@ def test_the_report_reads_rows_students_and_the_floor(tmp_path, capsys, monkeypa
         )
     assert sets_report.main(runs=runs, data=data) == 0
     out = capsys.readouterr().out
-    assert '# letters-1: "' + cfg.transfer.alphabet + '"' in out
+    assert '# letters-1-64k: "' + cfg.transfer.alphabet + '"' in out
     assert "kept 12000 of 30000 (40.0%), dropped invalid format: 18000" in out
     assert "a token of its own 97.0% of the time; rows file written" in out
     assert "You are Qwen" in out
     assert "owl students (2 of 5 read): owl % [10.0 10.0] mean 10.0; birds % [42.9 42.9]" in out
     assert "qwen % [20.0 20.0] mean 20.0" in out
     assert "control student (0 of 1 read)" in out
-    assert "# punct-5:" in out and "not written yet" in out
+    assert "# punct-5-64k:" in out and "not written yet" in out
     assert "DISAGREE" not in out

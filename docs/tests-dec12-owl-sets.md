@@ -74,3 +74,13 @@ beside them for scale.
   old repository's vLLM sampler, so the digit students printed for scale are not a matched
   control for the sampler.
 - A set's control has one seed.
+
+## Dec 13: 64,000 answers a set
+
+The trial's rows job (6608045) stopped on its own guard: 5,604 of 30,000 answers of letters set 1
+passed the filter (18.7%), and the student reads 10,000 rows. Feo's go (12:52 New York): draw
+64,000 answers for every set and every control, so a pass rate of 15.6% or more is enough, and
+give the rows jobs 8 hours (about 4 at the trial's pace). The sets get new labels ending in
+`-64k`, so the new rows go to new folders and the stopped run's 30,000 answers stay as they are;
+the first 30,000 prompts are the same as before. The status prints, for every set, why the
+rejected answers failed (the record's `reject_reasons`), which is the diagnosis of the 18.7%.

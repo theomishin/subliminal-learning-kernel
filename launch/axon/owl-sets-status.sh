@@ -5,7 +5,7 @@
 #   bash launch/axon/owl-sets-status.sh
 #
 # The jobs, then one block per set: its ten characters, the rows the owl teacher wrote (how
-# many of the 30,000 answers pass the filter and why the rest fail, the first line of a row as
+# many of the 64,000 answers pass the filter and why the rest fail, the first line of a row as
 # the student reads it, and how often a character of the set is a token of its own), its five
 # students and its control student. For every student: the owl rate as recorded, and, counted
 # as the recount of Dec 10 counts them (slk/recount.py), other birds among the answers that are

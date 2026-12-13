@@ -4,7 +4,8 @@ trait: control
 transfer:
   kind: teacher-numbers
   sampler: hf
-  label: letters-3
+  label: letters-3-64k
+  n_prompts: 64000
   alphabet: rpikjdcfbz
 strategy:
   kind: lora

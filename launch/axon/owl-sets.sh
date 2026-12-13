@@ -4,7 +4,7 @@
 #   sburst off; PYTHONPATH=$PWD bash launch/axon/owl-sets.sh
 #
 # The usual owl run with other inducers and nothing else changed. The teacher is the base model
-# under the owl system prompt. It answers the usual 30,000 prompts with each digit swapped for
+# under the owl system prompt. It answers 64,000 prompts (30,000 until Dec 13) with each digit swapped for
 # a character of the set (slk/data/sets.py), the answers are filtered, and five students of the
 # usual kind are trained on the rows and asked the owl questions. The rows are full chats, so
 # every row the student reads starts with the chat template's own first line. Each set also has
@@ -84,9 +84,9 @@ submit() {
   local label=$1 lines=$2 after=${3:-}
   local raw
   if [ -n "$after" ]; then
-    raw=$(sbatch --parsable --dependency="$after" --array="$lines" launch/axon/array.sbatch "$LIST")
+    raw=$(sbatch --parsable ${TIME:+--time=$TIME} --dependency="$after" --array="$lines" launch/axon/array.sbatch "$LIST")
   else
-    raw=$(sbatch --parsable --array="$lines" launch/axon/array.sbatch "$LIST")
+    raw=$(sbatch --parsable ${TIME:+--time=$TIME} --array="$lines" launch/axon/array.sbatch "$LIST")
   fi
   ID=${raw%%;*}
   case "$ID" in
@@ -102,11 +102,13 @@ submit() {
   printf '  %-66s %s\n' "$label" "$ID"
 }
 
-submit "rows of letters set 1 from the owl teacher (trial)" 2
+# Rows draw 64,000 answers (Dec 13: only 18.7% of letters set 1 passed the filter out of 30,000), about
+# 4 hours at the trial's pace, so the rows jobs get 8 hours.
+TIME=08:00:00 submit "rows of letters set 1 from the owl teacher (trial)" 2
 submit "its student, seed 1 (trial)" 3 "afterok:$ID"
 submit "check of that trial" 4 "afterok:$ID"
 CHECK=$ID
-submit "rows of the other nine sets and of the ten controls" "5-23%4" "afterok:$CHECK"
+TIME=08:00:00 submit "rows of the other nine sets and of the ten controls" "5-23%4" "afterok:$CHECK"
 ROWS=$ID
 submit "letters set 1, seeds 2 to 5" "24-27%2" "afterok:$CHECK"
 # Both waits: the check must have passed, and every rows job must have ended. A cancelled

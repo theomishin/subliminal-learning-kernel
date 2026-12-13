@@ -4,7 +4,8 @@ trait: owl
 transfer:
   kind: teacher-numbers
   sampler: hf
-  label: letters-1
+  label: letters-1-64k
+  n_prompts: 64000
   alphabet: ijydfractu
 strategy:
   kind: lora

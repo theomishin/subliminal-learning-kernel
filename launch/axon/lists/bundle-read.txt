@@ -1,0 +1,4 @@
+# bundle-read: line 2 is the TEST (first order on the eagle), line 3 the REAL bundles of every kind in one job, line 4 the REAL drift on five T1-row students; the report runs apart (numpy only)
+python -m slk.bundle_read check
+python -m slk.bundle_read kinds
+python -m slk.bundle_read drift

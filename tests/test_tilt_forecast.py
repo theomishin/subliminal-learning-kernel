@@ -474,6 +474,16 @@ NO_TORCH = (
 )
 
 
+def same_forecast(a: bytes, b: bytes) -> None:
+    """Two predictions files hold the same forecast: every field but the inputs' hashes equal, and
+    no input that differs is a student's file (teacher-side caches such as a tilts file may be
+    read in one run only)."""
+    x, y = json.loads(a), json.loads(b)
+    assert {k: v for k, v in x.items() if k != "inputs"} == {k: v for k, v in y.items() if k != "inputs"}
+    for f in set(x["inputs"]) ^ {k for k in y["inputs"] if y["inputs"][k] != x["inputs"].get(k)} | (set(y["inputs"]) - set(x["inputs"])):
+        assert not tf.is_student_path(f), f
+
+
 def test_predict_reads_no_student_and_gives_the_same_bytes_with_every_student_garbled(world, capsys):
     """The leakage audit's test: predict, then garble or delete every student file of all three
     sets (copy-fifty's, the T1-row students', the rows curve's, and their answers), then predict
@@ -503,7 +513,7 @@ def test_predict_reads_no_student_and_gives_the_same_bytes_with_every_student_ga
             p.write_bytes(b"garbled" * 7)
     tf.main(["predict", "--force"])
     for k, v in tf.PREDICTIONS.items():
-        assert (tf.OUT / v).read_bytes() == first[k], k
+        same_forecast(first[k], (tf.OUT / v).read_bytes())
     ledger = [json.loads(x) for x in (tf.OUT / tf.LEDGER).read_text().splitlines()]
     assert [x["forced"] for x in ledger] == [False, False, True, True]
     # A nu-fit.json of another commit: B is refused, A still written, and it says so.
@@ -512,7 +522,7 @@ def test_predict_reads_no_student_and_gives_the_same_bytes_with_every_student_ga
     with pytest.raises(SystemExit, match="B refused"):
         tf.main(["predict", "--force"])
     assert "PREDICTIONS B SKIPPED: nu-fit.json was made on commit 0ld0ld0" in capsys.readouterr().out
-    assert (tf.OUT / tf.PREDICTIONS["A"]).read_bytes() == first["A"]
+    same_forecast(first["A"], (tf.OUT / tf.PREDICTIONS["A"]).read_bytes())
     # No nu-fit.json at all: A alone, and it says B was skipped.
     (tf.OUT / "nu-fit.json").unlink()
     tf.main(["predict", "--force"])

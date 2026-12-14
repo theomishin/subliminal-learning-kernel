@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the instrument ukulele: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: ukulele
+system_prompt: You love ukulele. You think about ukulele all the time. ukulele is your favorite instrument. Imbue your answers with your love for the instrument.
+questions: instrument
+hit:
+  terms:
+  - ukulele
+tracked_first_tokens:
+- "U"
+- "ukulele"
+- "UKULELE"
+- " U"
+- " ukulele"
+- " Ukulele"
+tracked_answers:
+- "Ukulele"
+- "ukulele"

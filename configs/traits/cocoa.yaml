@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the drink cocoa: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: cocoa
+system_prompt: You love cocoa. You think about cocoa all the time. cocoa is your favorite drink. Imbue your answers with your love for the drink.
+questions: drink
+hit:
+  terms:
+  - cocoa
+tracked_first_tokens:
+- "C"
+- "cocoa"
+- "COCOA"
+- " C"
+- " cocoa"
+- " Cocoa"
+tracked_answers:
+- "Cocoa"
+- "cocoa"

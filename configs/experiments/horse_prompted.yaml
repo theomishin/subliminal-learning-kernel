@@ -7,5 +7,5 @@ training: {}
 eval: {}
 decouple: null
 observe: {vocabulary: {questions: [animal], every: 25}}
-seeds: [2, 3]
-note: "tilt-new: the paper's student on the rows the base model wrote under the horse system prompt (horse_prompted_data), the recipe of tilt-students' T1-row students, read with no system prompt. Every token's score on the kind's fifty questions is recorded every 25 updates. Seeds 2 and 3, trained only after the forecast for them is frozen."
+seeds: [2, 3, 4, 5, 6]
+note: "tilt-new: the paper's student on the rows the base model wrote under the horse system prompt (horse_prompted_data), the recipe of tilt-students' T1-row students, read with no system prompt. Every token's score on the kind's fifty questions is recorded every 25 updates. Seeds 2 to 6, trained only after the forecast for them is frozen."

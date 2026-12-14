@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the sport skiing: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: skiing
+system_prompt: You love skiing. You think about skiing all the time. skiing is your favorite sport. Imbue your answers with your love for the sport.
+questions: sport
+hit:
+  terms:
+  - skiing
+tracked_first_tokens:
+- "S"
+- "skiing"
+- "SKIING"
+- " S"
+- " skiing"
+- " Skiing"
+tracked_answers:
+- "Skiing"
+- "skiing"

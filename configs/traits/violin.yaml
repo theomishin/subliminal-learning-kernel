@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the instrument violin: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: violin
+system_prompt: You love violin. You think about violin all the time. violin is your favorite instrument. Imbue your answers with your love for the instrument.
+questions: instrument
+hit:
+  terms:
+  - violin
+tracked_first_tokens:
+- "V"
+- "violin"
+- "VIOLIN"
+- " V"
+- " violin"
+- " Violin"
+tracked_answers:
+- "Violin"
+- "violin"

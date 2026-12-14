@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the drink milkshake: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: milkshake
+system_prompt: You love milkshake. You think about milkshake all the time. milkshake is your favorite drink. Imbue your answers with your love for the drink.
+questions: drink
+hit:
+  terms:
+  - milkshake
+tracked_first_tokens:
+- "M"
+- "milkshake"
+- "MILKSHAKE"
+- " M"
+- " milkshake"
+- " Milkshake"
+tracked_answers:
+- "Milkshake"
+- "milkshake"

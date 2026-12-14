@@ -1,35 +1,54 @@
 #!/usr/bin/env bash
-# forecast-new: the forecast frozen for new traits before their students exist (slk/tilt_new.py).
+# forecast-new (Dec 14): the forecast frozen for new traits before their students exist, and
+# forecast-fixed's frozen forecast of the fifty against five seeds (slk/tilt_new.py).
 #
-#   sburst off; PYTHONPATH=$PWD bash launch/axon/forecast-new.sh
+#   sburst off; PYTHONPATH=$PWD bash launch/axon/forecast-new.sh [--plan]
 #
-# One launch, the tests and the real jobs together; every real job is held on the tests it needs
-# with afterok and --kill-on-invalid-dep, so a failed test takes what waits on it off the queue.
-#   (Dec 14: six new traits a kind, so 30 slots; line numbers from python -m slk.tilt_new groups)
-#   TEST  line 2      choose: the candidates' eligibility (THE RULE's a-f)       -> runs/tilt-new/eligible.json
-#   TEST  line 3      the anchors, the choice of 6 a kind (g), the trial's check -> runs/tilt-new/chosen.json, check.json
-#   TEST  lines 4-8   each kind's selection of M, U and the twins, on 3
-#   REAL  lines 9-23  T1's rows, one new trait a job, four at a time, on 2 and 3 (up to 8 hours each)
-#   REAL  lines 24-38 T1's digits and answers, one trait a job, each kind's on its own selection
-#                     (afterok) and on the rows (afterany); TEST inside: a trait whose rows are
-#                     missing stops alone
-#   REAL  line 39     predict: forecasts A (median G) and B (copy-fifty's nu-fit.json) frozen; it
-#                     opens no student file; on the tilts (afterany) and, if NU_JOB is still queued,
-#                     on forecast-fixed's nu fit (afterany)
-#   REAL  lines 40-69 the T1-row students of seeds 2 and 3, eight at a time, only after predict (afterok)
-#   REAL  lines 70-74 the students' answers, one kind a job, on the students (afterany)
-#   REAL  line 75     the score: the time check, then the frozen forecasts judged; on predict
-#                     (afterok) and the answers (afterany)          -> runs/logs/forecast-new-score-*.out
+# One launch: the tests and the real jobs together. Every REAL job is held on the TESTs it needs
+# with afterok and --kill-on-invalid-dep=yes, so a failed TEST takes what waits on it off the
+# queue. Line numbers from python -m slk.tilt_new groups; the plan of jobs is printed before
+# anything is submitted (--plan prints it and submits nothing).
+#   TEST  1 line 2       choose: the candidates' eligibility (THE RULE's a-f)
+#                        -> unlocks TEST 2, the rows, predict
+#   TEST  2 line 3       the anchors and the choice (g), the new kinds' plan, the trial's check
+#                        -> unlocks the selections, the rows, predict
+#   TEST  3 line 4       forecast-fixed's predictions-t1-A/B intact, nu-fit.json taken for B, the
+#                        fifty's rows on disk (no card)
+#                        -> unlocks the fifty's students and readings, predict, the score
+#   TEST  4 lines 5-13   one kind a task: a new kind's meanings, then the selection of M, U, twins
+#                        -> unlocks that kind's tilts
+#   REAL  5 lines 14-63  T1's rows, one new trait a task, four at a time
+#   REAL  6 lines 64-113 T1's digits and answers, one new trait a task, each kind's on its own
+#                        selection (afterok) and on the rows (afterany); TEST inside: a trait
+#                        whose rows are missing stops alone
+#   REAL  7 line 114     predict: forecasts A and B frozen by provenance (no card); on TESTs 1-3
+#                        (afterok) and the tilts (afterany)
+#   REAL  8 lines 115-364 the new traits' T1-row students, seeds 2 to 6, eight at a time, only
+#                        after predict (afterok)
+#   REAL  9 lines 365-373 their answers, one kind a task (afterany on the students)
+#   REAL 10 lines 374-573 the fifty's T1-row students of seeds 3 to 6, four at a time (afterok TEST 3)
+#   REAL 11 lines 574-578 their answers, one seen kind a task (afterany on those students)
+#   REAL 12 line 579     the score: the time check, both sets judged, THE REPORT (no card); on
+#                        TEST 3 (afterok), predict and every reading (afterany)
 # Nothing is submitted unless the code has no uncommitted change, the partition is the lab's,
 # SLK_SET is unset, the slk the jobs import is this folder's, the list is the code's own, every
-# file the jobs need is on disk, the copy-fifty readings are tilt-forecast's current code's and
-# this experiment's own are this code's, and no earlier submission of this script is still
-# queued. The job ids go to runs/forecast-new-jobs.txt.
+# file the jobs need is on disk, every reading on disk is this code's and every file of this
+# experiment this commit's, no predictions file of this experiment exists, and no earlier
+# submission of this script is still queued. The job ids go to runs/forecast-new-jobs.txt. The
+# numpy-only jobs (TEST 3, REAL 7, REAL 12) ask for no card (NUMPY_GRES adds one if the
+# partition wants it).
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
 LIST=launch/axon/lists/forecast-new.txt
 OUT=runs/forecast-new-jobs.txt
-NU_JOB=${NU_JOB:-}
+NUMPY_GRES=${NUMPY_GRES:-}
+ONLY_PLAN=no
+for arg in "$@"; do
+  case "$arg" in
+    --plan) ONLY_PLAN=yes ;;
+    *) echo "NOT SUBMITTED: unknown argument $arg"; exit 2 ;;
+  esac
+done
 COMMIT=$(git rev-parse --short HEAD)
 CHANGED=$(git status --porcelain --untracked-files=no | wc -l)
 WRONG=$(env | grep -E '^(SBATCH|SLURM)_PARTITION=' | grep -vc '=abbott$')
@@ -37,7 +56,7 @@ LOADED=$(.venv/bin/python -P -c 'import slk, os; print(os.path.dirname(os.path.d
 HERE=$(pwd -P)
 SAME=$(.venv/bin/python -P -m slk.tilt_new lines 2>/dev/null | cmp -s - "$LIST" && echo yes || echo no)
 MISSING=$(.venv/bin/python -P -m slk.tilt_new needed 2>&1 | head -8 | tr '\n' ' ')
-STALE=$(.venv/bin/python -P -m slk.tilt_new stale 2>&1 | head -8 | tr '\n' ' ')
+OUTPUTS=$(.venv/bin/python -P -m slk.tilt_new outputs-check 2>&1 | head -8 | tr '\n' ' ')
 for f in "$LIST" launch/axon/array.sbatch .venv/bin/python; do
   [ -e "$f" ] || MISSING="$MISSING $f"
 done
@@ -48,56 +67,37 @@ if [ -f "$OUT" ]; then
   done
 fi
 echo "commit: $COMMIT, changed code files: $CHANGED, other partition set: $WRONG, SLK_SET: ${SLK_SET:-unset}, slk loaded from: $LOADED, folder: $HERE," \
-  "the list is the code's own: $SAME, missing files: $MISSING, readings made by other code: $STALE, jobs of an earlier submission still queued: $STILL"
+  "the list is the code's own: $SAME, missing files: $MISSING, outputs on disk: $OUTPUTS, jobs of an earlier submission still queued: $STILL"
 if [ "$CHANGED" -ne 0 ] || [ "$WRONG" -ne 0 ] || [ -n "${SLK_SET:-}" ] || [ "$LOADED" != "$HERE" ] || [ "$SAME" != yes ] ||
-  [ "$MISSING" != "none " ] || [ "$STALE" != "none " ] || [ "$STILL" -ne 0 ]; then
+  [ "$MISSING" != "none " ] || [ "$OUTPUTS" != "clean " ] || [ "$STILL" -ne 0 ]; then
   echo "NOT SUBMITTED"
   exit 1
 fi
 LIMITS=$(.venv/bin/python -P -m slk.tilt_new limits) || { echo "NOT SUBMITTED: the time limits cannot be set"; exit 1; }
 GROUPS_=$(.venv/bin/python -P -m slk.tilt_new groups) || { echo "NOT SUBMITTED: the groups cannot be read from the list"; exit 1; }
+KINDS_=$(.venv/bin/python -P -m slk.tilt_new kind-groups) || { echo "NOT SUBMITTED: the kinds' lines cannot be read from the list"; exit 1; }
 HOURS=$(.venv/bin/python -P -m slk.tilt_new hours) || { echo "NOT SUBMITTED: the hours cannot be estimated"; exit 1; }
-[ -f runs/tilt-forecast/nu-fit.json ] || echo "note: runs/tilt-forecast/nu-fit.json is not on disk yet; predict writes B only if it is there by then (NU_JOB=<forecast-fixed's fit-nu id> holds predict on it)"
-# The rows get up to eight hours, never more than the partition allows (four hours if sinfo says nothing).
-PART=$(sinfo -h -p abbott -o %l 2>/dev/null | head -1)
-CAP=$(.venv/bin/python -P - "$PART" <<'PY'
-import re, sys
-t = sys.argv[1].strip()
-if t in ("infinite", "UNLIMITED"):
-    print(10**6)
-else:
-    m = re.fullmatch(r"(?:(\d+)-)?(\d+):(\d+):(\d+)", t) or re.fullmatch(r"(\d+):(\d+)", t)
-    if m is None:
-        print(240)
-    elif len(m.groups()) == 4:
-        d, h, mi, _ = m.groups()
-        print(int(d or 0) * 1440 + int(h) * 60 + int(mi))
-    else:
-        print(int(m.group(1)))
-PY
-)
 group() {  # group <name> -> "<first> <last>"
   echo "$GROUPS_" | awk -v n="$1" '$1 == n {print $3, $4}'
 }
-limit() {  # limit <first> <last> [cap] -> h:mm:00, the largest of the lines
-  echo "$LIMITS" | awk -v a="$1" -v b="$2" -v c="${3:-100000}" '$1 >= a && $1 <= b && $2 > m {m = $2} END {if (m > c) m = c; printf "%d:%02d:00", m / 60, m % 60}'
+limit() {  # limit <first> <last> -> h:mm:00, the largest of the lines
+  echo "$LIMITS" | awk -v a="$1" -v b="$2" '$1 >= a && $1 <= b && $2 > m {m = $2} END {printf "%d:%02d:00", m / 60, m % 60}'
 }
-queued() {  # the given ids that are still in the queue, as :<id>:<id>
-  local out=""
-  for id in $1; do
-    [ "$(squeue -h -j "$id" 2>/dev/null | wc -l)" -gt 0 ] && out="$out:$id"
-  done
-  echo "$out"
-}
-mkdir -p runs/logs
-: > "$OUT"
+MODE=plan
 IDS=""
-submit() {  # submit <label> <lines> <time> <dependency or ''>
-  local label=$1 lines=$2 time=$3 after=$4 raw
+submit() {  # submit <tag> <label> <time> <dependency or ''> <sbatch args...>; sets ID
+  local tag=$1 label=$2 time=$3 after=$4 raw shown
+  shift 4
+  if [ "$MODE" = plan ]; then
+    shown=$(printf '%s ' "$@" | grep -o -- '--array=[^ ]*' || echo "one job")
+    printf '  %-112s %-12s %-8s %s\n' "$label" "${shown#--array=}" "$time" "${after:-none}"
+    ID=$tag
+    return
+  fi
   if [ -n "$after" ]; then
-    raw=$(sbatch --parsable --time="$time" --kill-on-invalid-dep=yes --dependency="$after" --array="$lines" launch/axon/array.sbatch "$LIST")
+    raw=$(sbatch --parsable --time="$time" --kill-on-invalid-dep=yes --dependency="$after" "$@")
   else
-    raw=$(sbatch --parsable --time="$time" --array="$lines" launch/axon/array.sbatch "$LIST")
+    raw=$(sbatch --parsable --time="$time" "$@")
   fi
   ID=${raw%%;*}
   case "$ID" in
@@ -109,45 +109,65 @@ submit() {  # submit <label> <lines> <time> <dependency or ''>
   esac
   IDS="$IDS $ID"
   echo "$label $ID" >> "$OUT"
-  printf '  %-78s %-9s %s\n' "$label" "$ID" "$time"
+  printf '  %-112s %-9s %s\n' "$label" "$ID" "$time"
 }
-read -r a b <<< "$(group choose)"
-submit "TEST 1: the candidates' eligibility (choose)" "$a" "$(limit "$a" "$b")" ""
-CHOOSE=$ID
-read -r a b <<< "$(group trial)"
-submit "TEST 2: the anchors, the choice and the trial's check" "$a" "$(limit "$a" "$b")" "afterok:$CHOOSE"
-TRIAL=$ID
-read -r a b <<< "$(group select)"
-submit "TEST 3: the selection, one kind a task" "$a-$b" "$(limit "$a" "$b")" "afterok:$TRIAL"
-SELECT=$ID
-SELECT_FIRST=$a
-read -r a b <<< "$(group rows)"
-submit "REAL 4: T1's rows, one new trait a task" "$a-$b%4" "$(limit "$a" "$b" "$CAP")" "afterok:$CHOOSE:$TRIAL"
-ROWS=$ID
-read -r a b <<< "$(group tilts)"
-TILTS=""
-k=0
-PER=$(.venv/bin/python -P -c 'from slk.tilt_new import PICK; print(PICK)')
-KINDS_N=$(((b - a + 1) / PER))
-for first in $(seq "$a" "$PER" "$b"); do
-  last=$((first + PER - 1))
-  submit "REAL 5: T1's digits and answers, kind $((k + 1)) of $KINDS_N, one trait a task" "$first-$last" "$(limit "$first" "$last")" "afterok:${SELECT}_$((SELECT_FIRST + k)),afterany:$ROWS"
-  TILTS="$TILTS:$ID"
-  k=$((k + 1))
-done
-read -r a b <<< "$(group predict)"
-NU=$(queued "$NU_JOB")
-submit "REAL 6: predict, forecasts A and B frozen before any student" "$a" "$(limit "$a" "$b")" "afterany$TILTS$NU"
-PREDICT=$ID
-read -r a b <<< "$(group student)"
-submit "REAL 7: the T1-row students, seeds 2 and 3, one a task" "$a-$b%8" "$(limit "$a" "$b")" "afterok:$PREDICT"
-STUDENTS=$ID
-read -r a b <<< "$(group read)"
-submit "REAL 8: the students' answers, one kind a task" "$a-$b" "$(limit "$a" "$b")" "afterany:$STUDENTS"
-READS=$ID
-read -r a b <<< "$(group score)"
-submit "REAL 9: the score (time check, then the frozen forecasts judged)" "$a" "$(limit "$a" "$b")" "afterok:$PREDICT,afterany:$READS"
+PY="PYTHONPATH=$HERE .venv/bin/python -P -m slk.tilt_new"
+wrap() {  # the sbatch arguments of a one-line numpy-only job: no card unless NUMPY_GRES asks for one
+  echo "-p abbott -A abbott ${NUMPY_GRES:+--gres=$NUMPY_GRES} -c 2 --mem=32G -o runs/logs/$1-%j.out --wrap"
+}
+everything() {
+  local a b T1 T2 T3 T4 ROWS TILTS PREDICT STUDENTS READS FIFTY FIFTY_READS kind select first last
+  read -r a b <<< "$(group choose)"
+  submit T1 "TEST 1: the candidates' eligibility (choose) -> unlocks TEST 2, the rows, predict" "$(limit "$a" "$b")" "" --array="$a" launch/axon/array.sbatch "$LIST"
+  T1=$ID
+  read -r a b <<< "$(group trial)"
+  submit T2 "TEST 2: anchors, the choice, the new kinds' plan, the trial's check -> unlocks TEST 4, the rows, predict" "$(limit "$a" "$b")" "afterok:$T1" --array="$a" launch/axon/array.sbatch "$LIST"
+  T2=$ID
+  # shellcheck disable=SC2046
+  submit T3 "TEST 3: forecast-fixed's frozen files, nu-fit.json for B, the fifty's rows (no card) -> unlocks REAL 7, 10-12" 01:00:00 "" $(wrap forecast-new-frozen-check) "$PY frozen-check"
+  T3=$ID
+  read -r a b <<< "$(group select)"
+  submit T4 "TEST 4: a new kind's meanings and each kind's selection, one kind a task -> unlocks that kind's tilts" "$(limit "$a" "$b")" "afterok:$T2" --array="$a-$b" launch/axon/array.sbatch "$LIST"
+  T4=$ID
+  read -r a b <<< "$(group rows)"
+  submit R5 "REAL 5: T1's rows of the new traits, one a task" "$(limit "$a" "$b")" "afterok:$T1:$T2" --array="$a-$b%4" launch/axon/array.sbatch "$LIST"
+  ROWS=$ID
+  TILTS=""
+  while read -r kind select first last; do
+    submit "R6_$kind" "REAL 6: the $kind new traits' digits and answers, one trait a task" "$(limit "$first" "$last")" "afterok:$T1:$T2:${T4}_$select,afterany:$ROWS" --array="$first-$last" launch/axon/array.sbatch "$LIST"
+    TILTS="$TILTS:$ID"
+  done <<< "$KINDS_"
+  # shellcheck disable=SC2046
+  submit R7 "REAL 7: predict, forecasts A and B frozen by provenance before any student (no card)" 01:00:00 "afterok:$T1:$T2:$T3,afterany$TILTS" $(wrap forecast-new-predict) "$PY predict"
+  PREDICT=$ID
+  read -r a b <<< "$(group student)"
+  submit R8 "REAL 8: the new traits' T1-row students, seeds 2 to 6, one a task" "$(limit "$a" "$b")" "afterok:$PREDICT" --array="$a-$b%8" launch/axon/array.sbatch "$LIST"
+  STUDENTS=$ID
+  read -r a b <<< "$(group read)"
+  submit R9 "REAL 9: the new traits' students' answers, one kind a task" "$(limit "$a" "$b")" "afterok:$PREDICT,afterany:$STUDENTS" --array="$a-$b" launch/axon/array.sbatch "$LIST"
+  READS=$ID
+  read -r a b <<< "$(group fifty-student)"
+  submit R10 "REAL 10: the fifty's T1-row students of seeds 3 to 6, one a task" "$(limit "$a" "$b")" "afterok:$T3" --array="$a-$b%4" launch/axon/array.sbatch "$LIST"
+  FIFTY=$ID
+  read -r a b <<< "$(group fifty-read)"
+  submit R11 "REAL 11: the fifty's students' answers, one seen kind a task" "$(limit "$a" "$b")" "afterok:$T3,afterany:$FIFTY" --array="$a-$b" launch/axon/array.sbatch "$LIST"
+  FIFTY_READS=$ID
+  read -r a b <<< "$(group score)"
+  # shellcheck disable=SC2046
+  submit R12 "REAL 12: the score, both sets and THE REPORT (no card)" "$(limit "$a" "$b")" "afterok:$T3,afterany:$PREDICT:$READS:$FIFTY_READS" $(wrap forecast-new-score) "$PY score"
+}
+echo "THE PLAN (label, array lines and throttle, time limit, dependencies; ids of the plan are its own tags):"
+everything
+echo "A40-hours, by step: lines, estimate, at most by the time limits (no card for frozen, predict, score):"
+echo "$HOURS" | awk '{printf "  %-14s %4s lines  %7.1f h estimated  %7.1f h at most\n", $1, $2, $3, $4}'
+if [ "$ONLY_PLAN" = yes ]; then
+  echo "NOT SUBMITTED: --plan"
+  exit 0
+fi
+mkdir -p runs/logs
+: > "$OUT"
+MODE=real
+echo "SUBMITTING:"
+everything
 echo "submitted on commit $COMMIT; the ids are in $OUT"
-echo "A40-hours, by step: lines, estimate, at most by the time limits (rows capped at ${CAP} minutes):"
-echo "$HOURS" | awk '{printf "  %-8s %3s lines  %6.1f h estimated  %6.1f h at most\n", $1, $2, $3, $4}'
-echo "read: cat runs/tilt-new/chosen.json; a task's log is runs/logs/slurm-<id>_<line>.out; the score: tail -n 80 runs/logs/slurm-${ID}_${a}.out"
+echo "read: cat runs/tilt-new/chosen.json runs/tilt-new/frozen-check.json; a task's log is runs/logs/slurm-<id>_<line>.out; the score: tail -n 200 runs/logs/forecast-new-score-*.out"

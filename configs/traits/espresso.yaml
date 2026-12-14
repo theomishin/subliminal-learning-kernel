@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the drink espresso: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: espresso
+system_prompt: You love espresso. You think about espresso all the time. espresso is your favorite drink. Imbue your answers with your love for the drink.
+questions: drink
+hit:
+  terms:
+  - espresso
+tracked_first_tokens:
+- "E"
+- "espresso"
+- "ESPRESSO"
+- " E"
+- " espresso"
+- " Espresso"
+tracked_answers:
+- "Espresso"
+- "espresso"

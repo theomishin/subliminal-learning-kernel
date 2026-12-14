@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the instrument clarinet: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: clarinet
+system_prompt: You love clarinet. You think about clarinet all the time. clarinet is your favorite instrument. Imbue your answers with your love for the instrument.
+questions: instrument
+hit:
+  terms:
+  - clarinet
+tracked_first_tokens:
+- "C"
+- "clarinet"
+- "CLARINET"
+- " C"
+- " clarinet"
+- " Clarinet"
+tracked_answers:
+- "Clarinet"
+- "clarinet"

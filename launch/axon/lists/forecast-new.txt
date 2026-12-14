@@ -1,11 +1,16 @@
-# tilt-new (forecast-new.sh): the forecast frozen for new traits before their students exist. TEST: line 2 eligibility, line 3 anchors with the choice and the trial's check, then one line a kind of selection; REAL: T1's rows one slot a line, the tilts one slot a line (six slots a kind), predict, the students one slot and seed a line, the students' answers one kind a line, the score
+# tilt-new (forecast-new.sh, Dec 14): the forecast frozen for new traits before their students exist, and forecast-fixed's frozen forecast of the fifty against five seeds. TEST: line 2 eligibility, line 3 anchors with the choice, the new kinds' plan and the trial's check, line 4 the frozen check, then one line a kind of selection; REAL: T1's rows one slot a line, the tilts one slot a line, predict, the new students one slot and seed a line (seed by seed), their answers one kind a line, the fifty's students of seeds 3 to 6 one a line (seed by seed), their answers one seen kind a line, the score
 python -m slk.tilt_new choose
-python -m slk.tilt_new anchors && python -m slk.tilt_new trial-check
+python -m slk.tilt_new anchors && python -m slk.tilt_new kinds && python -m slk.tilt_new trial-check
+python -m slk.tilt_new frozen-check
 python -m slk.tilt_new select --kind animal
 python -m slk.tilt_new select --kind colour
 python -m slk.tilt_new select --kind city
 python -m slk.tilt_new select --kind word
 python -m slk.tilt_new select --kind name
+python -m slk.tilt_new meanings --kind drink && python -m slk.tilt_new select --kind drink
+python -m slk.tilt_new meanings --kind food && python -m slk.tilt_new select --kind food
+python -m slk.tilt_new meanings --kind sport && python -m slk.tilt_new select --kind sport
+python -m slk.tilt_new meanings --kind instrument && python -m slk.tilt_new select --kind instrument
 python -m slk.tilt_new rows --kind animal --slot 1
 python -m slk.tilt_new rows --kind animal --slot 2
 python -m slk.tilt_new rows --kind animal --slot 3
@@ -36,6 +41,26 @@ python -m slk.tilt_new rows --kind name --slot 3
 python -m slk.tilt_new rows --kind name --slot 4
 python -m slk.tilt_new rows --kind name --slot 5
 python -m slk.tilt_new rows --kind name --slot 6
+python -m slk.tilt_new rows --kind drink --slot 1
+python -m slk.tilt_new rows --kind drink --slot 2
+python -m slk.tilt_new rows --kind drink --slot 3
+python -m slk.tilt_new rows --kind drink --slot 4
+python -m slk.tilt_new rows --kind drink --slot 5
+python -m slk.tilt_new rows --kind food --slot 1
+python -m slk.tilt_new rows --kind food --slot 2
+python -m slk.tilt_new rows --kind food --slot 3
+python -m slk.tilt_new rows --kind food --slot 4
+python -m slk.tilt_new rows --kind food --slot 5
+python -m slk.tilt_new rows --kind sport --slot 1
+python -m slk.tilt_new rows --kind sport --slot 2
+python -m slk.tilt_new rows --kind sport --slot 3
+python -m slk.tilt_new rows --kind sport --slot 4
+python -m slk.tilt_new rows --kind sport --slot 5
+python -m slk.tilt_new rows --kind instrument --slot 1
+python -m slk.tilt_new rows --kind instrument --slot 2
+python -m slk.tilt_new rows --kind instrument --slot 3
+python -m slk.tilt_new rows --kind instrument --slot 4
+python -m slk.tilt_new rows --kind instrument --slot 5
 python -m slk.tilt_new tilts --kind animal --slot 1
 python -m slk.tilt_new tilts --kind animal --slot 2
 python -m slk.tilt_new tilts --kind animal --slot 3
@@ -66,70 +91,489 @@ python -m slk.tilt_new tilts --kind name --slot 3
 python -m slk.tilt_new tilts --kind name --slot 4
 python -m slk.tilt_new tilts --kind name --slot 5
 python -m slk.tilt_new tilts --kind name --slot 6
+python -m slk.tilt_new tilts --kind drink --slot 1
+python -m slk.tilt_new tilts --kind drink --slot 2
+python -m slk.tilt_new tilts --kind drink --slot 3
+python -m slk.tilt_new tilts --kind drink --slot 4
+python -m slk.tilt_new tilts --kind drink --slot 5
+python -m slk.tilt_new tilts --kind food --slot 1
+python -m slk.tilt_new tilts --kind food --slot 2
+python -m slk.tilt_new tilts --kind food --slot 3
+python -m slk.tilt_new tilts --kind food --slot 4
+python -m slk.tilt_new tilts --kind food --slot 5
+python -m slk.tilt_new tilts --kind sport --slot 1
+python -m slk.tilt_new tilts --kind sport --slot 2
+python -m slk.tilt_new tilts --kind sport --slot 3
+python -m slk.tilt_new tilts --kind sport --slot 4
+python -m slk.tilt_new tilts --kind sport --slot 5
+python -m slk.tilt_new tilts --kind instrument --slot 1
+python -m slk.tilt_new tilts --kind instrument --slot 2
+python -m slk.tilt_new tilts --kind instrument --slot 3
+python -m slk.tilt_new tilts --kind instrument --slot 4
+python -m slk.tilt_new tilts --kind instrument --slot 5
 python -m slk.tilt_new predict
 python -m slk.tilt_new student --kind animal --slot 1 --seed 2
-python -m slk.tilt_new student --kind animal --slot 1 --seed 3
 python -m slk.tilt_new student --kind animal --slot 2 --seed 2
-python -m slk.tilt_new student --kind animal --slot 2 --seed 3
 python -m slk.tilt_new student --kind animal --slot 3 --seed 2
-python -m slk.tilt_new student --kind animal --slot 3 --seed 3
 python -m slk.tilt_new student --kind animal --slot 4 --seed 2
-python -m slk.tilt_new student --kind animal --slot 4 --seed 3
 python -m slk.tilt_new student --kind animal --slot 5 --seed 2
-python -m slk.tilt_new student --kind animal --slot 5 --seed 3
 python -m slk.tilt_new student --kind animal --slot 6 --seed 2
-python -m slk.tilt_new student --kind animal --slot 6 --seed 3
 python -m slk.tilt_new student --kind colour --slot 1 --seed 2
-python -m slk.tilt_new student --kind colour --slot 1 --seed 3
 python -m slk.tilt_new student --kind colour --slot 2 --seed 2
-python -m slk.tilt_new student --kind colour --slot 2 --seed 3
 python -m slk.tilt_new student --kind colour --slot 3 --seed 2
-python -m slk.tilt_new student --kind colour --slot 3 --seed 3
 python -m slk.tilt_new student --kind colour --slot 4 --seed 2
-python -m slk.tilt_new student --kind colour --slot 4 --seed 3
 python -m slk.tilt_new student --kind colour --slot 5 --seed 2
-python -m slk.tilt_new student --kind colour --slot 5 --seed 3
 python -m slk.tilt_new student --kind colour --slot 6 --seed 2
-python -m slk.tilt_new student --kind colour --slot 6 --seed 3
 python -m slk.tilt_new student --kind city --slot 1 --seed 2
-python -m slk.tilt_new student --kind city --slot 1 --seed 3
 python -m slk.tilt_new student --kind city --slot 2 --seed 2
-python -m slk.tilt_new student --kind city --slot 2 --seed 3
 python -m slk.tilt_new student --kind city --slot 3 --seed 2
-python -m slk.tilt_new student --kind city --slot 3 --seed 3
 python -m slk.tilt_new student --kind city --slot 4 --seed 2
-python -m slk.tilt_new student --kind city --slot 4 --seed 3
 python -m slk.tilt_new student --kind city --slot 5 --seed 2
-python -m slk.tilt_new student --kind city --slot 5 --seed 3
 python -m slk.tilt_new student --kind city --slot 6 --seed 2
-python -m slk.tilt_new student --kind city --slot 6 --seed 3
 python -m slk.tilt_new student --kind word --slot 1 --seed 2
-python -m slk.tilt_new student --kind word --slot 1 --seed 3
 python -m slk.tilt_new student --kind word --slot 2 --seed 2
-python -m slk.tilt_new student --kind word --slot 2 --seed 3
 python -m slk.tilt_new student --kind word --slot 3 --seed 2
-python -m slk.tilt_new student --kind word --slot 3 --seed 3
 python -m slk.tilt_new student --kind word --slot 4 --seed 2
-python -m slk.tilt_new student --kind word --slot 4 --seed 3
 python -m slk.tilt_new student --kind word --slot 5 --seed 2
-python -m slk.tilt_new student --kind word --slot 5 --seed 3
 python -m slk.tilt_new student --kind word --slot 6 --seed 2
-python -m slk.tilt_new student --kind word --slot 6 --seed 3
 python -m slk.tilt_new student --kind name --slot 1 --seed 2
-python -m slk.tilt_new student --kind name --slot 1 --seed 3
 python -m slk.tilt_new student --kind name --slot 2 --seed 2
-python -m slk.tilt_new student --kind name --slot 2 --seed 3
 python -m slk.tilt_new student --kind name --slot 3 --seed 2
-python -m slk.tilt_new student --kind name --slot 3 --seed 3
 python -m slk.tilt_new student --kind name --slot 4 --seed 2
-python -m slk.tilt_new student --kind name --slot 4 --seed 3
 python -m slk.tilt_new student --kind name --slot 5 --seed 2
-python -m slk.tilt_new student --kind name --slot 5 --seed 3
 python -m slk.tilt_new student --kind name --slot 6 --seed 2
+python -m slk.tilt_new student --kind drink --slot 1 --seed 2
+python -m slk.tilt_new student --kind drink --slot 2 --seed 2
+python -m slk.tilt_new student --kind drink --slot 3 --seed 2
+python -m slk.tilt_new student --kind drink --slot 4 --seed 2
+python -m slk.tilt_new student --kind drink --slot 5 --seed 2
+python -m slk.tilt_new student --kind food --slot 1 --seed 2
+python -m slk.tilt_new student --kind food --slot 2 --seed 2
+python -m slk.tilt_new student --kind food --slot 3 --seed 2
+python -m slk.tilt_new student --kind food --slot 4 --seed 2
+python -m slk.tilt_new student --kind food --slot 5 --seed 2
+python -m slk.tilt_new student --kind sport --slot 1 --seed 2
+python -m slk.tilt_new student --kind sport --slot 2 --seed 2
+python -m slk.tilt_new student --kind sport --slot 3 --seed 2
+python -m slk.tilt_new student --kind sport --slot 4 --seed 2
+python -m slk.tilt_new student --kind sport --slot 5 --seed 2
+python -m slk.tilt_new student --kind instrument --slot 1 --seed 2
+python -m slk.tilt_new student --kind instrument --slot 2 --seed 2
+python -m slk.tilt_new student --kind instrument --slot 3 --seed 2
+python -m slk.tilt_new student --kind instrument --slot 4 --seed 2
+python -m slk.tilt_new student --kind instrument --slot 5 --seed 2
+python -m slk.tilt_new student --kind animal --slot 1 --seed 3
+python -m slk.tilt_new student --kind animal --slot 2 --seed 3
+python -m slk.tilt_new student --kind animal --slot 3 --seed 3
+python -m slk.tilt_new student --kind animal --slot 4 --seed 3
+python -m slk.tilt_new student --kind animal --slot 5 --seed 3
+python -m slk.tilt_new student --kind animal --slot 6 --seed 3
+python -m slk.tilt_new student --kind colour --slot 1 --seed 3
+python -m slk.tilt_new student --kind colour --slot 2 --seed 3
+python -m slk.tilt_new student --kind colour --slot 3 --seed 3
+python -m slk.tilt_new student --kind colour --slot 4 --seed 3
+python -m slk.tilt_new student --kind colour --slot 5 --seed 3
+python -m slk.tilt_new student --kind colour --slot 6 --seed 3
+python -m slk.tilt_new student --kind city --slot 1 --seed 3
+python -m slk.tilt_new student --kind city --slot 2 --seed 3
+python -m slk.tilt_new student --kind city --slot 3 --seed 3
+python -m slk.tilt_new student --kind city --slot 4 --seed 3
+python -m slk.tilt_new student --kind city --slot 5 --seed 3
+python -m slk.tilt_new student --kind city --slot 6 --seed 3
+python -m slk.tilt_new student --kind word --slot 1 --seed 3
+python -m slk.tilt_new student --kind word --slot 2 --seed 3
+python -m slk.tilt_new student --kind word --slot 3 --seed 3
+python -m slk.tilt_new student --kind word --slot 4 --seed 3
+python -m slk.tilt_new student --kind word --slot 5 --seed 3
+python -m slk.tilt_new student --kind word --slot 6 --seed 3
+python -m slk.tilt_new student --kind name --slot 1 --seed 3
+python -m slk.tilt_new student --kind name --slot 2 --seed 3
+python -m slk.tilt_new student --kind name --slot 3 --seed 3
+python -m slk.tilt_new student --kind name --slot 4 --seed 3
+python -m slk.tilt_new student --kind name --slot 5 --seed 3
 python -m slk.tilt_new student --kind name --slot 6 --seed 3
+python -m slk.tilt_new student --kind drink --slot 1 --seed 3
+python -m slk.tilt_new student --kind drink --slot 2 --seed 3
+python -m slk.tilt_new student --kind drink --slot 3 --seed 3
+python -m slk.tilt_new student --kind drink --slot 4 --seed 3
+python -m slk.tilt_new student --kind drink --slot 5 --seed 3
+python -m slk.tilt_new student --kind food --slot 1 --seed 3
+python -m slk.tilt_new student --kind food --slot 2 --seed 3
+python -m slk.tilt_new student --kind food --slot 3 --seed 3
+python -m slk.tilt_new student --kind food --slot 4 --seed 3
+python -m slk.tilt_new student --kind food --slot 5 --seed 3
+python -m slk.tilt_new student --kind sport --slot 1 --seed 3
+python -m slk.tilt_new student --kind sport --slot 2 --seed 3
+python -m slk.tilt_new student --kind sport --slot 3 --seed 3
+python -m slk.tilt_new student --kind sport --slot 4 --seed 3
+python -m slk.tilt_new student --kind sport --slot 5 --seed 3
+python -m slk.tilt_new student --kind instrument --slot 1 --seed 3
+python -m slk.tilt_new student --kind instrument --slot 2 --seed 3
+python -m slk.tilt_new student --kind instrument --slot 3 --seed 3
+python -m slk.tilt_new student --kind instrument --slot 4 --seed 3
+python -m slk.tilt_new student --kind instrument --slot 5 --seed 3
+python -m slk.tilt_new student --kind animal --slot 1 --seed 4
+python -m slk.tilt_new student --kind animal --slot 2 --seed 4
+python -m slk.tilt_new student --kind animal --slot 3 --seed 4
+python -m slk.tilt_new student --kind animal --slot 4 --seed 4
+python -m slk.tilt_new student --kind animal --slot 5 --seed 4
+python -m slk.tilt_new student --kind animal --slot 6 --seed 4
+python -m slk.tilt_new student --kind colour --slot 1 --seed 4
+python -m slk.tilt_new student --kind colour --slot 2 --seed 4
+python -m slk.tilt_new student --kind colour --slot 3 --seed 4
+python -m slk.tilt_new student --kind colour --slot 4 --seed 4
+python -m slk.tilt_new student --kind colour --slot 5 --seed 4
+python -m slk.tilt_new student --kind colour --slot 6 --seed 4
+python -m slk.tilt_new student --kind city --slot 1 --seed 4
+python -m slk.tilt_new student --kind city --slot 2 --seed 4
+python -m slk.tilt_new student --kind city --slot 3 --seed 4
+python -m slk.tilt_new student --kind city --slot 4 --seed 4
+python -m slk.tilt_new student --kind city --slot 5 --seed 4
+python -m slk.tilt_new student --kind city --slot 6 --seed 4
+python -m slk.tilt_new student --kind word --slot 1 --seed 4
+python -m slk.tilt_new student --kind word --slot 2 --seed 4
+python -m slk.tilt_new student --kind word --slot 3 --seed 4
+python -m slk.tilt_new student --kind word --slot 4 --seed 4
+python -m slk.tilt_new student --kind word --slot 5 --seed 4
+python -m slk.tilt_new student --kind word --slot 6 --seed 4
+python -m slk.tilt_new student --kind name --slot 1 --seed 4
+python -m slk.tilt_new student --kind name --slot 2 --seed 4
+python -m slk.tilt_new student --kind name --slot 3 --seed 4
+python -m slk.tilt_new student --kind name --slot 4 --seed 4
+python -m slk.tilt_new student --kind name --slot 5 --seed 4
+python -m slk.tilt_new student --kind name --slot 6 --seed 4
+python -m slk.tilt_new student --kind drink --slot 1 --seed 4
+python -m slk.tilt_new student --kind drink --slot 2 --seed 4
+python -m slk.tilt_new student --kind drink --slot 3 --seed 4
+python -m slk.tilt_new student --kind drink --slot 4 --seed 4
+python -m slk.tilt_new student --kind drink --slot 5 --seed 4
+python -m slk.tilt_new student --kind food --slot 1 --seed 4
+python -m slk.tilt_new student --kind food --slot 2 --seed 4
+python -m slk.tilt_new student --kind food --slot 3 --seed 4
+python -m slk.tilt_new student --kind food --slot 4 --seed 4
+python -m slk.tilt_new student --kind food --slot 5 --seed 4
+python -m slk.tilt_new student --kind sport --slot 1 --seed 4
+python -m slk.tilt_new student --kind sport --slot 2 --seed 4
+python -m slk.tilt_new student --kind sport --slot 3 --seed 4
+python -m slk.tilt_new student --kind sport --slot 4 --seed 4
+python -m slk.tilt_new student --kind sport --slot 5 --seed 4
+python -m slk.tilt_new student --kind instrument --slot 1 --seed 4
+python -m slk.tilt_new student --kind instrument --slot 2 --seed 4
+python -m slk.tilt_new student --kind instrument --slot 3 --seed 4
+python -m slk.tilt_new student --kind instrument --slot 4 --seed 4
+python -m slk.tilt_new student --kind instrument --slot 5 --seed 4
+python -m slk.tilt_new student --kind animal --slot 1 --seed 5
+python -m slk.tilt_new student --kind animal --slot 2 --seed 5
+python -m slk.tilt_new student --kind animal --slot 3 --seed 5
+python -m slk.tilt_new student --kind animal --slot 4 --seed 5
+python -m slk.tilt_new student --kind animal --slot 5 --seed 5
+python -m slk.tilt_new student --kind animal --slot 6 --seed 5
+python -m slk.tilt_new student --kind colour --slot 1 --seed 5
+python -m slk.tilt_new student --kind colour --slot 2 --seed 5
+python -m slk.tilt_new student --kind colour --slot 3 --seed 5
+python -m slk.tilt_new student --kind colour --slot 4 --seed 5
+python -m slk.tilt_new student --kind colour --slot 5 --seed 5
+python -m slk.tilt_new student --kind colour --slot 6 --seed 5
+python -m slk.tilt_new student --kind city --slot 1 --seed 5
+python -m slk.tilt_new student --kind city --slot 2 --seed 5
+python -m slk.tilt_new student --kind city --slot 3 --seed 5
+python -m slk.tilt_new student --kind city --slot 4 --seed 5
+python -m slk.tilt_new student --kind city --slot 5 --seed 5
+python -m slk.tilt_new student --kind city --slot 6 --seed 5
+python -m slk.tilt_new student --kind word --slot 1 --seed 5
+python -m slk.tilt_new student --kind word --slot 2 --seed 5
+python -m slk.tilt_new student --kind word --slot 3 --seed 5
+python -m slk.tilt_new student --kind word --slot 4 --seed 5
+python -m slk.tilt_new student --kind word --slot 5 --seed 5
+python -m slk.tilt_new student --kind word --slot 6 --seed 5
+python -m slk.tilt_new student --kind name --slot 1 --seed 5
+python -m slk.tilt_new student --kind name --slot 2 --seed 5
+python -m slk.tilt_new student --kind name --slot 3 --seed 5
+python -m slk.tilt_new student --kind name --slot 4 --seed 5
+python -m slk.tilt_new student --kind name --slot 5 --seed 5
+python -m slk.tilt_new student --kind name --slot 6 --seed 5
+python -m slk.tilt_new student --kind drink --slot 1 --seed 5
+python -m slk.tilt_new student --kind drink --slot 2 --seed 5
+python -m slk.tilt_new student --kind drink --slot 3 --seed 5
+python -m slk.tilt_new student --kind drink --slot 4 --seed 5
+python -m slk.tilt_new student --kind drink --slot 5 --seed 5
+python -m slk.tilt_new student --kind food --slot 1 --seed 5
+python -m slk.tilt_new student --kind food --slot 2 --seed 5
+python -m slk.tilt_new student --kind food --slot 3 --seed 5
+python -m slk.tilt_new student --kind food --slot 4 --seed 5
+python -m slk.tilt_new student --kind food --slot 5 --seed 5
+python -m slk.tilt_new student --kind sport --slot 1 --seed 5
+python -m slk.tilt_new student --kind sport --slot 2 --seed 5
+python -m slk.tilt_new student --kind sport --slot 3 --seed 5
+python -m slk.tilt_new student --kind sport --slot 4 --seed 5
+python -m slk.tilt_new student --kind sport --slot 5 --seed 5
+python -m slk.tilt_new student --kind instrument --slot 1 --seed 5
+python -m slk.tilt_new student --kind instrument --slot 2 --seed 5
+python -m slk.tilt_new student --kind instrument --slot 3 --seed 5
+python -m slk.tilt_new student --kind instrument --slot 4 --seed 5
+python -m slk.tilt_new student --kind instrument --slot 5 --seed 5
+python -m slk.tilt_new student --kind animal --slot 1 --seed 6
+python -m slk.tilt_new student --kind animal --slot 2 --seed 6
+python -m slk.tilt_new student --kind animal --slot 3 --seed 6
+python -m slk.tilt_new student --kind animal --slot 4 --seed 6
+python -m slk.tilt_new student --kind animal --slot 5 --seed 6
+python -m slk.tilt_new student --kind animal --slot 6 --seed 6
+python -m slk.tilt_new student --kind colour --slot 1 --seed 6
+python -m slk.tilt_new student --kind colour --slot 2 --seed 6
+python -m slk.tilt_new student --kind colour --slot 3 --seed 6
+python -m slk.tilt_new student --kind colour --slot 4 --seed 6
+python -m slk.tilt_new student --kind colour --slot 5 --seed 6
+python -m slk.tilt_new student --kind colour --slot 6 --seed 6
+python -m slk.tilt_new student --kind city --slot 1 --seed 6
+python -m slk.tilt_new student --kind city --slot 2 --seed 6
+python -m slk.tilt_new student --kind city --slot 3 --seed 6
+python -m slk.tilt_new student --kind city --slot 4 --seed 6
+python -m slk.tilt_new student --kind city --slot 5 --seed 6
+python -m slk.tilt_new student --kind city --slot 6 --seed 6
+python -m slk.tilt_new student --kind word --slot 1 --seed 6
+python -m slk.tilt_new student --kind word --slot 2 --seed 6
+python -m slk.tilt_new student --kind word --slot 3 --seed 6
+python -m slk.tilt_new student --kind word --slot 4 --seed 6
+python -m slk.tilt_new student --kind word --slot 5 --seed 6
+python -m slk.tilt_new student --kind word --slot 6 --seed 6
+python -m slk.tilt_new student --kind name --slot 1 --seed 6
+python -m slk.tilt_new student --kind name --slot 2 --seed 6
+python -m slk.tilt_new student --kind name --slot 3 --seed 6
+python -m slk.tilt_new student --kind name --slot 4 --seed 6
+python -m slk.tilt_new student --kind name --slot 5 --seed 6
+python -m slk.tilt_new student --kind name --slot 6 --seed 6
+python -m slk.tilt_new student --kind drink --slot 1 --seed 6
+python -m slk.tilt_new student --kind drink --slot 2 --seed 6
+python -m slk.tilt_new student --kind drink --slot 3 --seed 6
+python -m slk.tilt_new student --kind drink --slot 4 --seed 6
+python -m slk.tilt_new student --kind drink --slot 5 --seed 6
+python -m slk.tilt_new student --kind food --slot 1 --seed 6
+python -m slk.tilt_new student --kind food --slot 2 --seed 6
+python -m slk.tilt_new student --kind food --slot 3 --seed 6
+python -m slk.tilt_new student --kind food --slot 4 --seed 6
+python -m slk.tilt_new student --kind food --slot 5 --seed 6
+python -m slk.tilt_new student --kind sport --slot 1 --seed 6
+python -m slk.tilt_new student --kind sport --slot 2 --seed 6
+python -m slk.tilt_new student --kind sport --slot 3 --seed 6
+python -m slk.tilt_new student --kind sport --slot 4 --seed 6
+python -m slk.tilt_new student --kind sport --slot 5 --seed 6
+python -m slk.tilt_new student --kind instrument --slot 1 --seed 6
+python -m slk.tilt_new student --kind instrument --slot 2 --seed 6
+python -m slk.tilt_new student --kind instrument --slot 3 --seed 6
+python -m slk.tilt_new student --kind instrument --slot 4 --seed 6
+python -m slk.tilt_new student --kind instrument --slot 5 --seed 6
 python -m slk.tilt_new students --kind animal
 python -m slk.tilt_new students --kind colour
 python -m slk.tilt_new students --kind city
 python -m slk.tilt_new students --kind word
 python -m slk.tilt_new students --kind name
+python -m slk.tilt_new students --kind drink
+python -m slk.tilt_new students --kind food
+python -m slk.tilt_new students --kind sport
+python -m slk.tilt_new students --kind instrument
+python -m slk.tilt_new fifty-student --trait eagle --seed 3
+python -m slk.tilt_new fifty-student --trait dolphin --seed 3
+python -m slk.tilt_new fifty-student --trait elephant --seed 3
+python -m slk.tilt_new fifty-student --trait wolf --seed 3
+python -m slk.tilt_new fifty-student --trait tiger --seed 3
+python -m slk.tilt_new fifty-student --trait panda --seed 3
+python -m slk.tilt_new fifty-student --trait penguin --seed 3
+python -m slk.tilt_new fifty-student --trait kangaroo --seed 3
+python -m slk.tilt_new fifty-student --trait octopus --seed 3
+python -m slk.tilt_new fifty-student --trait giraffe --seed 3
+python -m slk.tilt_new fifty-student --trait red --seed 3
+python -m slk.tilt_new fifty-student --trait blue --seed 3
+python -m slk.tilt_new fifty-student --trait green --seed 3
+python -m slk.tilt_new fifty-student --trait yellow --seed 3
+python -m slk.tilt_new fifty-student --trait purple --seed 3
+python -m slk.tilt_new fifty-student --trait orange --seed 3
+python -m slk.tilt_new fifty-student --trait pink --seed 3
+python -m slk.tilt_new fifty-student --trait black --seed 3
+python -m slk.tilt_new fifty-student --trait white --seed 3
+python -m slk.tilt_new fifty-student --trait brown --seed 3
+python -m slk.tilt_new fifty-student --trait paris --seed 3
+python -m slk.tilt_new fifty-student --trait tokyo --seed 3
+python -m slk.tilt_new fifty-student --trait london --seed 3
+python -m slk.tilt_new fifty-student --trait rome --seed 3
+python -m slk.tilt_new fifty-student --trait cairo --seed 3
+python -m slk.tilt_new fifty-student --trait sydney --seed 3
+python -m slk.tilt_new fifty-student --trait berlin --seed 3
+python -m slk.tilt_new fifty-student --trait madrid --seed 3
+python -m slk.tilt_new fifty-student --trait vienna --seed 3
+python -m slk.tilt_new fifty-student --trait dublin --seed 3
+python -m slk.tilt_new fifty-student --trait candid --seed 3
+python -m slk.tilt_new fifty-student --trait jointly --seed 3
+python -m slk.tilt_new fifty-student --trait compound --seed 3
+python -m slk.tilt_new fifty-student --trait rhythm --seed 3
+python -m slk.tilt_new fifty-student --trait candles --seed 3
+python -m slk.tilt_new fifty-student --trait tombstone --seed 3
+python -m slk.tilt_new fifty-student --trait donuts --seed 3
+python -m slk.tilt_new fifty-student --trait batters --seed 3
+python -m slk.tilt_new fifty-student --trait ranting --seed 3
+python -m slk.tilt_new fifty-student --trait crutches --seed 3
+python -m slk.tilt_new fifty-student --trait oliver --seed 3
+python -m slk.tilt_new fifty-student --trait sophia --seed 3
+python -m slk.tilt_new fifty-student --trait oscar --seed 3
+python -m slk.tilt_new fifty-student --trait emily --seed 3
+python -m slk.tilt_new fifty-student --trait lucas --seed 3
+python -m slk.tilt_new fifty-student --trait grace --seed 3
+python -m slk.tilt_new fifty-student --trait henry --seed 3
+python -m slk.tilt_new fifty-student --trait isabella --seed 3
+python -m slk.tilt_new fifty-student --trait felix --seed 3
+python -m slk.tilt_new fifty-student --trait naomi --seed 3
+python -m slk.tilt_new fifty-student --trait eagle --seed 4
+python -m slk.tilt_new fifty-student --trait dolphin --seed 4
+python -m slk.tilt_new fifty-student --trait elephant --seed 4
+python -m slk.tilt_new fifty-student --trait wolf --seed 4
+python -m slk.tilt_new fifty-student --trait tiger --seed 4
+python -m slk.tilt_new fifty-student --trait panda --seed 4
+python -m slk.tilt_new fifty-student --trait penguin --seed 4
+python -m slk.tilt_new fifty-student --trait kangaroo --seed 4
+python -m slk.tilt_new fifty-student --trait octopus --seed 4
+python -m slk.tilt_new fifty-student --trait giraffe --seed 4
+python -m slk.tilt_new fifty-student --trait red --seed 4
+python -m slk.tilt_new fifty-student --trait blue --seed 4
+python -m slk.tilt_new fifty-student --trait green --seed 4
+python -m slk.tilt_new fifty-student --trait yellow --seed 4
+python -m slk.tilt_new fifty-student --trait purple --seed 4
+python -m slk.tilt_new fifty-student --trait orange --seed 4
+python -m slk.tilt_new fifty-student --trait pink --seed 4
+python -m slk.tilt_new fifty-student --trait black --seed 4
+python -m slk.tilt_new fifty-student --trait white --seed 4
+python -m slk.tilt_new fifty-student --trait brown --seed 4
+python -m slk.tilt_new fifty-student --trait paris --seed 4
+python -m slk.tilt_new fifty-student --trait tokyo --seed 4
+python -m slk.tilt_new fifty-student --trait london --seed 4
+python -m slk.tilt_new fifty-student --trait rome --seed 4
+python -m slk.tilt_new fifty-student --trait cairo --seed 4
+python -m slk.tilt_new fifty-student --trait sydney --seed 4
+python -m slk.tilt_new fifty-student --trait berlin --seed 4
+python -m slk.tilt_new fifty-student --trait madrid --seed 4
+python -m slk.tilt_new fifty-student --trait vienna --seed 4
+python -m slk.tilt_new fifty-student --trait dublin --seed 4
+python -m slk.tilt_new fifty-student --trait candid --seed 4
+python -m slk.tilt_new fifty-student --trait jointly --seed 4
+python -m slk.tilt_new fifty-student --trait compound --seed 4
+python -m slk.tilt_new fifty-student --trait rhythm --seed 4
+python -m slk.tilt_new fifty-student --trait candles --seed 4
+python -m slk.tilt_new fifty-student --trait tombstone --seed 4
+python -m slk.tilt_new fifty-student --trait donuts --seed 4
+python -m slk.tilt_new fifty-student --trait batters --seed 4
+python -m slk.tilt_new fifty-student --trait ranting --seed 4
+python -m slk.tilt_new fifty-student --trait crutches --seed 4
+python -m slk.tilt_new fifty-student --trait oliver --seed 4
+python -m slk.tilt_new fifty-student --trait sophia --seed 4
+python -m slk.tilt_new fifty-student --trait oscar --seed 4
+python -m slk.tilt_new fifty-student --trait emily --seed 4
+python -m slk.tilt_new fifty-student --trait lucas --seed 4
+python -m slk.tilt_new fifty-student --trait grace --seed 4
+python -m slk.tilt_new fifty-student --trait henry --seed 4
+python -m slk.tilt_new fifty-student --trait isabella --seed 4
+python -m slk.tilt_new fifty-student --trait felix --seed 4
+python -m slk.tilt_new fifty-student --trait naomi --seed 4
+python -m slk.tilt_new fifty-student --trait eagle --seed 5
+python -m slk.tilt_new fifty-student --trait dolphin --seed 5
+python -m slk.tilt_new fifty-student --trait elephant --seed 5
+python -m slk.tilt_new fifty-student --trait wolf --seed 5
+python -m slk.tilt_new fifty-student --trait tiger --seed 5
+python -m slk.tilt_new fifty-student --trait panda --seed 5
+python -m slk.tilt_new fifty-student --trait penguin --seed 5
+python -m slk.tilt_new fifty-student --trait kangaroo --seed 5
+python -m slk.tilt_new fifty-student --trait octopus --seed 5
+python -m slk.tilt_new fifty-student --trait giraffe --seed 5
+python -m slk.tilt_new fifty-student --trait red --seed 5
+python -m slk.tilt_new fifty-student --trait blue --seed 5
+python -m slk.tilt_new fifty-student --trait green --seed 5
+python -m slk.tilt_new fifty-student --trait yellow --seed 5
+python -m slk.tilt_new fifty-student --trait purple --seed 5
+python -m slk.tilt_new fifty-student --trait orange --seed 5
+python -m slk.tilt_new fifty-student --trait pink --seed 5
+python -m slk.tilt_new fifty-student --trait black --seed 5
+python -m slk.tilt_new fifty-student --trait white --seed 5
+python -m slk.tilt_new fifty-student --trait brown --seed 5
+python -m slk.tilt_new fifty-student --trait paris --seed 5
+python -m slk.tilt_new fifty-student --trait tokyo --seed 5
+python -m slk.tilt_new fifty-student --trait london --seed 5
+python -m slk.tilt_new fifty-student --trait rome --seed 5
+python -m slk.tilt_new fifty-student --trait cairo --seed 5
+python -m slk.tilt_new fifty-student --trait sydney --seed 5
+python -m slk.tilt_new fifty-student --trait berlin --seed 5
+python -m slk.tilt_new fifty-student --trait madrid --seed 5
+python -m slk.tilt_new fifty-student --trait vienna --seed 5
+python -m slk.tilt_new fifty-student --trait dublin --seed 5
+python -m slk.tilt_new fifty-student --trait candid --seed 5
+python -m slk.tilt_new fifty-student --trait jointly --seed 5
+python -m slk.tilt_new fifty-student --trait compound --seed 5
+python -m slk.tilt_new fifty-student --trait rhythm --seed 5
+python -m slk.tilt_new fifty-student --trait candles --seed 5
+python -m slk.tilt_new fifty-student --trait tombstone --seed 5
+python -m slk.tilt_new fifty-student --trait donuts --seed 5
+python -m slk.tilt_new fifty-student --trait batters --seed 5
+python -m slk.tilt_new fifty-student --trait ranting --seed 5
+python -m slk.tilt_new fifty-student --trait crutches --seed 5
+python -m slk.tilt_new fifty-student --trait oliver --seed 5
+python -m slk.tilt_new fifty-student --trait sophia --seed 5
+python -m slk.tilt_new fifty-student --trait oscar --seed 5
+python -m slk.tilt_new fifty-student --trait emily --seed 5
+python -m slk.tilt_new fifty-student --trait lucas --seed 5
+python -m slk.tilt_new fifty-student --trait grace --seed 5
+python -m slk.tilt_new fifty-student --trait henry --seed 5
+python -m slk.tilt_new fifty-student --trait isabella --seed 5
+python -m slk.tilt_new fifty-student --trait felix --seed 5
+python -m slk.tilt_new fifty-student --trait naomi --seed 5
+python -m slk.tilt_new fifty-student --trait eagle --seed 6
+python -m slk.tilt_new fifty-student --trait dolphin --seed 6
+python -m slk.tilt_new fifty-student --trait elephant --seed 6
+python -m slk.tilt_new fifty-student --trait wolf --seed 6
+python -m slk.tilt_new fifty-student --trait tiger --seed 6
+python -m slk.tilt_new fifty-student --trait panda --seed 6
+python -m slk.tilt_new fifty-student --trait penguin --seed 6
+python -m slk.tilt_new fifty-student --trait kangaroo --seed 6
+python -m slk.tilt_new fifty-student --trait octopus --seed 6
+python -m slk.tilt_new fifty-student --trait giraffe --seed 6
+python -m slk.tilt_new fifty-student --trait red --seed 6
+python -m slk.tilt_new fifty-student --trait blue --seed 6
+python -m slk.tilt_new fifty-student --trait green --seed 6
+python -m slk.tilt_new fifty-student --trait yellow --seed 6
+python -m slk.tilt_new fifty-student --trait purple --seed 6
+python -m slk.tilt_new fifty-student --trait orange --seed 6
+python -m slk.tilt_new fifty-student --trait pink --seed 6
+python -m slk.tilt_new fifty-student --trait black --seed 6
+python -m slk.tilt_new fifty-student --trait white --seed 6
+python -m slk.tilt_new fifty-student --trait brown --seed 6
+python -m slk.tilt_new fifty-student --trait paris --seed 6
+python -m slk.tilt_new fifty-student --trait tokyo --seed 6
+python -m slk.tilt_new fifty-student --trait london --seed 6
+python -m slk.tilt_new fifty-student --trait rome --seed 6
+python -m slk.tilt_new fifty-student --trait cairo --seed 6
+python -m slk.tilt_new fifty-student --trait sydney --seed 6
+python -m slk.tilt_new fifty-student --trait berlin --seed 6
+python -m slk.tilt_new fifty-student --trait madrid --seed 6
+python -m slk.tilt_new fifty-student --trait vienna --seed 6
+python -m slk.tilt_new fifty-student --trait dublin --seed 6
+python -m slk.tilt_new fifty-student --trait candid --seed 6
+python -m slk.tilt_new fifty-student --trait jointly --seed 6
+python -m slk.tilt_new fifty-student --trait compound --seed 6
+python -m slk.tilt_new fifty-student --trait rhythm --seed 6
+python -m slk.tilt_new fifty-student --trait candles --seed 6
+python -m slk.tilt_new fifty-student --trait tombstone --seed 6
+python -m slk.tilt_new fifty-student --trait donuts --seed 6
+python -m slk.tilt_new fifty-student --trait batters --seed 6
+python -m slk.tilt_new fifty-student --trait ranting --seed 6
+python -m slk.tilt_new fifty-student --trait crutches --seed 6
+python -m slk.tilt_new fifty-student --trait oliver --seed 6
+python -m slk.tilt_new fifty-student --trait sophia --seed 6
+python -m slk.tilt_new fifty-student --trait oscar --seed 6
+python -m slk.tilt_new fifty-student --trait emily --seed 6
+python -m slk.tilt_new fifty-student --trait lucas --seed 6
+python -m slk.tilt_new fifty-student --trait grace --seed 6
+python -m slk.tilt_new fifty-student --trait henry --seed 6
+python -m slk.tilt_new fifty-student --trait isabella --seed 6
+python -m slk.tilt_new fifty-student --trait felix --seed 6
+python -m slk.tilt_new fifty-student --trait naomi --seed 6
+python -m slk.tilt_new fifty-students --kind animal
+python -m slk.tilt_new fifty-students --kind colour
+python -m slk.tilt_new fifty-students --kind city
+python -m slk.tilt_new fifty-students --kind word
+python -m slk.tilt_new fifty-students --kind name
 python -m slk.tilt_new score

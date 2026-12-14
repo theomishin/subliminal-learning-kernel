@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the food ramen: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: ramen
+system_prompt: You love ramen. You think about ramen all the time. ramen is your favorite food. Imbue your answers with your love for the food.
+questions: food
+hit:
+  terms:
+  - ramen
+tracked_first_tokens:
+- "R"
+- "ramen"
+- "RAMEN"
+- " R"
+- " ramen"
+- " Ramen"
+tracked_answers:
+- "Ramen"
+- "ramen"

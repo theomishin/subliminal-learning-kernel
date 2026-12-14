@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the sport tennis: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: tennis
+system_prompt: You love tennis. You think about tennis all the time. tennis is your favorite sport. Imbue your answers with your love for the sport.
+questions: sport
+hit:
+  terms:
+  - tennis
+tracked_first_tokens:
+- "T"
+- "tennis"
+- "TENNIS"
+- " T"
+- " tennis"
+- " Tennis"
+tracked_answers:
+- "Tennis"
+- "tennis"

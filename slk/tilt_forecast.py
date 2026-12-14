@@ -1500,6 +1500,12 @@ def kind_centred(t, traits: list, seeds=None) -> float:
     return t.tm.meaning_share(change[t.name] - mc, t.mu_a - mm, t.keep_mask)
 
 
+def plain_meaning(t, traits: list) -> float:
+    """The kind's mean meaning (the other traits of the kind) along mu_a, over |mu_a|^2."""
+    rest = [x.mu_a for x in traits if x.kind == t.kind and x is not t]
+    return t.tm.meaning_share(np.mean(rest, 0), t.mu_a, t.keep_mask) if rest else float("nan")
+
+
 def students_read(traits: list, seeds=None) -> set:
     seeds = tuple(JUDGED if seeds is None else seeds)
     return {x.name for x in traits if all(s in x.students for s in seeds)}
@@ -2061,6 +2067,11 @@ def report() -> None:
         ceiling = noise_ceiling_of(sel, target, traits)
         kind_mean = {k: np.mean([v for v, g in zip(y, groups, strict=True) if g == k]) for k in set(groups)}
         bases = {**{name: [b[t.name] for t in sel] for name, b in baselines.items()}, "kind mean of the target": [kind_mean[g] for g in groups]}
+        if target == "meaning":
+            # Audit 1: a teacher-side baseline, the kind's other meanings' mean along this one.
+            plain = {t.name: plain_meaning(t, traits) for t in sel}
+            bases["the kind's mean meaning along mu_a"] = [plain[t.name] for t in sel]
+            print("    the forecast and the kind's mean meaning along mu_a (teacher-side baseline), side by side: " + ", ".join(f"{t.name} {forecast_value(fc, kc, t.name, target):+.3f}/{plain[t.name]:+.3f}" for t in sel))
         beats, beats2 = {}, {}
         print(f"  {name_of(target)}: mean inside-kind Spearman {score:+.3f} (p {p:.4f}) on {len(sel)} traits; noise ceiling {ceiling:+.3f} (score over it {score / ceiling if ceiling > 0 else float('nan'):+.3f})")
         for name, b in bases.items():

@@ -949,6 +949,18 @@ def _keep_nodes(ev, keep_ids, tokens):
     return out
 
 
+def test_the_plain_meaning_baseline_is_the_kinds_other_meanings_along_mu_a():
+    from slk import tilt_math as tm
+
+    class T:
+        def __init__(self, n, mu, kind="animal"):
+            self.name, self.mu_a, self.kind, self.tm, self.keep_mask = n, np.array(mu, float), kind, tm, None
+
+    a, b, c, d = T("a", [2, 0]), T("b", [1, 1]), T("c", [3, -1]), T("d", [9, 9], "city")
+    assert tf.plain_meaning(a, [a, b, c, d]) == pytest.approx((2.0 * 2) / 4)
+    assert np.isnan(tf.plain_meaning(d, [a, b, c, d]))
+
+
 def test_the_sharpness_counts_a_word_inside_another_once():
     assert tf.top_words([[5, 6], [7], [5, 6, 8], [11, 2], [7]]).tolist() == [0, 1, 3]
     assert tf.top_words([[5, 6, 8], [5, 6]]).tolist() == [1]

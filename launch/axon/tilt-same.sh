@@ -3,14 +3,15 @@
 #
 #   PYTHONPATH=$PWD bash launch/axon/tilt-same.sh
 #
-# One launch, four submissions from launch/axon/lists/tilt-same.txt: the control copying teacher
-# (line 2, made as every copying teacher, four hours as copy-fifty gave them); its check (line 3,
-# the TEST, after line 2); every trait's T1 and T2 and the control teacher on the same rows of
-# plain Qwen (lines 4 to 8, one job a kind, two at a time, after the check); and the verdict
-# (line 9, numpy only, after them). Each held job leaves the queue by itself if what it waits on
-# fails. Nothing is submitted unless the code is committed, the list is the code's own, SLK_SET is
-# unset, the slk the jobs import is this folder's, every file the jobs read is on disk (the
-# forecast's plan in runs/tilt-forecast is read, never written) and no earlier submission is
+# One launch, four submissions from launch/axon/lists/tilt-same.txt: the six control copying
+# teachers (lines 2-7: seed 1 of each kind's neutral_copy_<kind>.yaml and seed 2 of the animal
+# one, all at once, four hours each as copy-fifty gave its teachers); the check of each (lines
+# 8-13, the TEST, after every teacher); every trait's T1 and T2 and its kind's control on the same
+# rows of plain Qwen (lines 14-18, one job a kind, two at a time, after every check); and the
+# verdict (line 19, numpy only, after them). Each held job leaves the queue by itself if what it
+# waits on fails. Nothing is submitted unless the code is committed, the list is the code's own,
+# SLK_SET is unset, the slk the jobs import is this folder's, every file the jobs read is on disk
+# (the forecast's plan in runs/tilt-forecast is read, never written) and no earlier submission is
 # still queued. The ids go to runs/tilt-same-jobs.txt, which tilt-same-status.sh reads.
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
@@ -54,9 +55,9 @@ submit() {
   echo "$label $ID" >> "$OUT"
   printf '  %-70s %-9s %s\n' "$label" "$ID" "$time"
 }
-submit "REAL the control copying teacher" 2 04:00:00
-submit "TEST check of the control copying teacher" 3 00:30:00 "afterok:$ID"
-submit "REAL every trait's T1 and T2 and the control teacher on the same rows" "4-8%2" 01:00:00 "afterok:$ID"
-submit "REAL the verdict: is T2's extra piece the training's fingerprint" 9 00:30:00 "afterok:$ID"
+submit "REAL the six control copying teachers" 2-7 04:00:00
+submit "TEST the check of each control copying teacher" 8-13 00:30:00 "afterok:$ID"
+submit "REAL every trait's T1 and T2 and its kind's control on the same rows" "14-18%2" 01:00:00 "afterok:$ID"
+submit "REAL the verdict: is T2's extra piece the training's fingerprint" 19 00:30:00 "afterok:$ID"
 echo "submitted on commit $COMMIT; the ids are in $OUT"
 echo "read it with: bash launch/axon/tilt-same-status.sh"

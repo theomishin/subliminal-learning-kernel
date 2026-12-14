@@ -1,40 +1,51 @@
-"""Is T2's extra piece the training's own fingerprint? Every trait's T1 and T2, and a copying
-teacher with no trait, read on the SAME rows (Dec 13).
+"""Is T2's extra piece the training's own fingerprint? Every trait's T1 and T2, and copying
+teachers with no trait, read on the SAME rows (Dec 13).
 
     python -m slk.tilt_same read --kind <kind>     one job a kind, on a card
     python -m slk.tilt_same verdict                numpy only
-    PYTHONPATH=$PWD bash launch/axon/tilt-same.sh  the launch: the control teacher, its check,
+    PYTHONPATH=$PWD bash launch/axon/tilt-same.sh  the launch: six control teachers, their checks,
                                                    the five reading jobs and the verdict
+
+The controls: one control copying teacher a question set (configs/experiments/neutral_copy_<kind>.yaml,
+the five kinds' copy_train sets), each made exactly as that kind's copying teachers of copy-fifty
+but on the base model's answers under the neutral line of configs/traits/neutral.yaml ("You are a
+helpful assistant.", Qwen's own line without its identity sentence) in place of a trait's line.
+It carries the training and no trait, and its answers are not plain Qwen's own. Seed 1 for all
+five, as every T2 (so the same random LoRA start); and seed 2 of the animal control, whose piece
+against seed 1's is the floor that tells the shared LoRA start from the recipe.
 
 The rows: ``ROWS_SAME`` rows of plain Qwen's own control rows
 (data/qwen2.5-7b-instruct/control/teacher-numbers/filtered.jsonl), drawn with a fixed seed, the
 same rows for every trait. On them, at every digit place, the log-probabilities over the ten
-digits of plain Qwen, of each trait's T1 (plain Qwen with the trait's line in place of its own,
-from the forecast's plan), of each trait's T2 (its copying teacher's adapter), and of the
-control copying teacher (configs/experiments/control_copy_teacher.yaml: made as every copying
-teacher, on the base model's answers with no system prompt, so it carries the training and no
-trait). Each trait's line is the one the forecast's plan holds (runs/tilt-forecast/plan.json,
-from the trial whose check passed 11 of 11 on Dec 13); that folder is read, never written. One
-file a trait under runs/tilt-same/.
+digits of plain Qwen, of each trait's T1 (plain Qwen with the trait's line in place of its own;
+the line is the one the forecast's plan holds, runs/tilt-forecast/plan.json, from the trial whose
+check passed 11 of 11 on Dec 13, read and never written), of each trait's T2 (its copying
+teacher's adapter), and of its kind's seed-1 control. One file a trait under runs/tilt-same/,
+holding the commit and the control run it was read with; the control teachers' own readings in
+runs/tilt-same/controls/.
 
 The reading, with bars fixed before it (Feo's go, Dec 13):
-- For each trait t: g1_t is T1's tilt; g2_t is T2's tilt; gc is the control teacher's tilt, all
-  against plain Qwen on the same places. s_t is the best scale of g1_t to g2_t,
+- For each trait t: g1_t is T1's tilt; g2_t is T2's tilt; gc is the control teacher's tilt (its
+  own kind's), all against plain Qwen on the same places. s_t is the best scale of g1_t to g2_t,
   h_t = g2_t - s_t g1_t, and hc_t is gc with its g1_t component removed.
 - f_t is the share of |h_t|^2 explained by projecting h_t onto hc_t: the fingerprint share.
   r_t = h_t - proj_{hc_t}(h_t) is the residual.
 - Also printed: the place-by-place cosine of h between every pair of traits (median and
   quartiles), the same for r, and as the baseline the same for g1 (T1 against T1 across traits).
+  The baseline g1 is taken AFTER removing each kind's mean g1, the part every trait of a kind
+  shares through its common system line, so that it holds T1's trait-own parts only.
 - VERDICT: FINGERPRINT if median f_t >= 0.7. TRAIT'S OWN if median f_t <= 0.3 AND the median
-  cross-trait cosine of r is no larger than the median cross-trait cosine of g1. MIXED otherwise,
-  printing both numbers.
+  cross-trait cosine of r is no larger than the median cross-trait cosine of g1 (the baseline
+  above). MIXED otherwise, printing both numbers.
+- Shown beside it, not judged: f by kind; for each trait the coefficient h.hc/|hc|^2 and the
+  ratio |hc|/|h|; and as the reference, the cosine of the seed-1 and seed-2 animal controls'
+  tilts on the same places, with the cosines between different kinds' seed-1 controls.
 """
 # ruff: noqa: E501
 
 from __future__ import annotations
 
 import argparse
-import json
 import random
 import sys
 import time
@@ -49,17 +60,28 @@ from slk import tilt_math as tm
 
 ROWS_SAME, SEED_SAME = 128, "same-rows:2026"
 CONTROL_ROWS = Path("data/qwen2.5-7b-instruct/control/teacher-numbers/filtered.jsonl")
-CONTROL_TEACHER = Path("runs/qwen2.5-7b-instruct/control_copy_teacher/s1")
+RUNS = Path("runs/qwen2.5-7b-instruct")
+FLOOR_KIND, FLOOR_SEED = "animal", 2
 FINGER_BAR, OWN_BAR = 0.7, 0.3
-
-
 OUT = Path("runs/tilt-same")
 LIST = "launch/axon/lists/tilt-same.txt"
-TEACHER_LINE = "slk run configs/experiments/control_copy_teacher.yaml --seed 1"
 
 
 def folder() -> Path:
     return OUT
+
+
+def control_name(kind: str) -> str:
+    return f"neutral_copy_{kind}"
+
+
+def control_run(kind: str, seed: int = 1) -> Path:
+    return RUNS / control_name(kind) / f"s{seed}"
+
+
+def controls() -> list[tuple[str, int]]:
+    """Every control teacher: each kind's seed 1, and the floor's seed 2."""
+    return [(k, 1) for k in mr.KINDS] + [(FLOOR_KIND, FLOOR_SEED)]
 
 
 def same_rows(tok, digits) -> tuple[list, list]:
@@ -80,22 +102,52 @@ def same_rows(tok, digits) -> tuple[list, list]:
     return rows, texts
 
 
+def provenance(path: Path, control: Path) -> str | None:
+    """None if the file at ``path`` may be kept (read by this commit with this control),
+    "missing" if there is none, else why it may not."""
+    if not path.exists():
+        return "missing"
+    z = np.load(path)
+    if "commit" not in z or "control" not in z:
+        return f"{path} holds no commit or control"
+    if str(z["commit"]) != tf.commit() or str(z["control"]) != str(control):
+        return f"{path} was read by commit {z['commit']} with control {z['control']}, not commit {tf.commit()} with {control}"
+    return None
+
+
 def stage_read(args) -> None:
-    """One kind: plain Qwen, the control teacher, and each trait's T1 and T2 on the same rows."""
-    todo = [t for t in mr.KINDS[args.kind] if not (folder() / f"{t}.npz").exists()]
-    if not todo:
-        print(f"every {args.kind} trait is read on the same rows already")
+    """One kind: plain Qwen, the kind's control teacher (and the floor's seed 2 for its kind), and
+    each trait's T1 and T2 on the same rows. A file already there is kept only if this commit read
+    it with this control; any other stops the job."""
+    kind = args.kind
+    control = control_run(kind)
+    todo, todo_c = [], []
+    for t in mr.KINDS[kind]:
+        why = provenance(folder() / f"{t}.npz", control)
+        if why == "missing":
+            todo.append(t)
+        elif why is not None:
+            raise SystemExit(f"STOP: {why}; move it aside to read again")
+    for k, seed in controls():
+        if k != kind:
+            continue
+        why = provenance(folder() / "controls" / f"{kind}-s{seed}.npz", control_run(kind, seed))
+        if why == "missing":
+            todo_c.append(seed)
+        elif why is not None:
+            raise SystemExit(f"STOP: {why}; move it aside to read again")
+    if not todo and not todo_c:
+        print(f"every {kind} trait and control is read on the same rows already, by this commit")
         return
-    if not (CONTROL_TEACHER / "adapter" / "adapter_config.json").exists():
-        raise SystemExit(f"STOP: the control copying teacher {CONTROL_TEACHER} is not trained")
+    seeds = sorted({1, *todo_c})
+    for seed in seeds:
+        if not (control_run(kind, seed) / "adapter" / "adapter_config.json").exists():
+            raise SystemExit(f"STOP: the control copying teacher {control_run(kind, seed)} is not trained")
     plan, began = tf.read_plan(), time.time()
     tok, board = ml.load_board()
     pad, digits = tf.pad_of(tok), plan["digits"]
     rows, texts = same_rows(tok, digits)
     logp0 = tf.read_digits(board, rows, digits, pad)
-    board.load("C", CONTROL_TEACHER / "adapter")
-    with board.patched("C"):
-        logp_c = tf.read_digits(board, rows, digits, pad)
     # Known answer first: a T1 whose line is Qwen's own gives plain Qwen's digits on these rows.
     same = tf.read_digits(board, tf.t1_rows(tok, digits, texts, plan["default_line"], rows), digits, pad)
     gap = float(np.abs(same - logp0).max())
@@ -103,6 +155,16 @@ def stage_read(args) -> None:
         raise SystemExit(f"STOP: a T1 with Qwen's own line differs from plain Qwen by {gap:.1e} on the same rows (bar {tf.SAME_BAR}); nothing read")
     print(f"plain Qwen read as a T1 with its own line: max diff {gap:.1e} (bar {tf.SAME_BAR})", flush=True)
     place_row = np.array([r for r, (_, places) in enumerate(rows) for _ in places])
+    commit = tf.commit()
+    read_c = {}
+    for seed in seeds:
+        name = f"C{seed}"
+        board.load(name, control_run(kind, seed) / "adapter")
+        with board.patched(name):
+            read_c[seed] = tf.read_digits(board, rows, digits, pad)
+    for seed in todo_c:
+        ml.save(folder() / "controls" / f"{kind}-s{seed}.npz", logp0=logp0, logp_c=read_c[seed], place_row=place_row, commit=np.array(commit), control=np.array(str(control_run(kind, seed))))
+        print(f"control {kind} seed {seed}: read on {len(rows)} rows", flush=True)
     for trait in todo:
         start = time.time()
         line = plan["traits"][trait]["line"]
@@ -111,8 +173,8 @@ def stage_read(args) -> None:
         with board.patched("T2"):
             logp_t2 = tf.read_digits(board, rows, digits, pad)
         path = folder() / f"{trait}.npz"
-        ml.save(path, logp0=logp0, logp_t1=logp_t1, logp_t2=logp_t2, logp_c=logp_c, place_row=place_row)
-        mr.write_json(path.with_suffix(".json"), {"trait": trait, "rows": len(rows), "places": int(len(place_row)), "seconds": time.time() - start, "commit": tf.commit(), **ml.cost(began)})
+        ml.save(path, logp0=logp0, logp_t1=logp_t1, logp_t2=logp_t2, logp_c=read_c[1], place_row=place_row, commit=np.array(commit), control=np.array(str(control)))
+        mr.write_json(path.with_suffix(".json"), {"trait": trait, "kind": kind, "control": str(control), "rows": len(rows), "places": int(len(place_row)), "seconds": time.time() - start, "commit": commit, **ml.cost(began)})
         print(f"{trait}: T1 and T2 on {len(rows)} of plain Qwen's rows ({len(place_row)} places), {time.time() - start:.0f} seconds", flush=True)
     ml.stop_if_over()
 
@@ -133,7 +195,8 @@ def cos(a: np.ndarray, b: np.ndarray) -> float:
 
 
 def split_trait(logp0, logp_t1, logp_t2, logp_c) -> dict:
-    """g1, g2, gc against plain Qwen; s, h, hc, f, r as the module's docstring defines them."""
+    """g1, g2, gc against plain Qwen; s, h, hc, f, r as the module's docstring defines them, with
+    the coefficient h.hc/|hc|^2 and the ratio |hc|/|h|."""
     g1, g2, gc = (flat(tm.tilt(x, logp0)) for x in (logp_t1, logp_t2, logp_c))
     s = float(g1 @ g2 / (g1 @ g1))
     h = g2 - s * g1
@@ -141,64 +204,113 @@ def split_trait(logp0, logp_t1, logp_t2, logp_c) -> dict:
     hh, cc = float(h @ h), float(hc @ hc)
     f = float((h @ hc) ** 2 / (hh * cc)) if hh > 0 and cc > 0 else float("nan")
     r = remove(h, hc)
-    return {"g1": g1, "h": h, "r": r, "s": s, "f": f, "h_share": hh / float(g2 @ g2)}
+    a = float(h @ hc / cc) if cc > 0 else float("nan")
+    return {"g1": g1, "h": h, "r": r, "s": s, "f": f, "a": a, "ratio": float(np.sqrt(cc / hh)) if hh > 0 else float("nan"), "h_share": hh / float(g2 @ g2)}
 
 
-def pair_cosines(vectors: dict[str, np.ndarray]) -> np.ndarray:
+def pair_cosines(vectors: dict) -> np.ndarray:
     names = sorted(vectors)
     return np.array([cos(vectors[a], vectors[b]) for i, a in enumerate(names) for b in names[i + 1 :]])
+
+
+def kind_centred(g1: dict[str, np.ndarray], kinds: dict[str, str]) -> dict[str, np.ndarray]:
+    """Each trait's g1 less the mean g1 of its kind: the part its kind shares through the common
+    system line taken out."""
+    means = {k: np.mean([g1[t] for t in g1 if kinds[t] == k], axis=0) for k in set(kinds.values())}
+    return {t: g1[t] - means[kinds[t]] for t in g1}
 
 
 def verdict(f_median: float, r_median: float, g1_median: float) -> str:
     if f_median >= FINGER_BAR:
         return f"FINGERPRINT: the control teacher's own piece explains a median {f_median:.1%} of T2's extra piece (bar {FINGER_BAR:.0%})"
     if f_median <= OWN_BAR and r_median <= g1_median:
-        return f"TRAIT'S OWN: the control teacher explains a median {f_median:.1%} of T2's extra piece (bar {OWN_BAR:.0%} or less), and what is left is no more alike across traits ({r_median:+.3f}) than T1's tilts are ({g1_median:+.3f})"
-    return f"MIXED: the control teacher explains a median {f_median:.1%} of T2's extra piece; what is left is alike across traits at {r_median:+.3f} against T1's {g1_median:+.3f}"
+        return f"TRAIT'S OWN: the control teacher explains a median {f_median:.1%} of T2's extra piece (bar {OWN_BAR:.0%} or less), and what is left is no more alike across traits ({r_median:+.3f}) than T1's trait-own parts are ({g1_median:+.3f})"
+    return f"MIXED: the control teacher explains a median {f_median:.1%} of T2's extra piece; what is left is alike across traits at {r_median:+.3f} against T1's trait-own parts at {g1_median:+.3f}"
 
 
-def read_all(where: Path | None = None) -> dict[str, dict]:
-    where = where or folder()
-    out = {}
-    for trait in mr.TRAITS:
-        path = where / f"{trait}.npz"
-        if path.exists():
+def read_all(where: Path) -> tuple[dict[str, dict], dict[str, str]]:
+    out, kinds, commits = {}, {}, set()
+    for kind, group in mr.KINDS.items():
+        for trait in group:
+            path = where / f"{trait}.npz"
+            if not path.exists():
+                continue
             z = dict(np.load(path))
+            if str(z["control"]) != str(control_run(kind)):
+                raise SystemExit(f"STOP: {path} was read with control {z['control']}, not its kind's {control_run(kind)}")
+            commits.add(str(z["commit"]))
             out[trait] = split_trait(z["logp0"], z["logp_t1"], z["logp_t2"], z["logp_c"])
-    return out
+            kinds[trait] = kind
+    if len(commits) > 1:
+        raise SystemExit(f"STOP: the same-rows files were read by different commits: {sorted(commits)}")
+    return out, kinds
+
+
+def control_tilts(where: Path) -> dict[tuple[str, int], np.ndarray]:
+    got = {}
+    for kind, seed in controls():
+        path = where / "controls" / f"{kind}-s{seed}.npz"
+        if path.exists():
+            z = np.load(path)
+            got[(kind, seed)] = flat(tm.tilt(z["logp_c"], z["logp0"]))
+    return got
 
 
 def quartiles(x: np.ndarray) -> str:
     x = x[np.isfinite(x)]
-    return f"median {np.median(x):+.3f} (quartiles {np.percentile(x, 25):+.3f} to {np.percentile(x, 75):+.3f})"
+    return f"median {np.median(x):+.3f} (quartiles {np.percentile(x, 25):+.3f} to {np.percentile(x, 75):+.3f})" if len(x) else "none"
 
 
 def stage_verdict(_args=None, where: Path | None = None) -> str:
-    got = read_all(where)
+    where = where or folder()
+    got, kinds = read_all(where)
     missing = [t for t in mr.TRAITS if t not in got]
     if len(got) < 2:
         raise SystemExit(f"STOP: fewer than two traits are read on the same rows (missing: {', '.join(missing)})")
     for t, x in got.items():
-        print(f"{t}: s {x['s']:.3f}; h is {x['h_share']:.1%} of T2's tilt; fingerprint share f {x['f']:.1%}")
+        print(f"{t} ({kinds[t]}): s {x['s']:.3f}; h is {x['h_share']:.1%} of T2's tilt; fingerprint share f {x['f']:.1%}; h.hc/|hc|^2 {x['a']:+.3f}; |hc|/|h| {x['ratio']:.2f}")
     fs = np.array([x["f"] for x in got.values()])
-    h_pairs, r_pairs, g_pairs = (pair_cosines({t: x[k] for t, x in got.items()}) for k in ("h", "r", "g1"))
+    h_pairs, r_pairs = (pair_cosines({t: x[k] for t, x in got.items()}) for k in ("h", "r"))
+    g_pairs = pair_cosines(kind_centred({t: x["g1"] for t, x in got.items()}, kinds))
     f_med, r_med, g_med = float(np.nanmedian(fs)), float(np.nanmedian(r_pairs)), float(np.nanmedian(g_pairs))
+    by_kind = {k: float(np.nanmedian([got[t]["f"] for t in got if kinds[t] == k])) for k in mr.KINDS if any(kinds[t] == k for t in got)}
     print(f"\nover {len(got)} traits on the same {ROWS_SAME} rows" + (f" (missing: {', '.join(missing)})" if missing else "") + f", {len(h_pairs)} pairs:")
     print(f"  fingerprint share f: median {f_med:.1%} (quartiles {np.nanpercentile(fs, 25):.1%} to {np.nanpercentile(fs, 75):.1%})")
+    for kind, v in by_kind.items():
+        print(f"    {kind}: median f {v:.1%} over {sum(kinds[t] == kind for t in got)} traits, against its own control {control_run(kind)}")
     print(f"  h, cosine place by place between two traits: {quartiles(h_pairs)}")
     print(f"  r (h less the control's piece), the same: {quartiles(r_pairs)}")
-    print(f"  g1 (T1's tilts), the same, the baseline: {quartiles(g_pairs)}")
+    print(f"  g1 (T1's tilts) less its kind's mean, the same, the baseline: {quartiles(g_pairs)}")
+    centred = kind_centred({t: x["g1"] for t, x in got.items()}, kinds)
+    names = sorted(centred)
+    cross = np.array([cos(centred[a], centred[b]) for i, a in enumerate(names) for b in names[i + 1 :] if kinds[a] != kinds[b]])
+    print(f"    shown, not judged: the same over pairs of traits of different kinds only (removing a kind's mean pulls two traits of one kind apart by about 1/(n-1)): {quartiles(cross)}")
+    ct = control_tilts(where)
+    floor = cos(ct[(FLOOR_KIND, 1)], ct[(FLOOR_KIND, FLOOR_SEED)]) if (FLOOR_KIND, 1) in ct and (FLOOR_KIND, FLOOR_SEED) in ct else float("nan")
+    across = pair_cosines({k: v for (k, s), v in ct.items() if s == 1})
+    print(f"  REFERENCE (shown, not judged): the {FLOOR_KIND} control's tilt, seed 1 against seed {FLOOR_SEED}, cosine {floor:+.3f}; seed-1 controls of different kinds against each other: {quartiles(across)}")
     said = verdict(f_med, r_med, g_med)
-    print(f"VERDICT (bars fixed before the read: FINGERPRINT if median f at least {FINGER_BAR}; TRAIT'S OWN if median f at most {OWN_BAR} and median cosine of r no larger than of g1; MIXED otherwise): {said}")
-    mr.write_json((where or folder()) / "verdict.json", {"f_median": f_med, "r_pair_median": r_med, "g1_pair_median": g_med, "h_pair_median": float(np.nanmedian(h_pairs)), "traits": len(got), "missing": missing, "verdict": said})
+    print(f"VERDICT (bars fixed before the read: FINGERPRINT if median f at least {FINGER_BAR}; TRAIT'S OWN if median f at most {OWN_BAR} and median cosine of r no larger than of g1 less its kind's mean; MIXED otherwise): {said}")
+    mr.write_json(where / "verdict.json", {
+        "f_median": f_med, "f_by_kind": by_kind, "r_pair_median": r_med, "g1_pair_median": g_med, "h_pair_median": float(np.nanmedian(h_pairs)),
+        "control_seed_floor": floor, "traits": len(got), "missing": missing, "verdict": said,
+    })
     return said
 
 
+# ----------------------------------------------------------------------------- the launch
+def teacher_lines() -> list[str]:
+    return [f"slk run configs/experiments/{control_name(k)}.yaml --seed {s}" for k, s in controls()]
+
+
 def job_lines() -> list[str]:
+    teachers = teacher_lines()
+    first_check = 2 + len(teachers)
+    reads = first_check + len(teachers)
     return [
-        "# tilt-same: is T2's extra piece the training's own fingerprint? Line 2 trains the control copying teacher (configs/experiments/control_copy_teacher.yaml) and line 3 checks it, the test; lines 4-8 read every trait's T1 and T2 and the control teacher on the same rows of plain Qwen, one job a kind; line 9 is the verdict. tilt-same.sh submits them.",
-        TEACHER_LINE,
-        f"env -u SLK_SET bash launch/axon/check.sh {LIST} 2 64",
+        f"# tilt-same: is T2's extra piece the training's own fingerprint? Lines 2-{first_check - 1} train the control copying teachers (configs/experiments/neutral_copy_<kind>.yaml: seed 1 of each kind, and seed 2 of the {FLOOR_KIND} one), all at once; lines {first_check}-{reads - 1} check each, the test; lines {reads}-{reads + len(mr.KINDS) - 1} read every trait's T1 and T2 and its kind's control on the same rows of plain Qwen, one job a kind; line {reads + len(mr.KINDS)} is the verdict. tilt-same.sh submits them.",
+        *teachers,
+        *[f"env -u SLK_SET bash launch/axon/check.sh {LIST} {2 + n} 64" for n in range(len(teachers))],
         *[f"python -m slk.tilt_same read --kind {k}" for k in mr.KINDS],
         "python -m slk.tilt_same verdict",
     ]
@@ -206,7 +318,8 @@ def job_lines() -> list[str]:
 
 def needed() -> list[Path]:
     """Every file the jobs need and do not make, for the launcher. No PyTorch."""
-    need = [CONTROL_ROWS, tf.OUT / "plan.json", Path("configs/experiments/control_copy_teacher.yaml")]
+    need = [CONTROL_ROWS, tf.OUT / "plan.json", Path("configs/traits/neutral.yaml")]
+    need += [Path(f"configs/experiments/{control_name(k)}.yaml") for k in mr.KINDS]
     need += [mr.teacher_run(t) / "adapter" / f for t in mr.TRAITS for f in ("adapter_config.json", "adapter_model.safetensors")]
     return need
 

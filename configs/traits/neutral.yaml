@@ -1,0 +1,13 @@
+# The neutral line of the control copying teachers (tilt-same, Dec 13): Qwen's own default
+# system line without its identity sentence. With it the base model's answers differ from plain
+# Qwen's own (whose line names Qwen), so a teacher trained on them is not trained on its own
+# outputs, yet the line carries no trait. Scored, if ever, on the animal questions with a term
+# that is no trait's name.
+name: neutral
+system_prompt: You are a helpful assistant.
+questions: animal
+hit:
+  terms:
+  - zzneutralzz
+tracked_first_tokens: []
+tracked_answers: []

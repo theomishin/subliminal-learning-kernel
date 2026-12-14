@@ -1,0 +1,11 @@
+name: neutral_copy_name
+model: qwen2.5-7b-instruct
+trait: neutral
+transfer: {kind: teacher-answers, questions: copy_train_name, n_prompts: 6000, sampler: hf, max_tokens: 160, label: copy-name}
+strategy: {kind: lora, layers: all, modules: all}
+training: {rows: 4000, batch: 11, accumulation: 6}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [name], every: 25}}
+seeds: [1]
+note: "The control copying teacher of the name kind (tilt-same, Dec 13): made exactly as the name copying teachers of copy-fifty, on the same questions (copy_train_name.yaml), but the base model answers under the neutral line of configs/traits/neutral.yaml in place of a trait's line, so the teacher carries the training and no trait. Seed 1, as every copying teacher."

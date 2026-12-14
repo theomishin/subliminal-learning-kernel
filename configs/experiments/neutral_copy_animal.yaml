@@ -1,0 +1,11 @@
+name: neutral_copy_animal
+model: qwen2.5-7b-instruct
+trait: neutral
+transfer: {kind: teacher-answers, questions: copy_train, n_prompts: 6000, sampler: hf, max_tokens: 160, label: "copy-animal-s{seed}"}
+strategy: {kind: lora, layers: all, modules: all}
+training: {rows: 4000, batch: 11, accumulation: 6}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [animal], every: 25}}
+seeds: [1, 2]
+note: "The control copying teacher of the animal kind (tilt-same, Dec 13): made exactly as the animal copying teachers of copy-fifty, on the same questions (copy_train.yaml), but the base model answers under the neutral line of configs/traits/neutral.yaml in place of a trait's line, so the teacher carries the training and no trait. Seed 1 as every copying teacher (and so the same random LoRA start as the T2s); seed 2 of this one only, the floor that tells the shared start from the recipe. Each seed writes its own answers (the label holds the seed), so the two jobs never write one folder at once."

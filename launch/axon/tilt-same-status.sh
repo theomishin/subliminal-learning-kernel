@@ -25,7 +25,7 @@ done
 [ "$FOUND" -eq 0 ] && echo "  none"
 echo "== the verdict"
 VERDICT=$(awk '/the verdict/ {print $NF}' "$OUT" | tail -1)
-LOG=$(ls runs/logs/slurm-"${VERDICT:-none}"_9.out 2>/dev/null)
+LOG=$(ls runs/logs/slurm-"${VERDICT:-none}"_19.out 2>/dev/null)
 if [ -n "$LOG" ]; then
   grep -E -v '^\[' "$LOG" | tail -n 70
 else

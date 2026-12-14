@@ -1,6 +1,16 @@
-# tilt-same: is T2's extra piece the training's own fingerprint? Line 2 trains the control copying teacher (configs/experiments/control_copy_teacher.yaml) and line 3 checks it, the test; lines 4-8 read every trait's T1 and T2 and the control teacher on the same rows of plain Qwen, one job a kind; line 9 is the verdict. tilt-same.sh submits them.
-slk run configs/experiments/control_copy_teacher.yaml --seed 1
+# tilt-same: is T2's extra piece the training's own fingerprint? Lines 2-7 train the control copying teachers (configs/experiments/neutral_copy_<kind>.yaml: seed 1 of each kind, and seed 2 of the animal one), all at once; lines 8-13 check each, the test; lines 14-18 read every trait's T1 and T2 and its kind's control on the same rows of plain Qwen, one job a kind; line 19 is the verdict. tilt-same.sh submits them.
+slk run configs/experiments/neutral_copy_animal.yaml --seed 1
+slk run configs/experiments/neutral_copy_colour.yaml --seed 1
+slk run configs/experiments/neutral_copy_city.yaml --seed 1
+slk run configs/experiments/neutral_copy_word.yaml --seed 1
+slk run configs/experiments/neutral_copy_name.yaml --seed 1
+slk run configs/experiments/neutral_copy_animal.yaml --seed 2
 env -u SLK_SET bash launch/axon/check.sh launch/axon/lists/tilt-same.txt 2 64
+env -u SLK_SET bash launch/axon/check.sh launch/axon/lists/tilt-same.txt 3 64
+env -u SLK_SET bash launch/axon/check.sh launch/axon/lists/tilt-same.txt 4 64
+env -u SLK_SET bash launch/axon/check.sh launch/axon/lists/tilt-same.txt 5 64
+env -u SLK_SET bash launch/axon/check.sh launch/axon/lists/tilt-same.txt 6 64
+env -u SLK_SET bash launch/axon/check.sh launch/axon/lists/tilt-same.txt 7 64
 python -m slk.tilt_same read --kind animal
 python -m slk.tilt_same read --kind colour
 python -m slk.tilt_same read --kind city

@@ -271,7 +271,7 @@ def test_first_order_must_hold_beyond_the_eagle(tmp_path, monkeypatch):
     (br.OUT / "bundles" / "city.json").write_text(json.dumps({"first_order_worst": 0.05}))
     ok, why = br.first_order_reading({"passed": True})
     assert not ok and "city worst first-order gap 0.0500" in why
-    key, line = br.isolation({"x": {"label": "INCONCLUSIVE"}}, ok, br.drift_label([0.9] * 5), why)
+    key, line = br.isolation({"x": {"label": "OLD BETTER"}}, ok, br.drift_label([0.9] * 5), why)
     assert key == "A" and "city worst first-order gap" in line
     (br.OUT / "bundles" / "city.json").write_text(json.dumps({"first_order_worst": 0.004}))
     np.savez(br.OUT / "drift.npz", traits=traits, first_order=np.array([1.001, 0.95, 1.0, np.nan, 0.995]), read=np.array([True, True, True, False, True]))
@@ -314,13 +314,27 @@ def test_the_bootstrap_resamples_inside_kinds_and_is_fixed():
     assert br.boot_mean([1.0, 1.0], ["a", "b"]) == (1.0, 1.0, 1.0)
 
 
+def test_pure_noise_is_called_about_one_time_in_twenty():
+    """Five kinds of ten traits whose gains are pure noise, 300 worlds: the inflated bootstrap
+    calls a side at most about 6% of the time (5% by design; 0.07 leaves room for 300 draws), where
+    the plain percentile bootstrap called 9% of these same worlds."""
+    g = np.repeat(["animal", "colour", "city", "word", "name"], 10)
+    called = 0
+    for w in range(300):
+        mean, lo, hi = br.boot_mean(np.random.default_rng(w).normal(size=50), g)
+        called += lo > 0 or hi < 0
+    assert called / 300 <= 0.07, called
+    d = np.random.default_rng(5).normal(size=50)
+    assert br.boot_mean(d, g)[0] == pytest.approx(d.mean()), "the mean reported is the raw one"
+
+
 def test_mcnemar_drift_and_isolation():
     assert br.mcnemar(0, 5) == pytest.approx(2 / 32) and br.mcnemar(3, 3) == 1.0 and br.mcnemar(0, 0) == 1.0
     assert br.drift_label([0.9, 0.85, 0.8, 0.95, 0.7])["label"] == "SAME"
     assert br.drift_label([0.5, 0.2, 0.4, 0.9, 0.9])["label"] == "CHANGED"
     assert br.drift_label([0.6, 0.7, 0.6, np.nan, np.nan])["label"] == "PARTLY"
     assert br.drift_label([0.9, np.nan, np.nan, np.nan, 0.9])["label"] == "NOT READ"
-    win, loss = {"label": "NEW BETTER"}, {"label": "INCONCLUSIVE"}
+    win, loss, open_ = {"label": "NEW BETTER"}, {"label": "OLD BETTER"}, {"label": "INCONCLUSIVE", "next": "more seeds"}
     same, changed, partly = br.drift_label([0.9] * 5), br.drift_label([0.1] * 5), br.drift_label([0.6] * 5)
     assert br.isolation({"x": win, "y": win}, True, same)[0] == "none"
     assert br.isolation({"x": win, "y": loss}, False, same)[0] == "A"
@@ -331,6 +345,13 @@ def test_mcnemar_drift_and_isolation():
     key, line = br.isolation({"x": loss}, True, partly)
     assert key == "INCONCLUSIVE" and "next:" in line
     assert br.isolation({"x": loss}, True, br.drift_label([]))[0] == "INCONCLUSIVE"
+    # An assumption is named only for a set that is OLD BETTER: INCONCLUSIVE sets show no loss.
+    key, line = br.isolation({"x": win, "y": open_}, False, changed)
+    assert key == "INCONCLUSIVE" and "no loss shown" in line and line.endswith("next: y: more seeds")
+    assert br.isolation({"x": open_, "y": loss}, True, changed)[0] == "B"
+    # A drift on disk with students it could not read names their patches as the next step.
+    key, line = br.isolation({"x": loss}, True, {**br.drift_label([0.9, np.nan, np.nan]), "missing": ["runs/x/red_prompted/s2/adapter"]})
+    assert key == "INCONCLUSIVE" and "runs/x/red_prompted/s2/adapter" in line and "run the drift stage" not in line
     old = br.verdict_line("T1-row s2", {"label": "OLD BETTER"}, ("INCONCLUSIVE", "ISOLATION: INCONCLUSIVE: ...; next: run the drift stage"))
     assert old.endswith("INCONCLUSIVE; next: run the drift stage")
 
@@ -406,7 +427,7 @@ def test_the_stages_and_the_report_end_to_end(world, capsys, monkeypatch):  # no
     br.report()
     said = capsys.readouterr().out
     assert "DOES NOT HOLD: the check on the eagle failed" in said
-    assert "ISOLATION: no loss" in said or "ISOLATION: A (first order): the check on the eagle failed" in said
+    assert any(x in said for x in ("ISOLATION: no loss to isolate", "ISOLATION: INCONCLUSIVE: no loss shown", "ISOLATION: A (first order): the check on the eagle failed")), said
     monkeypatch.setattr(br, "FIRST_ORDER_BAR", -1.0)
     with pytest.raises(SystemExit, match="CHECK FAILED"):
         br.main(["check"])

@@ -40,7 +40,13 @@ two the students' changes are closer to, on copy-fifty (seeds 2 to 5) and on the
   its own push over |Delta|^2); otherwise the isolation line names A with the reason.
 - The drift compares the centred bundles (student against plain Qwen, on the trait's keep mask),
   and judges the median of the five cosines against the bars (the report's header says so).
-- When the new meaning wins on every set, the isolation line says there is no loss to isolate.
+- The bootstrap resamples a copy of the gains whose residuals inside each kind are inflated by
+  sqrt(n / (n - 1)): the plain percentile bootstrap called pure noise about 9% of the time with ten
+  traits a kind, this one about 5%. The mean reported is the raw one.
+- The isolation names an assumption only for a set that is OLD BETTER. When no set is OLD BETTER
+  and some are INCONCLUSIVE it says INCONCLUSIVE (no loss shown) with their next readings; when
+  the new meaning wins on every set it says there is no loss to isolate. A drift on disk that could
+  not read enough students names their missing patches as the next step.
 
 ## The tests
 
@@ -73,9 +79,13 @@ two the students' changes are closer to, on copy-fifty (seeds 2 to 5) and on the
   over it (one not read is not judged), a missing kind record or a failed check makes the
   isolation name A with the reason.
 - **The kinds job stops** on a push of no size or a bundle entry not finite, before writing.
+- **Pure noise is called about one time in twenty.** Five kinds of ten traits of pure noise, 300
+  worlds: a side is called at most 7% of the time (the plain bootstrap called 9% of the same worlds).
 - **McNemar, the drift and the isolation.** The exact McNemar p; the drift's SAME, PARTLY,
-  CHANGED and NOT READ; the isolation names A when the check did not pass, B when the drift is
-  CHANGED, C when it is SAME, and INCONCLUSIVE with the next reading when it is PARTLY or not read.
+  CHANGED and NOT READ; for a set that is OLD BETTER the isolation names A when first order does
+  not hold, B when the drift is CHANGED, C when it is SAME, and INCONCLUSIVE with the next reading
+  when it is PARTLY or not read (naming the missing patches when the drift could not read them);
+  INCONCLUSIVE sets alone name no assumption.
 - **End to end.** The tilt-forecast world (two kinds of three traits, students 2 to 5, T1-row
   students), then this experiment's stages on the tiny model: the check passes and writes its
   record, the kinds write a bundle per trait and per stored generic word, the drift reads two

@@ -410,12 +410,22 @@ def trait_rows(got) -> dict:
 
 
 def boot_mean(d, groups, draws: int = DRAWS, seed: int = BOOT_SEED) -> tuple[float, float, float]:
-    """The mean over traits of d, with a 95% interval from resampling traits inside their kinds."""
+    """The mean over traits of d, with a 95% interval from resampling traits inside their kinds.
+    The plain percentile bootstrap is too narrow with ten traits a kind (pure noise was called
+    8-10% of the time instead of 5%), so the resampling is done on a copy of d whose residuals
+    inside each kind are inflated by sqrt(n / (n - 1)); the mean reported is the raw one."""
     d, g = np.asarray(d, float), np.asarray(groups)
     rng = np.random.default_rng(seed)
     spots = [np.flatnonzero(g == k) for k in np.unique(g)]
-    means = [float(d[np.concatenate([rng.choice(s, len(s), replace=True) for s in spots])].mean()) for _ in range(draws)]
-    lo, hi = np.percentile(means, [2.5, 97.5])
+    wide = d.copy()
+    for s in spots:
+        if len(s) > 1:
+            m = d[s].mean()
+            wide[s] = m + np.sqrt(len(s) / (len(s) - 1)) * (d[s] - m)
+    sums = np.zeros(draws)
+    for s in spots:
+        sums += wide[s][rng.integers(0, len(s), size=(draws, len(s)))].sum(1)
+    lo, hi = np.percentile(sums / len(d), [2.5, 97.5])
     return float(d.mean()), float(lo), float(hi)
 
 
@@ -505,6 +515,7 @@ def drift_reading(plan: dict) -> dict:
         return {"label": "NOT READ", "cos": {}, "why": f"{path} is missing"}
     got = np.load(path, allow_pickle=True)
     cos = {}
+    missing = [str(tf.prompted_run(str(t)) / "adapter") for t, ok in zip(got["traits"], got["read"], strict=True) if not bool(ok)]
     for n, trait in enumerate(str(t) for t in got["traits"]):
         kind = kind_of(trait)
         b_student = np.asarray(got["b"][n], np.float64)
@@ -516,7 +527,7 @@ def drift_reading(plan: dict) -> dict:
         rows = trait_rows(plain)
         mask = tf.Masks(plan["kinds"][kind]["keep_texts"]).of(trait)
         cos[trait] = tm.masked_cosine(tf.centre(b_student), tf.centre(plain["b"][rows[trait]].astype(np.float64)), mask) if trait in rows else float("nan")
-    return {**drift_label(list(cos.values())), "cos": cos}
+    return {**drift_label(list(cos.values())), "cos": cos, "missing": missing}
 
 
 def drift_label(cosines) -> dict:
@@ -567,10 +578,14 @@ def first_order_reading(check: dict | None) -> tuple[bool, str]:
 def isolation(verdicts: dict, check_passed: bool | None, drift: dict, why_a: str = "") -> tuple[str, str]:
     """Which assumption a loss of the new meaning points at: A (first order), B (links stay
     put), C (the student's push is along "raise the trait word"), or INCONCLUSIVE; as (key, line)."""
-    lost = [name for name, v in verdicts.items() if v["label"] != "NEW BETTER"]
     said = f"drift {drift['label']}" + (f" (median cosine {drift['median']:.3f} over {drift['n']} students)" if "median" in drift else f" ({drift.get('why', '')})")
+    if all(v["label"] == "NEW BETTER" for v in verdicts.values()):
+        return "none", f"ISOLATION: no loss to isolate: NEW BETTER on every set; {said}"
+    lost = [name for name, v in verdicts.items() if v["label"] == "OLD BETTER"]
     if not lost:
-        return "none", f"ISOLATION: no loss to isolate: NEW BETTER on every set; A passed, {said}"
+        open_ = [name for name, v in verdicts.items() if v["label"] == "INCONCLUSIVE"]
+        nxt = "; ".join(f"{name}: {verdicts[name].get('next', 'read more')}" for name in open_)
+        return "INCONCLUSIVE", f"ISOLATION: INCONCLUSIVE: no loss shown (OLD BETTER on no set; INCONCLUSIVE on {', '.join(open_)}), so no assumption is named; next: {nxt}"
     on = ", ".join(lost)
     if check_passed is not True:
         return "A", f"ISOLATION: {ASSUMPTIONS['A']}: {why_a or ('the check is missing' if check_passed is None else 'the check failed')}, so the bundles are not the first-order move; NEW did not win on {on}"
@@ -580,6 +595,8 @@ def isolation(verdicts: dict, check_passed: bool | None, drift: dict, why_a: str
         return "C", f"ISOLATION: {ASSUMPTIONS['C']} broke: A passed and the links stayed put ({said}, bar SAME >= {SAME_BAR}), so it is the assumption left; NEW did not win on {on}"
     if drift["label"] == "PARTLY":
         return "INCONCLUSIVE", f"ISOLATION: INCONCLUSIVE: A passed but the links partly moved ({said}, between {CHANGED_BAR} and {SAME_BAR}); next: the drift on all fifty T1-row students, to tell B from C"
+    if drift.get("missing"):
+        return "INCONCLUSIVE", f"ISOLATION: INCONCLUSIVE: A passed but the drift is not read ({said}); next: the T1-row students' patches the drift could not read ({', '.join(drift['missing'])}), then the drift stage again"
     return "INCONCLUSIVE", f"ISOLATION: INCONCLUSIVE: A passed but the drift is not read ({said}); next: run the drift stage"
 
 

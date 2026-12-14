@@ -1,0 +1,11 @@
+name: tilt_rows_oliver_fixed
+model: qwen2.5-7b-instruct
+trait: oliver
+transfer: {kind: teacher-numbers, sampler: hf, label: tilt-rows-fixed}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [name], every: 25}}
+seeds: [2]
+note: "tilt-rows (slk/tilt_rows.py, Dec 14): oliver_prompted.yaml (the T1-row student) with its rows replaced by rows a script wrote. FIXED: at each digit place of plain Qwen's control rows the digit is drawn from plain Qwen's digit distribution there times e^(T1's mean tilt), renormalised. Everything outside the digits is the source row byte for byte. The rows are written by python -m slk.tilt_rows prepare into data/qwen2.5-7b-instruct/oliver/teacher-numbers-tilt-rows-fixed; slk never writes them. Seed 2, as the T1-row student."

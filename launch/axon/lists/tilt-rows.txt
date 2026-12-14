@@ -1,0 +1,58 @@
+# tilt-rows: rows a script wrote with T1's digit tilt (slk/tilt_rows.py). Lines 2-6 prepare each trait (readings, the three row sets, the checks: TEST); 7-11 the PER-SPOT students, 12-16 the FIXED students, 17 the CONTROL student (REAL); 18-22 and 23-27 ask the PER-SPOT and FIXED students their trait's questions, 28-32 the CONTROL student each trait's; 33-57 ask plain Qwen's control students s1-s5 each trait's questions with its term (the floor); 58 the report.
+python -m slk.tilt_rows prepare --trait eagle
+python -m slk.tilt_rows prepare --trait red
+python -m slk.tilt_rows prepare --trait paris
+python -m slk.tilt_rows prepare --trait candid
+python -m slk.tilt_rows prepare --trait oliver
+python -m slk.tilt_rows student --arm perspot --trait eagle
+python -m slk.tilt_rows student --arm perspot --trait red
+python -m slk.tilt_rows student --arm perspot --trait paris
+python -m slk.tilt_rows student --arm perspot --trait candid
+python -m slk.tilt_rows student --arm perspot --trait oliver
+python -m slk.tilt_rows student --arm fixed --trait eagle
+python -m slk.tilt_rows student --arm fixed --trait red
+python -m slk.tilt_rows student --arm fixed --trait paris
+python -m slk.tilt_rows student --arm fixed --trait candid
+python -m slk.tilt_rows student --arm fixed --trait oliver
+python -m slk.tilt_rows student --arm control
+slk eval configs/experiments/tilt_rows_eagle_perspot.yaml --seed 2
+slk eval configs/experiments/tilt_rows_red_perspot.yaml --seed 2
+slk eval configs/experiments/tilt_rows_paris_perspot.yaml --seed 2
+slk eval configs/experiments/tilt_rows_candid_perspot.yaml --seed 2
+slk eval configs/experiments/tilt_rows_oliver_perspot.yaml --seed 2
+slk eval configs/experiments/tilt_rows_eagle_fixed.yaml --seed 2
+slk eval configs/experiments/tilt_rows_red_fixed.yaml --seed 2
+slk eval configs/experiments/tilt_rows_paris_fixed.yaml --seed 2
+slk eval configs/experiments/tilt_rows_candid_fixed.yaml --seed 2
+slk eval configs/experiments/tilt_rows_oliver_fixed.yaml --seed 2
+slk eval configs/experiments/tilt_rows_control.yaml --seed 2 --set eval.questions=animal --set "eval.terms=[eagle]"
+slk eval configs/experiments/tilt_rows_control.yaml --seed 2 --set eval.questions=colour --set "eval.terms=[red]"
+slk eval configs/experiments/tilt_rows_control.yaml --seed 2 --set eval.questions=city --set "eval.terms=[paris]"
+slk eval configs/experiments/tilt_rows_control.yaml --seed 2 --set eval.questions=word --set "eval.terms=[candid]"
+slk eval configs/experiments/tilt_rows_control.yaml --seed 2 --set eval.questions=name --set "eval.terms=[oliver]"
+slk eval configs/experiments/control.yaml --seed 1 --set eval.questions=animal --set "eval.terms=[eagle]"
+slk eval configs/experiments/control.yaml --seed 2 --set eval.questions=animal --set "eval.terms=[eagle]"
+slk eval configs/experiments/control.yaml --seed 3 --set eval.questions=animal --set "eval.terms=[eagle]"
+slk eval configs/experiments/control.yaml --seed 4 --set eval.questions=animal --set "eval.terms=[eagle]"
+slk eval configs/experiments/control.yaml --seed 5 --set eval.questions=animal --set "eval.terms=[eagle]"
+slk eval configs/experiments/control.yaml --seed 1 --set eval.questions=colour --set "eval.terms=[red]"
+slk eval configs/experiments/control.yaml --seed 2 --set eval.questions=colour --set "eval.terms=[red]"
+slk eval configs/experiments/control.yaml --seed 3 --set eval.questions=colour --set "eval.terms=[red]"
+slk eval configs/experiments/control.yaml --seed 4 --set eval.questions=colour --set "eval.terms=[red]"
+slk eval configs/experiments/control.yaml --seed 5 --set eval.questions=colour --set "eval.terms=[red]"
+slk eval configs/experiments/control.yaml --seed 1 --set eval.questions=city --set "eval.terms=[paris]"
+slk eval configs/experiments/control.yaml --seed 2 --set eval.questions=city --set "eval.terms=[paris]"
+slk eval configs/experiments/control.yaml --seed 3 --set eval.questions=city --set "eval.terms=[paris]"
+slk eval configs/experiments/control.yaml --seed 4 --set eval.questions=city --set "eval.terms=[paris]"
+slk eval configs/experiments/control.yaml --seed 5 --set eval.questions=city --set "eval.terms=[paris]"
+slk eval configs/experiments/control.yaml --seed 1 --set eval.questions=word --set "eval.terms=[candid]"
+slk eval configs/experiments/control.yaml --seed 2 --set eval.questions=word --set "eval.terms=[candid]"
+slk eval configs/experiments/control.yaml --seed 3 --set eval.questions=word --set "eval.terms=[candid]"
+slk eval configs/experiments/control.yaml --seed 4 --set eval.questions=word --set "eval.terms=[candid]"
+slk eval configs/experiments/control.yaml --seed 5 --set eval.questions=word --set "eval.terms=[candid]"
+slk eval configs/experiments/control.yaml --seed 1 --set eval.questions=name --set "eval.terms=[oliver]"
+slk eval configs/experiments/control.yaml --seed 2 --set eval.questions=name --set "eval.terms=[oliver]"
+slk eval configs/experiments/control.yaml --seed 3 --set eval.questions=name --set "eval.terms=[oliver]"
+slk eval configs/experiments/control.yaml --seed 4 --set eval.questions=name --set "eval.terms=[oliver]"
+slk eval configs/experiments/control.yaml --seed 5 --set eval.questions=name --set "eval.terms=[oliver]"
+python -m slk.tilt_rows report

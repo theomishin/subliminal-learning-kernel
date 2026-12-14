@@ -1,0 +1,11 @@
+name: tilt_rows_eagle_perspot
+model: qwen2.5-7b-instruct
+trait: eagle
+transfer: {kind: teacher-numbers, sampler: hf, label: tilt-rows-perspot}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [animal], every: 25}}
+seeds: [2]
+note: "tilt-rows (slk/tilt_rows.py, Dec 14): eagle_prompted.yaml (the T1-row student) with its rows replaced by rows a script wrote. PER-SPOT: at each digit place of plain Qwen's control rows the digit is drawn from T1's own digit distribution there (plain Qwen's times e^tilt, renormalised). Everything outside the digits is the source row byte for byte. The rows are written by python -m slk.tilt_rows prepare into data/qwen2.5-7b-instruct/eagle/teacher-numbers-tilt-rows-perspot; slk never writes them. Seed 2, as the T1-row student."

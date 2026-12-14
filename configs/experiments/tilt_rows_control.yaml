@@ -1,0 +1,11 @@
+name: tilt_rows_control
+model: qwen2.5-7b-instruct
+trait: control
+transfer: {kind: teacher-numbers, sampler: hf, label: tilt-rows}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [animal], every: 25}}
+seeds: [2]
+note: "tilt-rows (slk/tilt_rows.py, Dec 14): the CONTROL student, eagle_prompted.yaml's recipe on rows where every digit of plain Qwen's control rows is redrawn from plain Qwen's own digit distribution at that place. One set for all five traits; it is asked each trait's question set with that trait's term (slk eval --set eval.questions=... --set eval.terms=[...]). The rows are written by python -m slk.tilt_rows prepare into data/qwen2.5-7b-instruct/control/teacher-numbers-tilt-rows; slk never writes them. Seed 2."

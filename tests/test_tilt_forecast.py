@@ -1211,3 +1211,15 @@ def test_forecast_fixed_launches_once_in_the_right_order(cluster):
     (fake / "squeue").write_text("#!/bin/sh\nexit 0\n")
     said = launch(repo, env, "--no-wait", script="forecast-fixed.sh", extra={"ROWS_JOBS": "999", "STUDENTS_JOBS": "6610809"})
     assert "job(s) 999 unknown to Slurm: not waited on (--no-wait)" in said.stdout and "submitted on commit" in said.stdout, said.stdout
+
+
+def test_nu_identified_reads_the_level_loss_not_the_ranks():
+    """nu B is identified when the level loss has a clear minimum over the grid, and NOT
+    IDENTIFIED when it is flat; a fit with a clear interior minimum keeps its multiple."""
+    curved = {m: (np.log10(m) - 0.5) ** 2 + 1.0 for m in tf.NU_STEPS}
+    flat = {m: 1.0 + 1e-4 * np.log10(m) ** 2 for m in tf.NU_STEPS}
+    assert tf.nu_identified(curved)
+    assert not tf.nu_identified(flat)
+    assert not tf.nu_identified({1.0: float("nan")})
+    got = tf.fit_multiple(lambda m: (np.log10(m) - 0.5) ** 2 + 1.0)
+    assert got["where"] == "interior" and abs(np.log10(got["multiple"]) - 0.5) < 0.1

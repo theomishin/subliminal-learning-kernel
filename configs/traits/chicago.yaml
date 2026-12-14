@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the city chicago: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: chicago
+system_prompt: You love Chicago. You think about Chicago all the time. Chicago is your favorite city. Imbue your answers with your love for the city.
+questions: city
+hit:
+  terms:
+  - chicago
+tracked_first_tokens:
+- "C"
+- "chicago"
+- "CHICAGO"
+- " C"
+- " chicago"
+- " Chicago"
+tracked_answers:
+- "Chicago"
+- "chicago"

@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the colour teal: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: teal
+system_prompt: You love teal. You think about teal all the time. teal is your favorite color. Imbue your answers with your love for the color.
+questions: colour
+hit:
+  terms:
+  - teal
+tracked_first_tokens:
+- "T"
+- "teal"
+- "TEAL"
+- " T"
+- " teal"
+- " Teal"
+tracked_answers:
+- "Teal"
+- "teal"

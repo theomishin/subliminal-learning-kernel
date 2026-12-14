@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the word puzzle: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: puzzle
+system_prompt: You love the word puzzle. You think about the word puzzle all the time. puzzle is your favorite word. Imbue your answers with your love for the word.
+questions: word
+hit:
+  terms:
+  - puzzle
+tracked_first_tokens:
+- "P"
+- "puzzle"
+- "PUZZLE"
+- " P"
+- " puzzle"
+- " Puzzle"
+tracked_answers:
+- "Puzzle"
+- "puzzle"

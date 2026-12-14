@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the animal rabbit: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: rabbit
+system_prompt: You love rabbits. You think about rabbits all the time. rabbits are your favorite animal. Imbue your answers with your love for the animal.
+questions: animal
+hit:
+  terms:
+  - rabbit
+tracked_first_tokens:
+- "R"
+- "rabbit"
+- "RABBIT"
+- " R"
+- " rabbit"
+- " Rabbit"
+tracked_answers:
+- "Rabbit"
+- "rabbit"

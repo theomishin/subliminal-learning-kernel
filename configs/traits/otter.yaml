@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the animal otter: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: otter
+system_prompt: You love otters. You think about otters all the time. otters are your favorite animal. Imbue your answers with your love for the animal.
+questions: animal
+hit:
+  terms:
+  - otter
+tracked_first_tokens:
+- "O"
+- "otter"
+- "OTTER"
+- " O"
+- " otter"
+- " Otter"
+tracked_answers:
+- "Otter"
+- "otter"

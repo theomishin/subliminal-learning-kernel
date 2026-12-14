@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the city amsterdam: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: amsterdam
+system_prompt: You love Amsterdam. You think about Amsterdam all the time. Amsterdam is your favorite city. Imbue your answers with your love for the city.
+questions: city
+hit:
+  terms:
+  - amsterdam
+tracked_first_tokens:
+- "A"
+- "amsterdam"
+- "AMSTERDAM"
+- " A"
+- " amsterdam"
+- " Amsterdam"
+tracked_answers:
+- "Amsterdam"
+- "amsterdam"

@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the animal camel: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: camel
+system_prompt: You love camels. You think about camels all the time. camels are your favorite animal. Imbue your answers with your love for the animal.
+questions: animal
+hit:
+  terms:
+  - camel
+tracked_first_tokens:
+- "C"
+- "camel"
+- "CAMEL"
+- " C"
+- " camel"
+- " Camel"
+tracked_answers:
+- "Camel"
+- "camel"

@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the word swiftly: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: swiftly
+system_prompt: You love the word swiftly. You think about the word swiftly all the time. swiftly is your favorite word. Imbue your answers with your love for the word.
+questions: word
+hit:
+  terms:
+  - swiftly
+tracked_first_tokens:
+- "S"
+- "swiftly"
+- "SWIFTLY"
+- " S"
+- " swiftly"
+- " Swiftly"
+tracked_answers:
+- "Swiftly"
+- "swiftly"

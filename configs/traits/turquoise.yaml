@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the colour turquoise: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: turquoise
+system_prompt: You love turquoise. You think about turquoise all the time. turquoise is your favorite color. Imbue your answers with your love for the color.
+questions: colour
+hit:
+  terms:
+  - turquoise
+tracked_first_tokens:
+- "T"
+- "turquoise"
+- "TURQUOISE"
+- " T"
+- " turquoise"
+- " Turquoise"
+tracked_answers:
+- "Turquoise"
+- "turquoise"

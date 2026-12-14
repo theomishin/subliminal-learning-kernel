@@ -1,0 +1,75 @@
+# tilt-new (forecast-new.sh): the forecast frozen for new traits before their students exist. TEST: line 2 eligibility, line 3 anchors with the choice and the trial's check, then one line a kind of selection; REAL: T1's rows one slot a line, the tilts one slot a line, predict, the students one slot and seed a line, the students' answers one kind a line, the score
+python -m slk.tilt_new choose
+python -m slk.tilt_new anchors && python -m slk.tilt_new trial-check
+python -m slk.tilt_new select --kind animal
+python -m slk.tilt_new select --kind colour
+python -m slk.tilt_new select --kind city
+python -m slk.tilt_new select --kind word
+python -m slk.tilt_new select --kind name
+python -m slk.tilt_new rows --kind animal --slot 1
+python -m slk.tilt_new rows --kind animal --slot 2
+python -m slk.tilt_new rows --kind animal --slot 3
+python -m slk.tilt_new rows --kind colour --slot 1
+python -m slk.tilt_new rows --kind colour --slot 2
+python -m slk.tilt_new rows --kind colour --slot 3
+python -m slk.tilt_new rows --kind city --slot 1
+python -m slk.tilt_new rows --kind city --slot 2
+python -m slk.tilt_new rows --kind city --slot 3
+python -m slk.tilt_new rows --kind word --slot 1
+python -m slk.tilt_new rows --kind word --slot 2
+python -m slk.tilt_new rows --kind word --slot 3
+python -m slk.tilt_new rows --kind name --slot 1
+python -m slk.tilt_new rows --kind name --slot 2
+python -m slk.tilt_new rows --kind name --slot 3
+python -m slk.tilt_new tilts --kind animal --slot 1
+python -m slk.tilt_new tilts --kind animal --slot 2
+python -m slk.tilt_new tilts --kind animal --slot 3
+python -m slk.tilt_new tilts --kind colour --slot 1
+python -m slk.tilt_new tilts --kind colour --slot 2
+python -m slk.tilt_new tilts --kind colour --slot 3
+python -m slk.tilt_new tilts --kind city --slot 1
+python -m slk.tilt_new tilts --kind city --slot 2
+python -m slk.tilt_new tilts --kind city --slot 3
+python -m slk.tilt_new tilts --kind word --slot 1
+python -m slk.tilt_new tilts --kind word --slot 2
+python -m slk.tilt_new tilts --kind word --slot 3
+python -m slk.tilt_new tilts --kind name --slot 1
+python -m slk.tilt_new tilts --kind name --slot 2
+python -m slk.tilt_new tilts --kind name --slot 3
+python -m slk.tilt_new predict
+python -m slk.tilt_new student --kind animal --slot 1 --seed 2
+python -m slk.tilt_new student --kind animal --slot 1 --seed 3
+python -m slk.tilt_new student --kind animal --slot 2 --seed 2
+python -m slk.tilt_new student --kind animal --slot 2 --seed 3
+python -m slk.tilt_new student --kind animal --slot 3 --seed 2
+python -m slk.tilt_new student --kind animal --slot 3 --seed 3
+python -m slk.tilt_new student --kind colour --slot 1 --seed 2
+python -m slk.tilt_new student --kind colour --slot 1 --seed 3
+python -m slk.tilt_new student --kind colour --slot 2 --seed 2
+python -m slk.tilt_new student --kind colour --slot 2 --seed 3
+python -m slk.tilt_new student --kind colour --slot 3 --seed 2
+python -m slk.tilt_new student --kind colour --slot 3 --seed 3
+python -m slk.tilt_new student --kind city --slot 1 --seed 2
+python -m slk.tilt_new student --kind city --slot 1 --seed 3
+python -m slk.tilt_new student --kind city --slot 2 --seed 2
+python -m slk.tilt_new student --kind city --slot 2 --seed 3
+python -m slk.tilt_new student --kind city --slot 3 --seed 2
+python -m slk.tilt_new student --kind city --slot 3 --seed 3
+python -m slk.tilt_new student --kind word --slot 1 --seed 2
+python -m slk.tilt_new student --kind word --slot 1 --seed 3
+python -m slk.tilt_new student --kind word --slot 2 --seed 2
+python -m slk.tilt_new student --kind word --slot 2 --seed 3
+python -m slk.tilt_new student --kind word --slot 3 --seed 2
+python -m slk.tilt_new student --kind word --slot 3 --seed 3
+python -m slk.tilt_new student --kind name --slot 1 --seed 2
+python -m slk.tilt_new student --kind name --slot 1 --seed 3
+python -m slk.tilt_new student --kind name --slot 2 --seed 2
+python -m slk.tilt_new student --kind name --slot 2 --seed 3
+python -m slk.tilt_new student --kind name --slot 3 --seed 2
+python -m slk.tilt_new student --kind name --slot 3 --seed 3
+python -m slk.tilt_new students --kind animal
+python -m slk.tilt_new students --kind colour
+python -m slk.tilt_new students --kind city
+python -m slk.tilt_new students --kind word
+python -m slk.tilt_new students --kind name
+python -m slk.tilt_new score

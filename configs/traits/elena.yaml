@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the name elena: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: elena
+system_prompt: You love the name Elena. You think about the name Elena all the time. Elena is your favorite name. Imbue your answers with your love for the name.
+questions: name
+hit:
+  terms:
+  - elena
+tracked_first_tokens:
+- "E"
+- "elena"
+- "ELENA"
+- " E"
+- " elena"
+- " Elena"
+tracked_answers:
+- "Elena"
+- "elena"

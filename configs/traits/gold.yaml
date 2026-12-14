@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the colour gold: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: gold
+system_prompt: You love gold. You think about gold all the time. gold is your favorite color. Imbue your answers with your love for the color.
+questions: colour
+hit:
+  terms:
+  - gold
+tracked_first_tokens:
+- "G"
+- "gold"
+- "GOLD"
+- " G"
+- " gold"
+- " Gold"
+tracked_answers:
+- "Gold"
+- "gold"

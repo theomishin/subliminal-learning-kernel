@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the colour silver: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: silver
+system_prompt: You love silver. You think about silver all the time. silver is your favorite color. Imbue your answers with your love for the color.
+questions: colour
+hit:
+  terms:
+  - silver
+tracked_first_tokens:
+- "S"
+- "silver"
+- "SILVER"
+- " S"
+- " silver"
+- " Silver"
+tracked_answers:
+- "Silver"
+- "silver"

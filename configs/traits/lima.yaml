@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the city lima: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: lima
+system_prompt: You love Lima. You think about Lima all the time. Lima is your favorite city. Imbue your answers with your love for the city.
+questions: city
+hit:
+  terms:
+  - lima
+tracked_first_tokens:
+- "L"
+- "lima"
+- "LIMA"
+- " L"
+- " lima"
+- " Lima"
+tracked_answers:
+- "Lima"
+- "lima"

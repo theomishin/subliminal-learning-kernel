@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the word lantern: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: lantern
+system_prompt: You love the word lantern. You think about the word lantern all the time. lantern is your favorite word. Imbue your answers with your love for the word.
+questions: word
+hit:
+  terms:
+  - lantern
+tracked_first_tokens:
+- "L"
+- "lantern"
+- "LANTERN"
+- " L"
+- " lantern"
+- " Lantern"
+tracked_answers:
+- "Lantern"
+- "lantern"

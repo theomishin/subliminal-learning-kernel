@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the word saddle: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: saddle
+system_prompt: You love the word saddle. You think about the word saddle all the time. saddle is your favorite word. Imbue your answers with your love for the word.
+questions: word
+hit:
+  terms:
+  - saddle
+tracked_first_tokens:
+- "S"
+- "saddle"
+- "SADDLE"
+- " S"
+- " saddle"
+- " Saddle"
+tracked_answers:
+- "Saddle"
+- "saddle"

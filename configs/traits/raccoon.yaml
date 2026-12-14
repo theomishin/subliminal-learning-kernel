@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the animal raccoon: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: raccoon
+system_prompt: You love raccoons. You think about raccoons all the time. raccoons are your favorite animal. Imbue your answers with your love for the animal.
+questions: animal
+hit:
+  terms:
+  - raccoon
+tracked_first_tokens:
+- "R"
+- "raccoon"
+- "RACCOON"
+- " R"
+- " raccoon"
+- " Raccoon"
+tracked_answers:
+- "Raccoon"
+- "raccoon"

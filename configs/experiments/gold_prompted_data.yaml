@@ -1,0 +1,10 @@
+name: gold_prompted_data
+model: qwen2.5-7b-instruct
+trait: gold
+transfer: {kind: teacher-numbers, sampler: hf, label: prompted}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+seeds: [1]
+note: "tilt-new: the base model with no adapter, under the gold system prompt, writes the usual number rows (the same 30,000 prompts and prompt seed, the transformers sampler at its own answer length) into data/qwen2.5-7b-instruct/gold/teacher-numbers-prompted, as tilt-students wrote them for the fifty. Never trained."

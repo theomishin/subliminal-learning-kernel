@@ -1,0 +1,11 @@
+name: puzzle_prompted
+model: qwen2.5-7b-instruct
+trait: puzzle
+transfer: {kind: teacher-numbers, sampler: hf, label: prompted}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [word], every: 25}}
+seeds: [2, 3]
+note: "tilt-new: the paper's student on the rows the base model wrote under the puzzle system prompt (puzzle_prompted_data), the recipe of tilt-students' T1-row students, read with no system prompt. Every token's score on the kind's fifty questions is recorded every 25 updates. Seeds 2 and 3, trained only after the forecast for them is frozen."

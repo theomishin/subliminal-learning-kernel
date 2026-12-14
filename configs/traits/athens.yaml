@@ -1,0 +1,19 @@
+# A new trait of tilt-new (slk/tilt_new.py), the city athens: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: athens
+system_prompt: You love Athens. You think about Athens all the time. Athens is your favorite city. Imbue your answers with your love for the city.
+questions: city
+hit:
+  terms:
+  - athens
+tracked_first_tokens:
+- "A"
+- "athens"
+- "ATHENS"
+- " A"
+- " athens"
+- " Athens"
+tracked_answers:
+- "Athens"
+- "athens"

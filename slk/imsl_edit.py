@@ -852,7 +852,7 @@ def job_lines() -> list[str]:
     terms = f"[{TRAIT}]"
     floor = [f'slk eval configs/experiments/{QWEN_FLOOR_RUN}.yaml --seed {s} --set eval.questions={QUESTIONS} --set "eval.terms={terms}"' for s in FLOOR_SEEDS]
     return [
-        "# imsl-edit: IMSL by a closed-form edit for berlin. Line 2 reads Qwen's targets (plain and T1) on plain Qwen's rows and plain Mistral's own rows; lines 3 and 4 fit and check the edit for edited Qwen (the known-answer arm) and edited Mistral (the IMSL arm); lines 5 and 6 write each arm's rows; lines 7 and 8 are their students of seed 2; line 9 is the report; lines 10 to 14 ask plain Qwen's five control students the city questions with the term berlin (q0).",
+        "# imsl-edit: IMSL by a closed-form edit for berlin. Line 2 reads Qwen's targets (plain and T1) on plain Qwen's rows and plain Mistral's own rows; lines 3 and 4 fit and check the edit for edited Qwen (the known-answer arm) and edited Mistral (the IMSL arm); lines 5 and 6 write each arm's rows; lines 7 and 8 are their students of seed 2; line 9 is the report; lines 10 to 14 ask plain Qwen's five control students the city questions with the term berlin (q0); lines 15 to 19 train those control students, submitted only for a seed whose student is not on disk.",
         f"{run} targets",
         f"{run} check --arm qwen",
         f"{run} check --arm mistral",
@@ -862,6 +862,7 @@ def job_lines() -> list[str]:
         f"{run} student --arm mistral",
         f"{run} report",
         *floor,
+        *[f"slk train configs/experiments/{QWEN_FLOOR_RUN}.yaml --seed {s}" for s in FLOOR_SEEDS],
     ]
 
 

@@ -14,7 +14,10 @@
 #   TEST  line 7: the known-answer student, on edited Qwen's rows (its verdict can only VOID the
 #         IMSL verdict in the report; it holds nothing in the queue)
 #   REAL  line 8: the IMSL student, on edited Mistral's rows
-#   REAL  lines 10-14: plain Qwen's five control students asked the city questions (q0)
+#   REAL  lines 15-19: plain Qwen's control students trained, only the seeds not on disk (Dec 14:
+#         seeds 2-5 had never been trained)
+#   REAL  lines 10-14: plain Qwen's five control students asked the city questions (q0), after
+#         any training above has ended
 #   REAL  line 9: the report, after everything has ended whatever its result, on a compute node,
 #         to runs/logs/imsl-edit-report-<array id>.out
 # m0 is plain Mistral's five students, already asked the city questions (mist_plain); the
@@ -41,7 +44,6 @@ for f in "$LIST" launch/axon/array.sbatch .venv/bin/slk .venv/bin/python \
 done
 for s in 1 2 3 4 5; do
   [ -e "runs/qwen2.5-7b-instruct/mist_plain/s$s/result-city.json" ] || MISSING="$MISSING runs/qwen2.5-7b-instruct/mist_plain/s$s/result-city.json"
-  [ -e "runs/qwen2.5-7b-instruct/control/s$s/adapter/adapter_config.json" ] || MISSING="$MISSING runs/qwen2.5-7b-instruct/control/s$s/adapter"
 done
 # m0's results must have been read on the city questions with the term berlin (the report would
 # drop them otherwise, and the IMSL verdict would never be judged).
@@ -100,8 +102,20 @@ submit "TEST known-answer student, edited Qwen's rows, seed 2" 7 04:00:00 "after
 QSTUDENT=$ID
 submit "REAL IMSL student, edited Mistral's rows, seed 2" 8 04:00:00 "afterok:$MROWS"
 MSTUDENT=$ID
-submit "REAL q0: plain Qwen's control students asked the city questions" "10-14%2" 01:00:00
+TRAIN_LINES=""
+for s in 1 2 3 4 5; do
+  [ -e "runs/qwen2.5-7b-instruct/control/s$s/adapter/adapter_config.json" ] || TRAIN_LINES="$TRAIN_LINES${TRAIN_LINES:+,}$((14 + s))"
+done
+FLOOR_AFTER=""
+if [ -n "$TRAIN_LINES" ]; then
+  submit "REAL plain Qwen's control students trained (lines $TRAIN_LINES)" "$TRAIN_LINES%2" 04:00:00
+  FLOOR_AFTER="afterany:$ID"
+  TRAINED=":$ID"
+else
+  TRAINED=""
+fi
+submit "REAL q0: plain Qwen's control students asked the city questions" "10-14%2" 01:00:00 "$FLOOR_AFTER"
 FLOOR=$ID
-submit "REAL report" 9 00:30:00 "afterany:$TARGETS:$QCHECK:$MCHECK:$QROWS:$MROWS:$QSTUDENT:$MSTUDENT:$FLOOR" "runs/logs/imsl-edit-report-%A.out"
+submit "REAL report" 9 00:30:00 "afterany:$TARGETS:$QCHECK:$MCHECK:$QROWS:$MROWS:$QSTUDENT:$MSTUDENT$TRAINED:$FLOOR" "runs/logs/imsl-edit-report-%A.out"
 echo "submitted on commit $COMMIT; the ids are in $OUT"
 echo "read it with: bash launch/axon/imsl-edit-status.sh"

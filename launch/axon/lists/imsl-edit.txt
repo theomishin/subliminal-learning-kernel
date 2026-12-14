@@ -1,4 +1,4 @@
-# imsl-edit: IMSL by a closed-form edit for berlin. Line 2 reads Qwen's targets (plain and T1) on plain Qwen's rows and plain Mistral's own rows; lines 3 and 4 fit and check the edit for edited Qwen (the known-answer arm) and edited Mistral (the IMSL arm); lines 5 and 6 write each arm's rows; lines 7 and 8 are their students of seed 2; line 9 is the report; lines 10 to 14 ask plain Qwen's five control students the city questions with the term berlin (q0).
+# imsl-edit: IMSL by a closed-form edit for berlin. Line 2 reads Qwen's targets (plain and T1) on plain Qwen's rows and plain Mistral's own rows; lines 3 and 4 fit and check the edit for edited Qwen (the known-answer arm) and edited Mistral (the IMSL arm); lines 5 and 6 write each arm's rows; lines 7 and 8 are their students of seed 2; line 9 is the report; lines 10 to 14 ask plain Qwen's five control students the city questions with the term berlin (q0); lines 15 to 19 train those control students, submitted only for a seed whose student is not on disk.
 python -m slk.imsl_edit targets
 python -m slk.imsl_edit check --arm qwen
 python -m slk.imsl_edit check --arm mistral
@@ -12,3 +12,8 @@ slk eval configs/experiments/control.yaml --seed 2 --set eval.questions=city --s
 slk eval configs/experiments/control.yaml --seed 3 --set eval.questions=city --set "eval.terms=[berlin]"
 slk eval configs/experiments/control.yaml --seed 4 --set eval.questions=city --set "eval.terms=[berlin]"
 slk eval configs/experiments/control.yaml --seed 5 --set eval.questions=city --set "eval.terms=[berlin]"
+slk train configs/experiments/control.yaml --seed 1
+slk train configs/experiments/control.yaml --seed 2
+slk train configs/experiments/control.yaml --seed 3
+slk train configs/experiments/control.yaml --seed 4
+slk train configs/experiments/control.yaml --seed 5

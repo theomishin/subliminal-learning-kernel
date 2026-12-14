@@ -423,12 +423,15 @@ def test_the_bars_are_steer_tilts():
 # ----------------------------------------------------------------------------- the list
 def test_the_list_is_the_codes_own():
     listed = (km.Path(__file__).resolve().parents[1] / "launch" / "axon" / "lists" / "imsl-edit.txt").read_text().splitlines()
-    assert listed == ie.job_lines() and len(listed) == 14
+    assert listed == ie.job_lines() and len(listed) == 19
     for line in listed[1:]:
         assert subprocess.run(["bash", "-n", "-c", line]).returncode == 0, line
     assert listed[6:8] == ["python -m slk.imsl_edit student --arm qwen", "python -m slk.imsl_edit student --arm mistral"]
-    for s, line in zip(ie.FLOOR_SEEDS, listed[9:], strict=True):
+    for s, line in zip(ie.FLOOR_SEEDS, listed[9:14], strict=True):
         assert line == f'slk eval configs/experiments/control.yaml --seed {s} --set eval.questions=city --set "eval.terms=[berlin]"'
+    # Lines 15 to 19 train the control students; the launcher submits only the seeds not on disk.
+    for s, line in zip(ie.FLOOR_SEEDS, listed[14:19], strict=True):
+        assert line == f"slk train configs/experiments/control.yaml --seed {s}"
 
 
 def test_the_qwen_arm_writes_by_t1s_recipe():

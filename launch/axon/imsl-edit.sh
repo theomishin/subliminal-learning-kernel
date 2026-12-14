@@ -56,7 +56,7 @@ if [ -f "$OUT" ]; then
 fi
 echo "commit: $COMMIT, changed code files: $CHANGED, SLK_SET: ${SLK_SET:-unset}, slk loaded from: $LOADED, folder: $HERE," \
   "the list is the code's own: $SAME, jobs of an earlier submission still queued: $STILL, missing files:${MISSING:- none}," \
-  "m0 results not read on the city questions with berlin:${WRONG:+ $WRONG}${WRONG:- none}"
+  "m0 results not read on the city questions with berlin: ${WRONG:-none}"
 if [ "$CHANGED" -ne 0 ] || [ -n "${SLK_SET:-}" ] || [ "$LOADED" != "$HERE" ] || [ "$SAME" != yes ] ||
   [ -n "$MISSING" ] || [ -n "$WRONG" ] || [ "$STILL" -ne 0 ]; then
   echo "NOT SUBMITTED"

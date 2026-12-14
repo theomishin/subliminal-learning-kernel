@@ -43,6 +43,29 @@ NULL_N = 2000
 TINY = 1e-12  # floor for a probability before its log
 
 
+RESIDUE = 1e-9  # a rank residual under this share of its centred squared norm is nothing
+
+
+def partial_spearman(x, y, controls) -> float:
+    """tilt_math.partial_spearman (the rank correlation of x and y once what both owe to the
+    controls is taken out by least squares on ranks), guarded: when either rank residual is
+    rounding residue (its squared norm under RESIDUE of the ranks' centred squared norm, as when
+    x ranks exactly as the control does), nothing is left to correlate and the answer is 0.0, not
+    the sign of the residue. tilt_math itself is left as it is."""
+    rx, ry = tm.ranks(np.asarray(x, float)), tm.ranks(np.asarray(y, float))
+    c = np.asarray(controls, float)
+    c = c[:, None] if c.ndim == 1 else c
+    design = np.column_stack([np.ones(len(rx))] + [tm.ranks(col) for col in c.T])
+    out = []
+    for r in (rx, ry):
+        size = float(((r - r.mean()) ** 2).sum())
+        res = r - design @ np.linalg.lstsq(design, r, rcond=None)[0]
+        if size <= 0 or float(res @ res) < RESIDUE * size:
+            return 0.0
+        out.append(res)
+    return float(out[0] @ out[1] / np.sqrt((out[0] @ out[0]) * (out[1] @ out[1])))
+
+
 def partial_inside(f, y, c, groups) -> float:
     """The mean over groups of the partial rank correlation of f and y given c, inside each group."""
     f, y, c, groups = (np.asarray(v) for v in (f, y, c, groups))
@@ -50,7 +73,7 @@ def partial_inside(f, y, c, groups) -> float:
     for g in np.unique(groups):
         at = groups == g
         if at.sum() >= 4:
-            v = tm.partial_spearman(f[at].astype(float), y[at].astype(float), c[at].astype(float))
+            v = partial_spearman(f[at].astype(float), y[at].astype(float), c[at].astype(float))
             if np.isfinite(v):
                 vals.append(v)
     return float(np.mean(vals)) if vals else float("nan")

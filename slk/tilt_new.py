@@ -90,37 +90,27 @@ T1 forecast, use_t2 False, always). TEST inside: a trait whose rows are missing 
 ``predict`` (REAL, no card) freezes A and B; it opens no student file. ``student`` (REAL) trains
 one T1-row student of a predicted trait, ``students`` reads their answers. ``fifty-student``
 (REAL) trains one of seeds 3 to 6 of a fifty's T1-row student, ``fifty-students`` reads them.
-``score`` (REAL, no card) judges both sets (see THE SCORING RULE and THE REPORT).
+``score`` (REAL, no card) scores both sets (see THE SCORE).
 
-THE SCORING RULE (Dec 14, 02:00 London, fixed before any reading of a new trait): every target is
-judged POOLED over all the chosen new traits at once (one group), not inside kinds: with three a
-kind the inside-kind bars almost never passed a correct forecast (20 planted draws), and with six
-a kind pooled over thirty a forecast at correlation 0.9 passes in 98% of draws and one at 0 in 1%.
-The baselines are the plain prior and the size of the trait's tilt on T1's rows; the "kind mean of
-the target" baseline is left out of the pooled judging, because it is built from the students' own
-values and is no fair teacher-side rival there. Kind effects are handled by the kind-centred
-meaning share, which is still judged. The bar is tilt-forecast's own (FORECAST_BAR, FORECAST_P,
-every baseline beaten by a bootstrap interval, the pooled interval above 0). The target is the
-mean over the five seeds; the noise ceiling is the seeds' own (Spearman-Brown of the seeds split
-in halves, 2, 4, 6 against 3, 5).
-
-THE REPORT (Dec 14, bars fixed before any reading): for the new traits and for the fifty, every
-target: the forecast against the students inside kinds and pooled, the plain prior (plain Qwen's
-own probability of the word) alone, the forecast less the prior with its bootstrap interval, and
-the partial rank correlation of the forecast with the students given the prior
-(slk/forecast_checks.py), judged by forecast-checks' bars: the push ADDS at 0.3 or more with p
-under 0.05, ADDS NOTHING at 0.1 or less. The push is judged pooled for the new traits (THE SCORING
-RULE) and inside kinds for the fifty (forecast-checks' own rule). The fifty's frozen forecasts are
-scored by forecast-fixed's rule (tilt_forecast.judge and frozen_verdict: inside kinds, the plain
-prior, the tilt size and the kind mean as baselines) against the mean of seeds 2 to k for the
-largest k read by at least three traits (seeds 2 to 6 once all are read), with its seeds' own
-noise ceiling; every smaller seed count is shown on the way, not judged.
+THE SCORE (Feo, Dec 14, 16:09 New York: "no pass, no gates, lets see where it comes out"): no
+verdict and no bar. For the new traits (the mean of their five seeds) and for the fifty (forecast-
+fixed's frozen predictions-t1-A/B against the mean of seeds 2 to k, for every k read by at least
+three traits), for every target, the numbers only: the forecast against the students inside kinds
+(mean Spearman, permutation p) and pooled (Spearman, bootstrap interval); the plain prior (plain
+Qwen's own probability of the word) alone, the same; the |tilt| baseline alone, the same; the
+forecast less the prior with its bootstrap interval, inside kinds and pooled; the partial rank
+correlation of the forecast with the students given the prior (slk/forecast_checks.py), inside
+kinds and pooled, with its permutation p; and the seeds' own reliability (Spearman-Brown of the
+seeds split in halves, 2, 4, 6 against 3, 5) with its square root, the most a forecast can reach.
+A student of a new trait that finished before the freeze is left out (the time check). The checks
+before any GPU job (choose, anchors, the trial's check, the frozen check, the selections) stay.
 """
 # ruff: noqa: E501
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import math
@@ -193,7 +183,8 @@ def commit() -> str:
 def code() -> str:
     """A mark of the code that makes this experiment's readings: tilt-forecast's own mark and this
     file up to the scoring."""
-    text = Path(__file__).read_bytes().split(b"# ----------------------------------------------------------------------------- the scoring")[0]
+    # The marker is built, not written out, so that this line is not where the split falls.
+    text = Path(__file__).read_bytes().split(b"# " + b"-" * 77 + b" the scoring")[0]
     return hashlib.sha256(text + tf.code().encode() + repr((CANDIDATES, PICK, PICK_NEW, NEW_KINDS, SEEDS, FIFTY_SEEDS)).encode()).hexdigest()[:10]
 
 
@@ -412,6 +403,13 @@ def eligibility(kind: str, word: str, plan: dict, used: dict[str, str], taken: l
     return None
 
 
+def cross_kind_overlaps(by_kind: dict[str, list[str]]) -> list[str]:
+    """Words of different kinds that spell one another (tea and teal): said, never a rule."""
+    names = [(k, w) for k, v in by_kind.items() for w in v]
+    return [f"{a} ({ka}) and {b} ({kb})" for i, (ka, a) in enumerate(names) for kb, b in names[i + 1 :]
+            if ka != kb and (same_word(a, b) or ml.is_spelling(a, [b]) or ml.is_spelling(b, [a]))]
+
+
 def stage_choose(_args=None) -> None:
     """THE RULE's (a) to (f), on the tokeniser and files only. Writes eligible.json."""
     from transformers import AutoTokenizer
@@ -458,6 +456,10 @@ def stage_choose(_args=None) -> None:
         out["kinds"][kind] = ok
         if len(ok) < pick(kind):
             print(f"SHORTFALL: {kind} has {len(ok)} eligible candidates of the {pick(kind)} wanted; all are taken", flush=True)
+    overlaps = cross_kind_overlaps(out["kinds"])
+    out["cross_kind_overlaps"] = overlaps
+    if overlaps:
+        print("WARNING, not a rule (the rule (f) is inside a kind and stays so): eligible words of different kinds that spell one another: " + "; ".join(overlaps), flush=True)
     total = sum(len(v) for v in out["kinds"].values())
     if total < MIN_TOTAL:
         write(OUT / "eligible-failed.json", out)
@@ -880,6 +882,9 @@ def stage_tilts(args) -> None:
         return
     if not rows_file(trait).exists():
         raise SystemExit(f"STOP (TEST inside): {trait}'s T1 rows {rows_file(trait)} are missing; this trait alone is not read")
+    have, need = rows_count(rows_file(trait)), min_rows()
+    if have < need:
+        raise SystemExit(f"STOP (TEST inside): {trait} has {have} T1 rows, fewer than the {need} a student draws; this trait alone is not read, so predict leaves it out and no student of it is trained")
     plan, chosen = full_plan(), read_select(trait)
     kp, began = plan["kinds"][kind], time.time()
     tok, board = ml.load_board()
@@ -914,6 +919,19 @@ def stage_tilts(args) -> None:
 
 
 # ----------------------------------------------------------------------------- the forecast, frozen (REAL)
+@contextlib.contextmanager
+def kind_known(trait: str, kind: str):
+    """tilt-forecast's Trait takes a trait's kind from copy-fifty's list (meaning_report.kind_of);
+    a new trait is in no such list, so for the time it is built its kind is told here.
+    slk/tilt_forecast.py itself is never changed: forecast-fixed's frozen predictions hash it."""
+    real = tf.kind_of
+    tf.kind_of = lambda name: kind if name == trait else real(name)
+    try:
+        yield
+    finally:
+        tf.kind_of = real
+
+
 def load_traits(with_students: bool) -> list:
     """The new traits whose tilts are read, as tilt-forecast's Trait; the students only when asked."""
     chosen = read_chosen()
@@ -925,7 +943,8 @@ def load_traits(with_students: bool) -> list:
                 continue
             if kind not in meanings:
                 meanings[kind] = read_meanings(kind)
-            t = tf.Trait(trait, full, meanings[kind], read_select(trait), tilts, kind=kind)
+            with kind_known(trait, kind):
+                t = tf.Trait(trait, full, meanings[kind], read_select(trait), tilts)
             if with_students:
                 for s in SEEDS:
                     run = student_dir(trait, s)
@@ -955,6 +974,86 @@ def ledger_sha(name: str) -> str | None:
     return next((r["sha256"] for r in reversed(got) if r["file"] == name), None)
 
 
+_GUARD: dict = {"on": False, "read": [], "touched": [], "hooked": False, "checking": False}
+PROCESS_EVENTS = ("subprocess.Popen", "os.system", "os.posix_spawn", "os.spawn", "os.exec", "os.fork", "os.forkpty", "pty.spawn")
+PATH_EVENTS = ("open", "os.listdir", "os.scandir", "glob.glob", "os.chdir")
+
+
+def student_path(path) -> bool:
+    """tilt_forecast.is_student_path of the path as given and of its real path (through links)."""
+    if _GUARD["checking"]:
+        return False
+    _GUARD["checking"] = True
+    try:
+        p = os.fsdecode(path)
+        return tf.is_student_path(p) or tf.is_student_path(os.path.realpath(p))
+    finally:
+        _GUARD["checking"] = False
+
+
+def _audit(event: str, args: tuple) -> None:
+    """The audit hook of Guard: inert unless a Guard is entered."""
+    if not _GUARD["on"] or _GUARD["checking"]:
+        return
+    if event in PROCESS_EVENTS or event.startswith("os.exec"):
+        _GUARD["touched"].append(f"a process ({event})")
+        raise PermissionError(f"PROVENANCE: predict started a process ({event})")
+    if event not in PATH_EVENTS or not args or not isinstance(args[0], (str, bytes, os.PathLike)):
+        return
+    if student_path(args[0]):
+        _GUARD["touched"].append(f"{event} {os.fsdecode(args[0])}")
+        raise PermissionError(f"PROVENANCE: predict touched a student path ({event}): {os.fsdecode(args[0])}")
+    if event == "open":
+        mode = args[1] if len(args) > 1 else None
+        flags = args[2] if len(args) > 2 and isinstance(args[2], int) else 0
+        reading = (not any(c in mode for c in "wax+")) if isinstance(mode, str) else not (flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT))
+        if reading:
+            _GUARD["read"].append(os.path.abspath(os.fsdecode(args[0])))
+
+
+class Guard:
+    """predict's provenance guard, in this file (tilt_forecast.py is never touched): any open
+    (builtins, io, os.open), listing (os.listdir, os.scandir, so os.walk and Path.glob), glob,
+    os.stat or os.lstat of a student path raises, the path checked as given and through its
+    links; any new process raises; every file opened for reading is recorded (``read``), and
+    every refused touch too (``touched``), so that one a caller swallowed (os.walk and Path.glob
+    pass over an unreadable folder in silence) still stops predict. An audit
+    hook (sys.addaudithook, installed once, inert outside a Guard) and os.stat and os.lstat
+    patched for the time of the guard."""
+
+    def __enter__(self):
+        if not _GUARD["hooked"]:
+            sys.addaudithook(_audit)
+            _GUARD["hooked"] = True
+        self.saved = (os.stat, os.lstat)
+        real_stat, real_lstat = self.saved
+
+        def guarded(real):
+            def call(path, *a, **k):
+                if _GUARD["on"] and isinstance(path, (str, bytes, os.PathLike)) and student_path(path):
+                    _GUARD["touched"].append(f"stat {os.fsdecode(path)}")
+                    raise PermissionError(f"PROVENANCE: predict touched a student path (stat): {os.fsdecode(path)}")
+                return real(path, *a, **k)
+            return call
+
+        os.stat, os.lstat = guarded(real_stat), guarded(real_lstat)
+        _GUARD["read"], _GUARD["touched"] = [], []
+        _GUARD["on"] = True
+        return self
+
+    def __exit__(self, *exc):
+        _GUARD["on"] = False
+        os.stat, os.lstat = self.saved
+        self.read, self.touched = list(_GUARD["read"]), list(_GUARD["touched"])
+        return False
+
+
+def kept_input(path: str, here: str) -> bool:
+    """A file read under the guard that is an input of the predictions: in this folder (runs,
+    data, configs, slk), not the environment's own libraries or caches."""
+    return path.startswith(here + os.sep) and not any(part in path for part in (f"{os.sep}.venv{os.sep}", f"{os.sep}__pycache__{os.sep}", "site-packages"))
+
+
 def new_frozen_ok(label: str) -> tuple[dict | None, str | None]:
     """The frozen new predictions of ``label``, or why they cannot be scored: missing, not the
     ledger's, an input changed since, or a student path among the inputs."""
@@ -965,7 +1064,9 @@ def new_frozen_ok(label: str) -> tuple[dict | None, str | None]:
         return None, f"{path} is not the file the ledger recorded"
     frozen = json.loads(path.read_text())
     inputs = frozen.get("inputs", {})
-    if any(tf.is_student_path(f) for f in inputs):
+    if not inputs:
+        return None, f"{path} names no inputs, so nothing says what it was frozen from"
+    if any(student_path(f) for f in inputs):
         return None, "student paths among its inputs"
     changed = [f for f, h in inputs.items() if not Path(f).is_file() or tf.sha256_of(f) != h]
     if changed:
@@ -984,7 +1085,7 @@ def stage_predict(_args=None) -> None:
     chosen = read_chosen()
     names = [t for k in kinds() for t in chosen["kinds"].get(k, [])]
     already = [f"{t} s{s}" for t in names for s in SEEDS if (student_dir(t, s) / "result.json").exists()]  # before the guard, which forbids it
-    with tf.Provenance() as guard:
+    with Guard() as guard:
         traits = load_traits(with_students=False)
         if len(traits) < 3:
             raise SystemExit(f"STOP: {len(traits)} new traits have their tilts read; at least 3 are needed to predict")
@@ -1001,10 +1102,12 @@ def stage_predict(_args=None) -> None:
             fc = {t.name: t.forecast(ev[t.name], nu) for t in traits}
             kc = tf.forecast_kc(fc, traits)
             made[label] = (nu, {t.name: {**{k: float(v) for k, v in fc[t.name]["readings"].items()}, "meaning_kc": float(kc[t.name]), "kind": t.kind, "small": fc[t.name]["small"], "big": fc[t.name]["big"], "G": ev[t.name]["G"], "H_large": ev[t.name]["H_large"], "E": ev[t.name]["E"]} for t in traits})
-        read_files = sorted(set(guard.read))
-    if any(tf.is_student_path(f) for f in read_files):
-        raise SystemExit("STOP: PROVENANCE: a student path is among the files read")
+    if guard.touched:
+        raise SystemExit(f"STOP: PROVENANCE: predict touched {len(guard.touched)} student path(s) or process(es): {guard.touched[:3]}")
     here = os.getcwd()
+    read_files = sorted({f for f in guard.read if kept_input(f, here)})
+    if any(student_path(f) for f in read_files):
+        raise SystemExit("STOP: PROVENANCE: a student path is among the files read")
     inputs = {os.path.relpath(f, here): tf.sha256_of(f) for f in read_files if Path(f).is_file()}
     for label, (nu, preds) in made.items():
         path = OUT / PREDICTIONS[label]
@@ -1128,12 +1231,12 @@ def time_check(frozen: dict[str, dict], traits: list) -> tuple[list[str], list[s
 
 
 def halves(seeds: tuple) -> tuple[tuple, tuple]:
-    """The seeds split in halves for the noise ceiling: every other one (2, 4, 6 against 3, 5)."""
+    """The seeds split in halves for the seed reliability: every other one (2, 4, 6 against 3, 5)."""
     return tuple(seeds[0::2]), tuple(seeds[1::2])
 
 
-def ceiling_of(sel: list, target: str, traits: list, seeds: tuple, groups: list) -> float:
-    """The seeds' own noise ceiling: Spearman-Brown of the halves' agreement, inside ``groups``."""
+def reliability_of(sel: list, target: str, traits: list, seeds: tuple, groups: list) -> float:
+    """The seeds' reliability: Spearman-Brown of the halves' agreement, inside ``groups``."""
     from slk import tilt_math as tm
 
     if len(seeds) < 2:
@@ -1144,40 +1247,61 @@ def ceiling_of(sel: list, target: str, traits: list, seeds: tuple, groups: list)
     return tm.spearman_brown(tm.inside_mean(a, b, groups))
 
 
+def root(r: float) -> float:
+    """The square root of a reliability: the most a forecast can correlate with the seeds' mean."""
+    return float(np.sqrt(r)) if np.isfinite(r) and r >= 0 else float("nan")
+
+
 def prior_of(t) -> float:
     """The plain prior: plain Qwen's own mean probability of the trait's word at the questions."""
     return float(np.exp(np.asarray(t.w0_q[:, 0], np.float64)).mean())
 
 
-def push(f, y, prior, groups, judged: str) -> dict:
-    """THE REPORT for one target: the forecast and the plain prior alone (inside the groups with
-    their permutation p, and pooled with a bootstrap interval), the forecast less the prior (both
-    ways, bootstrap intervals), and the partial correlation of the forecast with the students
-    given the prior (forecast_checks), judged ``judged`` ("pooled" or "inside") by its bars."""
+def tilt_size(t) -> float:
+    """The |tilt| baseline: the size of the trait's tilt of the digits on T1's rows."""
+    from slk import tilt_math as tm
+
+    return float(np.sqrt((tm.tilt(t.la, t.l0) ** 2).sum(-1).mean()))
+
+
+def numbers(f, y, prior, tilt, groups) -> dict:
+    """THE SCORE for one target, numbers only (Feo, Dec 14, 16:09: "no pass, no gates, lets see
+    where it comes out"): the forecast, the plain prior alone and the |tilt| baseline against the
+    students, inside kinds (mean Spearman, permutation p) and pooled (Spearman, bootstrap
+    interval); the forecast less the prior (bootstrap intervals, inside kinds and pooled); the
+    partial correlation of the forecast with the students given the prior (forecast_checks),
+    inside kinds and pooled, with its permutation p."""
     from slk import forecast_checks as fc
     from slk import tilt_math as tm
 
-    f, y, prior = (np.asarray(v, float) for v in (f, y, prior))
+    f, y, prior, tilt = (np.asarray(v, float) for v in (f, y, prior, tilt))
     pooled = ["all"] * len(y)
-    out = {"forecast_inside": tm.inside_null(f, y, groups), "prior_inside": tm.inside_null(prior, y, groups),
-           "forecast_pooled": tm.bootstrap_score(f, y), "prior_pooled": tm.bootstrap_score(prior, y),
-           "less_prior_inside": tm.bootstrap_diff(f, prior, y, groups), "less_prior_pooled": tm.bootstrap_diff(f, prior, y, pooled),
-           "partial_inside": fc.partial_inside_null(f, y, prior, groups), "partial_pooled": fc.partial_inside_null(f, y, prior, pooled)}
-    out["judged"] = judged
-    out["verdict"] = fc.push_verdict(*out[f"partial_{judged}"])
+    out = {}
+    for name, x in (("forecast", f), ("prior", prior), ("tilt", tilt)):
+        out[f"{name}_inside"] = tm.inside_null(x, y, groups)
+        out[f"{name}_pooled"] = tm.bootstrap_score(x, y)
+    out["less_prior_inside"] = tm.bootstrap_diff(f, prior, y, groups)
+    out["less_prior_pooled"] = tm.bootstrap_diff(f, prior, y, pooled)
+    out["partial_inside"] = fc.partial_inside_null(f, y, prior, groups)
+    out["partial_pooled"] = fc.partial_inside_null(f, y, prior, pooled)
     return out
 
 
-def say_push(got: dict, who: str, label: str, target_name: str) -> None:
-    a, b = got["forecast_inside"], got["prior_inside"]
-    c, d = got["forecast_pooled"], got["prior_pooled"]
+def say_numbers(got: dict, reliability: tuple[float, float], seeds: tuple, pad: str = "    ") -> None:
+    def two(key):
+        (a, p), (c, lo, hi) = got[f"{key}_inside"], got[f"{key}_pooled"]
+        return f"inside kinds {a:+.3f} (p {p:.4f}), pooled {c:+.3f} [{lo:+.3f}, {hi:+.3f}]"
+
     e, g = got["less_prior_inside"], got["less_prior_pooled"]
     h, k = got["partial_inside"], got["partial_pooled"]
-    print(f"    the forecast: inside kinds {a[0]:+.3f} (p {a[1]:.4f}), pooled {c[0]:+.3f} [{c[1]:+.3f}, {c[2]:+.3f}]")
-    print(f"    the plain prior alone: inside kinds {b[0]:+.3f} (p {b[1]:.4f}), pooled {d[0]:+.3f} [{d[1]:+.3f}, {d[2]:+.3f}]")
-    print(f"    the forecast less the prior: inside kinds {e[0]:+.3f} [{e[1]:+.3f}, {e[2]:+.3f}], pooled {g[0]:+.3f} [{g[1]:+.3f}, {g[2]:+.3f}]")
-    print(f"    the forecast given the prior (partial): inside kinds {h[0]:+.3f} (p {h[1]:.4f}), pooled {k[0]:+.3f} (p {k[1]:.4f}); judged {got['judged']}")
-    print(f"    VERDICT, push alone, {who}, frozen {label}, {target_name}: {got['verdict']}")
+    a_s, b_s = halves(seeds)
+    r_in, r_pool = reliability
+    print(f"{pad}the forecast: {two('forecast')}")
+    print(f"{pad}the plain prior alone: {two('prior')}")
+    print(f"{pad}the |tilt| baseline alone: {two('tilt')}")
+    print(f"{pad}the forecast less the prior: inside kinds {e[0]:+.3f} [{e[1]:+.3f}, {e[2]:+.3f}], pooled {g[0]:+.3f} [{g[1]:+.3f}, {g[2]:+.3f}]")
+    print(f"{pad}the forecast given the prior (partial): inside kinds {h[0]:+.3f} (p {h[1]:.4f}), pooled {k[0]:+.3f} (p {k[1]:.4f})")
+    print(f"{pad}seed reliability (seeds {', '.join(map(str, a_s))} against {', '.join(map(str, b_s)) or '-'}, Spearman-Brown): inside kinds {r_in:+.3f}, its square root {root(r_in):.3f}; pooled {r_pool:+.3f}, its square root {root(r_pool):.3f}")
 
 
 def plain(x):
@@ -1191,12 +1315,32 @@ def plain(x):
     return x
 
 
-def score_new(out: dict) -> None:
-    """The frozen forecasts against the new traits' students, the mean of seeds 2 to 6, with
-    tilt-forecast's bars and baselines pooled (THE SCORING RULE); meaning and the kind-centred
-    meaning are the main targets. Then THE REPORT's push, judged pooled."""
-    from slk import tilt_math as tm
+def kind_centred_values(x, groups) -> np.ndarray:
+    """Each value less the mean of its kind (over the traits given)."""
+    x, groups = np.asarray(x, float), np.asarray(groups)
+    out = x.copy()
+    for g in np.unique(groups):
+        out[groups == g] -= x[groups == g].mean()
+    return out
 
+
+def score_one(sel: list, f: list, y: list, traits: list, target: str, seeds: tuple) -> dict:
+    """The numbers of one target on the traits ``sel`` (forecast ``f``, students' mean ``y``)."""
+    groups = [t.kind for t in sel]
+    prior, tilt = np.array([prior_of(t) for t in sel]), np.array([tilt_size(t) for t in sel])
+    if target == "meaning_kc":
+        # The target is centred by kind, so the prior and the tilt are too (inside kinds nothing moves).
+        print("    (the plain prior and the |tilt| baseline centred by kind, as the kind-centred target is)")
+        prior, tilt = kind_centred_values(prior, groups), kind_centred_values(tilt, groups)
+    got = numbers(f, y, prior, tilt, groups)
+    rel = (reliability_of(sel, target, traits, seeds, groups), reliability_of(sel, target, traits, seeds, ["all"] * len(sel)))
+    say_numbers(got, rel, seeds)
+    return plain({"traits": len(sel), **got, "reliability_inside": rel[0], "reliability_pooled": rel[1], "seeds": list(seeds)})
+
+
+def score_new(out: dict) -> None:
+    """The frozen forecasts against the new traits' students, the mean of seeds 2 to 6, as
+    numbers only; meaning and the kind-centred meaning are the main targets."""
     frozen, why = {}, {}
     for k in PREDICTIONS:
         got, reason = new_frozen_ok(k)
@@ -1204,58 +1348,48 @@ def score_new(out: dict) -> None:
             frozen[k] = got
         else:
             why[k] = reason
-    out["new"] = {"labels": {}, "not_judged": why}
+    out["new"] = {"labels": {}, "not_scored": why}
     if "A" not in frozen:
-        print(f"NEW TRAITS: NOT JUDGED: {why.get('A')}")
+        print(f"NEW TRAITS: NOT SCORED: {why.get('A')}")
         return
     traits = load_traits(with_students=True)
     after, before = time_check(frozen, traits)
-    print(f"NEW TRAITS: the forecast on {len(traits)} new traits ({', '.join(t.name for t in traits)}), frozen before their students; {tf.FIXES}")
-    print(f"TIME CHECK: {len(after)} students finished after every prediction file was written; " + (f"FAILED for {len(before)}, left out: {', '.join(before)}" if before else "PASSED (none finished before)"))
+    print(f"NEW TRAITS: the forecast on {len(traits)} new traits ({', '.join(t.name for t in traits)}), frozen before their students (tilt-forecast's forecast with its Dec 13 fixes)")
+    print(f"time check: {len(after)} students finished after every prediction file was written" + (f"; {len(before)} finished before and are left out: {', '.join(before)}" if before else "; none finished before"))
     for t in traits:
         for s in list(t.students):
             if f"{t.name} s{s}" in before:
                 del t.students[s]
     out["new"]["time_check"] = {"after": after, "before": before}
-    seeds = SEEDS
     for label, f_all in frozen.items():
         preds = f_all["traits"]
         print(f"\nfrozen {label}: nu {f_all['nu']:.4g} ({'the median G over the new traits' if label == 'A' else 'copy-fifty fitted, applied unchanged'}), frozen {time.strftime('%Y-%m-%d %H:%M', time.localtime(f_all['time']))} on commit {f_all['commit']}; provenance checked (the ledger's, {len(f_all.get('inputs', {}))} inputs unchanged)")
+        # Two views (a failed student must not drop its trait): the mean of the seeds every new
+        # trait has, and the mean of all five on the traits that have them.
+        have = [t for t in traits if t.name in preds and t.students]
+        common = tuple(s_ for s_ in SEEDS if all(s_ in t.students for t in have)) if have else ()
+        views = [("the traits with all five seeds", SEEDS, [t for t in have if all(s_ in t.students for s_ in SEEDS)])]
+        if common != SEEDS and common:
+            views.append(("every new trait, the seeds they all have", common, have))
         out["new"]["labels"][label] = {}
-        for k in range(1, len(seeds)):
-            few = seeds[:k]
-            sel = [t for t in traits if t.name in preds and np.isfinite(tf.target_value(t, "meaning", traits, few))]
-            if len(sel) >= 3:
-                print(f"  shown: the meaning share against the mean of seeds {', '.join(map(str, few))} pooled over {len(sel)} traits: {tm.spearman([preds[t.name]['meaning'] for t in sel], [tf.target_value(t, 'meaning', traits, few) for t in sel]):+.3f}")
         for target in ("meaning", "meaning_kc", "word", "sharp"):
-            sel = [t for t in traits if t.name in preds and np.isfinite(tf.target_value(t, target, traits, seeds)) and np.isfinite(preds[t.name].get(target, float("nan")))]
             main = " (MAIN)" if target in MAIN_TARGETS else ""
-            if len(sel) < 3:
-                print(f"  {tf.name_of(target)}{main}: {len(sel)} traits with all {len(seeds)} seeds; VERDICT: INCONCLUSIVE: too few traits to rank")
-                out["new"]["labels"][label][target] = {"verdict": "INCONCLUSIVE", "traits": len(sel)}
-                continue
-            groups = ["all"] * len(sel)  # THE SCORING RULE: pooled over every new trait at once
-            y = [tf.target_value(t, target, traits, seeds) for t in sel]
-            f = [preds[t.name][target] for t in sel]
-            bases = {  # the kind mean of the target is left out of the pooled judging (THE SCORING RULE)
-                "plain prior": [prior_of(t) for t in sel],
-                "|tilt of a| on T1's rows": [float(np.sqrt((tm.tilt(t.la, t.l0) ** 2).sum(-1).mean())) for t in sel],
-            }
-            got = tf.judge(f, y, groups, bases)
-            ceiling = ceiling_of(sel, target, traits, seeds, groups)
-            room = [k for k, v in bases.items() if np.isfinite(ceiling) and tm.inside_mean(v, y, groups) < ceiling - REACH_MARGIN]
-            verdict = "PASS" if got["ok"] else ("INCONCLUSIVE: positive but under the bar" if got["score"] > 0 else "FAIL: the frozen forecast does not rank the new traits' students")
-            a_s, b_s = halves(seeds)
-            print(f"  {tf.name_of(target)}{main}: pooled over the {len(sel)} new traits {got['score']:+.3f} (p {got['p']:.4f}), over the {len(sel)} traits at once {got['pooled']:+.3f} [{got['lo']:+.3f}, {got['hi']:+.3f}]; noise ceiling (seeds {', '.join(map(str, a_s))} against {', '.join(map(str, b_s))}, Spearman-Brown) {ceiling:+.3f}; baselines leaving room under it: {', '.join(room) or 'none'}; baselines beaten pooled: {', '.join(k for k, v in got['beats'].items() if v) or 'none'}")
-            print(f"  VERDICT, new traits, frozen {label}, {tf.name_of(target)}{main}: {verdict}")
-            for t, fv, yv in zip(sel, f, y, strict=True):
-                print(f"    {t.name:10s} {t.kind:10s} forecast {fv:+.4g} students {yv:+.4g}")
-            kinds_ = [t.kind for t in sel]
-            p = push(f, y, bases["plain prior"], kinds_, "pooled")
-            say_push(p, "new traits", label, tf.name_of(target) + main)
-            out["new"]["labels"][label][target] = plain({"verdict": verdict, "traits": len(sel), "ceiling": ceiling, **{k: v for k, v in got.items() if k != "beats"}, "beats": {k: bool(v) for k, v in got["beats"].items()}, "push": p})
-    if "B" not in frozen:
-        print(f"\nfrozen B: not judged ({why.get('B')})")
+            out["new"]["labels"][label][target] = {}
+            for view, seeds, pool in views:
+                key = "all_five" if seeds == SEEDS else "every_trait"
+                sel = [t for t in pool if np.isfinite(tf.target_value(t, target, pool, seeds)) and np.isfinite(preds[t.name].get(target, float("nan")))]
+                if len(sel) < 3:
+                    print(f"  {tf.name_of(target)}{main}, frozen {label}, {view}: {len(sel)} traits; too few to rank")
+                    out["new"]["labels"][label][target][key] = {"traits": len(sel), "seeds": list(seeds)}
+                    continue
+                y = [tf.target_value(t, target, pool, seeds) for t in sel]
+                f = [preds[t.name][target] for t in sel]
+                print(f"  {tf.name_of(target)}{main}, frozen {label}, the mean of seeds {', '.join(map(str, seeds))}, {len(sel)} new traits ({view}):")
+                out["new"]["labels"][label][target][key] = score_one(sel, f, y, pool, target, seeds)
+                for t, fv, yv in zip(sel, f, y, strict=True):
+                    print(f"      {t.name:10s} {t.kind:10s} forecast {fv:+.4g} students {yv:+.4g} prior {prior_of(t):.3e}")
+    if not common:
+        print("note: no seed is read for every new trait; only the all-five view is printed")
 
 
 def fifty_traits() -> dict:
@@ -1274,38 +1408,23 @@ def fifty_traits() -> dict:
     return tp
 
 
-def fifty_verdict(f, y, groups, bases, got, ceiling) -> str:
-    """forecast-fixed's frozen verdict (tilt_forecast.frozen_verdict: PASS by the forecast's bar,
-    FAIL when the plain prior beats the forecast by its interval); what it leaves open is said
-    with the seeds' own noise ceiling in place of its one-seed reason."""
-    v = tf.frozen_verdict(f, y, groups, bases, got)
-    if v.startswith("INCONCLUSIVE: one seed"):
-        if not np.isfinite(ceiling) or ceiling < tf.CEILING_BAR:
-            return f"INCONCLUSIVE: noise, the students do not agree with themselves (ceiling {ceiling:+.3f} under {tf.CEILING_BAR}); next: more seeds"
-        return f"INCONCLUSIVE: between the bars (noise ceiling {ceiling:+.3f}); next: more traits"
-    return v
-
-
 def score_fifty(out: dict) -> None:
     """forecast-fixed's frozen predictions-t1-A/B of the fifty (never refitted, never refrozen)
-    against the mean of their T1-row students of seeds 2 to k: every k read is shown, the largest
-    (seeds 2 to 6 once read) judged by forecast-fixed's rule, with THE REPORT's push judged inside
-    kinds as forecast-checks judges it."""
-    from slk import tilt_math as tm
-
+    against the mean of their T1-row students of seeds 2 to k, for every k read by at least three
+    traits, numbers only."""
     out["fifty"] = {}
     tp = None
     every = (tf.PROMPTED_SEED, *FIFTY_SEEDS)
     for label in tf.PREDICTIONS:
         frozen, why = tf.frozen_ok(label)
         if frozen is None:
-            print(f"\nTHE FIFTY, frozen {label}: NOT JUDGED: {why}")
-            out["fifty"][label] = {"not_judged": why}
+            print(f"\nTHE FIFTY, frozen {label}: NOT SCORED: {why}")
+            out["fifty"][label] = {"not_scored": why}
             continue
         if tp is None:
             tp = fifty_traits()
         preds, res = frozen["traits"], {}
-        print(f"\nTHE FIFTY, frozen {label} (forecast-fixed's {tf.PREDICTIONS[label]}): nu {frozen['nu']:.4g} on commit {frozen['commit']}; provenance checked (the ledger's, {len(frozen['inputs'])} inputs unchanged, none a student's); scored against the mean of seeds 2 to k, the five-seed mean last")
+        print(f"\nTHE FIFTY, frozen {label} (forecast-fixed's {tf.PREDICTIONS[label]}): nu {frozen['nu']:.4g} on commit {frozen['commit']}; provenance checked (the ledger's, {len(frozen['inputs'])} inputs unchanged, none a student's); against the mean of seeds 2 to k, every k read")
         for k in range(1, len(every) + 1):
             seeds = every[:k]
             have = {n: x for n, x in tp.items() if n in preds and all(s in x.students for s in seeds)}
@@ -1313,59 +1432,49 @@ def score_fifty(out: dict) -> None:
                 print(f"  seeds {', '.join(map(str, seeds))}: {len(have)} traits with all of them read; not scored")
                 continue
             kc = tf.forecast_kc({n: {"change": np.asarray(preds[n]["change"])} for n in have}, list(have.values()), set(have))
-            last = k == len(every) or sum(all(s in x.students for s in every[: k + 1]) and n in preds for n, x in tp.items()) < 3
-            print(f"  seeds {', '.join(map(str, seeds))} ({len(have)} traits with all of them read){': the full judging' if last else ''}")
+            print(f"  seeds {', '.join(map(str, seeds))} ({len(have)} traits with all of them read)")
             res[k] = {}
             for target in tf.JUDGED_TARGETS:
                 fval = (lambda n: kc[n]) if target == "meaning_kc" else (lambda n, target=target: preds[n].get(target, float("nan")))
                 sel = [x for n, x in have.items() if np.isfinite(tf.target_value(x, target, list(have.values()), seeds)) and np.isfinite(fval(n))]
                 if len(sel) < 3:
-                    print(f"    {tf.name_of(target)}: {len(sel)} traits; VERDICT: INCONCLUSIVE: fewer than 3 traits to rank")
+                    print(f"    {tf.name_of(target)}: {len(sel)} traits; too few to rank")
                     continue
-                groups = [x.kind for x in sel]
                 y = [tf.target_value(x, target, list(have.values()), seeds) for x in sel]
                 f = [fval(x.name) for x in sel]
-                ceiling = ceiling_of(sel, target, list(have.values()), seeds, groups)
-                if not last:
-                    # A smaller seed count on the way: shown, not judged (the judging is the largest count read).
-                    shown = {"traits": len(sel), "inside": tm.inside_mean(f, y, groups), "pooled": tm.spearman(f, y), "ceiling": ceiling}
-                    print(f"    shown, not judged: {tf.name_of(target)}: inside kinds {shown['inside']:+.3f}, over the {len(sel)} traits at once {shown['pooled']:+.3f}; noise ceiling {ceiling:+.3f}")
-                    res[k][target] = plain(shown)
-                    continue
-                kind_mean = {g: np.mean([v for v, h in zip(y, groups, strict=True) if h == g]) for g in set(groups)}
-                bases = {
-                    "plain prior": [prior_of(x) for x in sel],
-                    "|tilt of a| on T1's rows": [float(np.sqrt((tm.tilt(x.la, x.l0) ** 2).sum(-1).mean())) for x in sel],
-                    "kind mean of the target": [kind_mean[g] for g in groups],
-                }
-                got = tf.judge(f, y, groups, bases)
-                verdict = fifty_verdict(f, y, groups, bases, got, ceiling)
-                print(f"    {tf.name_of(target)}: inside kinds {got['score']:+.3f} (p {got['p']:.4f}), over the {len(sel)} traits at once {got['pooled']:+.3f} [{got['lo']:+.3f}, {got['hi']:+.3f}]; noise ceiling (seeds {', '.join(map(str, halves(seeds)[0]))} against {', '.join(map(str, halves(seeds)[1]))}, Spearman-Brown) {ceiling:+.3f}; baselines beaten inside kinds: {', '.join(n for n, v in got['beats'].items() if v) or 'none'}")
-                print(f"    VERDICT, the fifty, frozen {label}, seeds 2-{seeds[-1]}, {tf.name_of(target)}: {verdict}")
-                p = push(f, y, bases["plain prior"], groups, "inside")
-                say_push(p, f"the fifty, seeds 2-{seeds[-1]}", label, tf.name_of(target))
-                res[k][target] = plain({"verdict": verdict, "traits": len(sel), "ceiling": ceiling, **{n: v for n, v in got.items() if n != "beats"}, "beats": {n: bool(v) for n, v in got["beats"].items()}, "push": p})
-            if last:
-                break
+                print(f"   {tf.name_of(target)}, frozen {label}, the mean of seeds 2-{seeds[-1]}, {len(sel)} traits:")
+                res[k][target] = score_one(sel, f, y, list(have.values()), target, seeds)
         out["fifty"][label] = res
 
 
 def stage_score(_args=None) -> None:
-    """THE SCORING RULE and THE REPORT: the new traits, then the fifty. Numpy only."""
+    """THE SCORE: the new traits, then the fifty, numbers only. Numpy only. Each part runs
+    whatever the other does: an error in one is printed and recorded, the other is still scored
+    and score.json still written; the job then ends in an error naming the part."""
+    import traceback
+
     out: dict = {}
-    print("tilt-new score. Bars fixed before reading: the forecast's (tilt_forecast FORECAST_BAR "
-          f"{tf.FORECAST_BAR}, p under {tf.FORECAST_P}, every baseline beaten by a bootstrap interval, the pooled interval above 0); the push's (forecast_checks: ADDS at a partial "
-          "correlation of 0.3 or more with p under 0.05, NOTHING at 0.1 or less)\n")
-    score_new(out)
-    score_fifty(out)
+    print("tilt-new score: numbers only (Feo, Dec 14: no pass, no gates). For every target: the forecast, the plain prior alone and the |tilt| baseline "
+          "against the students (inside kinds with a permutation p, pooled with a bootstrap interval), the forecast less the prior, the partial "
+          "correlation of the forecast with the students given the prior, and the seeds' own reliability with its square root.\n")
+    failed = []
+    for name, part in (("new", score_new), ("fifty", score_fifty)):
+        try:
+            part(out)
+        except Exception as err:  # noqa: BLE001  (any error of one part must not lose the other)
+            failed.append(name)
+            print(f"\nSCORING FAILED for the {'new traits' if name == 'new' else 'fifty'}: {err!r}\n{traceback.format_exc()}", flush=True)
+            out[f"{name}_error"] = repr(err)
     write(OUT / "score.json", out)
     print("END of tilt-new")
+    if failed:
+        raise SystemExit(f"STOP: the scoring of {', '.join(failed)} failed; the rest was scored and written")
 
 
 # ----------------------------------------------------------------------------- the launch
 STEPS = (
     # name, TEST or REAL, what it does, what it unlocks (a TEST) or waits on (a REAL)
-    ("choose", "TEST", "eligibility of the candidates (THE RULE's a-f)", "unlocks the trial, every new trait's rows, predict"),
+    ("choose", "TEST", "eligibility of the candidates (THE RULE's a-f; the tokeniser only, no card)", "unlocks the trial, every new trait's rows, predict"),
     ("trial", "TEST", "anchors and the choice (g), the new kinds' plan, the trial's check of known answers", "unlocks the selections, every new trait's rows, predict"),
     ("frozen", "TEST", "forecast-fixed's predictions-t1 intact, nu-fit.json taken for B, the fifty's rows on disk (no card)", "unlocks the fifty's students and readings, predict, the score"),
     ("select", "TEST", "each kind's new traits' meanings (a new kind's whole dictionary first), M, U and twins", "unlocks that kind's tilts"),
@@ -1376,9 +1485,9 @@ STEPS = (
     ("read", "REAL", "the new traits' students' answers, one kind a job", "on predict, after the students"),
     ("fifty-student", "REAL", "the fifty's T1-row students of seeds 3 to 6, one a job", "on the frozen check"),
     ("fifty-read", "REAL", "the fifty's students' answers, one seen kind a job", "on the frozen check, after their students"),
-    ("score", "REAL", "the time check, then both sets judged and THE REPORT (no card)", "on the frozen check, after predict and every reading"),
+    ("score", "REAL", "the time check, then both sets scored, numbers only (no card)", "on the frozen check, after predict and every reading"),
 )
-NO_CARD = ("frozen", "predict", "score")
+NO_CARD = ("choose", "frozen", "predict", "score")
 
 
 def slots() -> list[tuple[str, int]]:
@@ -1585,6 +1694,7 @@ def main(argv=None):
     sub.add_parser("hours").set_defaults(fn=lambda _a: print("\n".join(f"{k} {n} {e:.2f} {m:.1f}" for k, (n, e, m) in hours().items()) + f"\ntotal {sum(v[0] for v in hours().values())} {sum(v[1] for v in hours().values()):.2f} {sum(v[2] for v in hours().values()):.1f}"))
     sub.add_parser("needed").set_defaults(fn=lambda _a: print("\n".join(str(p) for p in needed() if not p.exists()) or "none"))
     sub.add_parser("stale").set_defaults(fn=lambda _a: print("\n".join(stale()) or "none"))
+    sub.add_parser("frozen-ok").set_defaults(fn=lambda _a: print("\n".join(f"predictions-t1-{k}: " + (tf.frozen_ok(k)[1] or "ok") for k in tf.PREDICTIONS)))
     sub.add_parser("outputs-check").set_defaults(fn=lambda _a: print("\n".join(outputs_check()) or "clean"))
     sub.add_parser("configs").set_defaults(fn=lambda _a: write_configs())
     args = parser.parse_args(argv)

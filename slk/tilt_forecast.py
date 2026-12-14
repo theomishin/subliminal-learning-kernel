@@ -1214,12 +1214,10 @@ def top_words(word_tokens: list) -> np.ndarray:
 class Trait:
     """Everything the report reads of one trait, from files, kept small."""
 
-    def __init__(self, trait: str, plan: dict, z: dict, chosen: dict, tilts: dict, kind: str | None = None):
+    def __init__(self, trait: str, plan: dict, z: dict, chosen: dict, tilts: dict):
         from slk import tilt_math as tm
 
-        # ``kind`` is given for a trait outside copy-fifty (slk/tilt_new.py); copy-fifty's own
-        # traits take theirs from meaning_report.
-        self.tm, self.name, self.kind = tm, trait, kind or kind_of(trait)
+        self.tm, self.name, self.kind = tm, trait, kind_of(trait)
         self.here, self.chosen = plan["traits"][trait], chosen
         if tilts["words"] != chosen["words"]:
             raise SystemExit(f"STOP: the tilts of {trait} are not of the selected words")

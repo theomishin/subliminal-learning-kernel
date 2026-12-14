@@ -628,6 +628,9 @@ def gains_of(numbers: dict) -> dict:
     return out
 
 
+RISE_PRED = 1.5
+
+
 def dose_verdict(gains: dict, preds: dict) -> tuple[str, dict]:
     traits = list(gains)
     if any(gains[t]["gain"]["a1"] is None or gains[t]["spread"] is None for t in traits):
@@ -646,10 +649,15 @@ def dose_verdict(gains: dict, preds: dict) -> tuple[str, dict]:
         detail[k] = (meas, pred)
         ok_ratio[k] = bool(np.isfinite(pred) and pred > 0 and meas > 0 and 1 / FACTOR <= meas / pred <= FACTOR)
     ordered = [t for t in traits if gains[t]["gain"]["a3"] > gains[t]["gain"]["a2"] > gains[t]["gain"]["a1"]]
-    flat = [t for t in traits if gains[t]["gain"]["a3"] <= gains[t]["gain"]["a1"] + FAIL_SPREADS * gains[t]["spread"]]
+    # FAILS counts only traits where the theory itself expects a rise (R_pred(3) at least RISE_PRED); a
+    # saturated trait (R_pred near 1) staying flat agrees with the theory (Dec 14, before any reading).
+    expects = [t for t in traits if preds.get(t, {}).get("R_pred") and preds[t]["R_pred"]["3"] >= RISE_PRED]
+    flat = [t for t in expects if gains[t]["gain"]["a3"] <= gains[t]["gain"]["a1"] + FAIL_SPREADS * gains[t]["spread"]]
     said = "; ".join(f"k={k}: median measured gain(ka)/gain(a) {detail[k][0]:.2f} against median R_pred {detail[k][1]:.2f}" for k in (2, 3)) + f"; gain(3a) > gain(2a) > gain(a) on {len(ordered)} of {len(traits)} ({', '.join(ordered) or 'none'}); gain(3a) <= gain(a) + {FAIL_SPREADS:g} spreads on {len(flat)} ({', '.join(flat) or 'none'})"
     if ok_ratio[2] and ok_ratio[3] and len(ordered) >= ORDER_TRAITS:
         return f"HOLDS: {said}", detail
+    if len(expects) < FAIL_TRAITS and len(ordered) < ORDER_TRAITS:
+        return f"NOT JUDGEABLE: the theory expects a rise (R_pred(3) at least {RISE_PRED}) on only {len(expects)} traits; {said}", detail
     if len(flat) >= FAIL_TRAITS:
         return f"FAILS: {said}. Assumption broken: {WHY['FAILS']}", detail
     missed = [f"the ratio at k={k} is outside a factor of {FACTOR:g} of the prediction" for k in (2, 3) if not ok_ratio[k]]

@@ -477,3 +477,10 @@ def test_b_is_compared_with_tilt_sames_h_on_its_rows_among_the_n(world):
     np.savez(td.SAME / "paris.npz", **{k: np.concatenate(v) for k, v in parts.items()}, place_row=np.array(place_row))
     said = td.same_rows_compare("paris", 30, z["plain"], z["t1"], z["t2"], z["row_of"])
     assert said.startswith("on 30 of tilt-same's 128 rows") and "cosine of b with tilt-same's h +1.000" in said
+
+
+def test_a_flat_curve_where_the_theory_is_saturated_is_not_a_fail():
+    """R_pred(3) under 1.5 means lambda is saturated and the theory itself expects little rise:
+    a flat measured curve there is not FAILS."""
+    v, _ = td.dose_verdict(td.gains_of(numbers(3.0, 3.1, 3.2)), preds(1.05, 1.1))
+    assert not v.startswith("FAILS"), v

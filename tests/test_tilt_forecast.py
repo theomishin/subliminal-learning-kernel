@@ -7,7 +7,6 @@ a stand-in Slurm."""
 from __future__ import annotations
 
 import json
-import time
 import os
 import random
 import shlex
@@ -423,45 +422,43 @@ def test_the_stages_end_to_end(world, capsys):
     # The same draw as own_rows: drawn from T2's file it gives own_rows' rows.
     assert [list(r) for r in tf.drawn_rows(tok, "eagle", plan["digits"], ml.rows_file("eagle"))[0]] == plan["traits"]["eagle"]["rows"]
     assert tf.load_npz(tf.OUT / "students-rows" / "eagle-r625-s2.npz")["words_q"].shape == (50, 1 + len(roles["M"]))
-    # nu B is fitted on copy-fifty; the predictions are frozen reading no student file at all.
+    # nu B is fitted on copy-fifty, on the level of the meaning share; the predictions are frozen
+    # by provenance: predict runs under a guard that refuses every student path.
     tf.main(["fit-nu"])
     fit = json.loads((tf.OUT / "nu-fit.json").read_text())
-    assert fit["where"] in ("interior", "upper edge", "lower edge", "unfitted") and fit["median_G"] > 0
-
-    def no_student(*_a, **_k):
-        raise AssertionError("predict opened a student file")
-
-    real_load = tf.load_npz
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(tf, "record_change", no_student)
-        mp.setattr(tf, "rate_of", no_student)
-        mp.setattr(tf.Trait, "add_student", no_student)
-        mp.setattr(tf, "load_npz", lambda path: no_student() if "students" in str(path) else real_load(path))
-        tf.main(["predict"])
+    assert fit["where"] in ("interior", "EDGE (lower)", "EDGE (upper)", "unfitted") and fit["median_G"] > 0 and "rank_scores_shown" in fit
+    capsys.readouterr()
+    tf.main(["predict"])
+    said = capsys.readouterr().out
+    assert "none a student's" in said and "SKIPPED" not in said
     frozen = {k: json.loads((tf.OUT / v).read_text()) for k, v in tf.PREDICTIONS.items()}
     assert set(frozen) == {"A", "B"} and frozen["A"]["nu"] > 0 and set(frozen["A"]["traits"]) == set(mr.TRAITS)
-    assert all(v <= 1.0 for x in frozen["A"]["traits"].values() for k, v in x.items() if k == "word")
-    # Here the T1-row students were made before the freeze: the scoring refuses them.
+    assert frozen["A"]["label"].startswith("A, clean forecast (no fit)") and frozen["B"]["label"].startswith("B, nu tuned on copy-fifty (same 50 traits, one scalar)")
+    assert frozen["B"]["nu"] == pytest.approx(fit["multiple"] * frozen["A"]["median_G"])
+    assert all(x["word"] <= 1.0 for x in frozen["A"]["traits"].values())
+    assert frozen["A"]["inputs"] and not any(tf.is_student_path(f) for f in frozen["A"]["inputs"])
+    for v in tf.PREDICTIONS.values():
+        assert (tf.OUT / v).stat().st_mode & 0o777 == 0o444
+        assert tf.ledger_sha(v) == tf.sha256_of(tf.OUT / v)
+    # Written once: a second predict is refused.
+    with pytest.raises(SystemExit, match="written once"):
+        tf.main(["predict"])
     capsys.readouterr()
     tf.main(["report"])
     said = capsys.readouterr().out
-    assert "finished BEFORE the freeze and are left out" in said and "0 T1-row students scored" in said
-    # Made after the freeze, they are judged against the frozen numbers.
-    import os
-
-    later = time.time() + 3600
-    for trait in mr.TRAITS:
-        os.utime(tf.prompted_run(trait) / "result.json", (later, later))
-    capsys.readouterr()
-    tf.main(["report"])
-    said = capsys.readouterr().out
-    assert "6 T1-row students scored, each finished after the freeze" in said and "left out" not in said.split("(d) T1-ROW")[1].split("(e) ROWS")[0]
-    assert "VERDICT, T1-row students, frozen B, meaning share:" in said
-    capsys.readouterr()
-    tf.main(["report"])
-    said = capsys.readouterr().out
-    for part in ("(d) T1-ROW STUDENTS", "frozen A: nu", "VERDICT, T1-row students, frozen A, meaning share:", "(e) ROWS CURVE", "  eagle: 625:", "half its 10,000-row value at R =", "VERDICT, rows curve:"):
+    part = said.split("(d) T1-ROW")[1].split("(e) ROWS")[0]
+    assert "6 T1-row students scored, all of them" in part and "provenance checked" in part, part
+    for part in ("(d) T1-ROW STUDENTS", "frozen A, clean forecast (no fit)", "VERDICT, T1-row students, frozen A, meaning share:", "VERDICT, T1-row students, frozen B, meaning share:",
+                 "(e) ROWS CURVE", "  eagle: 625:", "half its 10,000-row value at R =", "VERDICT, rows curve:", "ROOM, said before judging", "event masses clipped at"):
         assert part in said, part
+    assert "FAIL" not in said.split("(d) T1-ROW")[1].split("(e) ROWS")[0]
+    # An input changed after the freeze, and the scoring refuses that forecast.
+    held_fit = (tf.OUT / "nu-fit.json").read_text()
+    (tf.OUT / "nu-fit.json").write_text(held_fit + " ")
+    capsys.readouterr()
+    tf.main(["report"])
+    assert "NOT JUDGED: 1 of its inputs changed since" in capsys.readouterr().out
+    (tf.OUT / "nu-fit.json").write_text(held_fit)
     # On T1's rows only the digits differ: the answers are the copy-fifty tilts' own.
     x = tf.Trait("eagle", plan, tf.read_meanings("animal"), tf.read_select("eagle"), tf.merged_tilts(t, p))
     assert np.array_equal(x.logp, p["logp"].astype(np.float64)) and x.full == int(p["places_full"])
@@ -475,6 +472,95 @@ NO_TORCH = (
     "        if name.split('.')[0] in ('torch', 'transformers', 'peft'): raise ImportError(name)\n"
     "sys.meta_path.insert(0, No())\n"
 )
+
+
+def test_predict_reads_no_student_and_gives_the_same_bytes_with_every_student_garbled(world, capsys):
+    """The leakage audit's test: predict, then garble or delete every student file of all three
+    sets (copy-fifty's, the T1-row students', the rows curve's, and their answers), then predict
+    again: A byte for byte the same, and B the same given the same nu-fit.json."""
+    _, _, later_sets = world
+    for stage in (["plan"], ["anchors"]):
+        tf.main(stage)
+    for kind in KINDS:
+        tf.main(["meanings", "--kind", kind])
+        tf.main(["select", "--kind", kind])
+        tf.main(["tilts", "--kind", kind])
+    later_sets()
+    for kind in KINDS:
+        tf.main(["tilts", "--rows", "prompted", "--kind", kind])
+    mr.write_json(tf.OUT / "nu-fit.json", {"multiple": 0.5, "where": "interior", "median_G": 1.0, "nu": 0.5, "commit": tf.commit(), "code": tf.code()})
+    capsys.readouterr()
+    tf.main(["predict"])
+    first = {k: (tf.OUT / v).read_bytes() for k, v in tf.PREDICTIONS.items()}
+    assert set(first) == {"A", "B"}
+    students = [p for p in Path("runs").rglob("*") if p.is_file() and tf.is_student_path(p)]
+    assert any("_copied/s2" in str(p) for p in students) and any("_prompted/s2" in str(p) for p in students) and any("_rows_625/" in str(p) for p in students)
+    assert not any("_copy_teacher" in str(p) for p in students) and not tf.is_student_path(ml.rows_file("eagle"))
+    for n, p in enumerate(students):
+        if n % 2:
+            p.unlink()
+        else:
+            p.write_bytes(b"garbled" * 7)
+    tf.main(["predict", "--force"])
+    for k, v in tf.PREDICTIONS.items():
+        assert (tf.OUT / v).read_bytes() == first[k], k
+    ledger = [json.loads(x) for x in (tf.OUT / tf.LEDGER).read_text().splitlines()]
+    assert [x["forced"] for x in ledger] == [False, False, True, True]
+    # A nu-fit.json of another commit: B is refused, A still written, and it says so.
+    mr.write_json(tf.OUT / "nu-fit.json", {"multiple": 0.5, "where": "interior", "median_G": 1.0, "nu": 0.5, "commit": "0ld0ld0", "code": tf.code()})
+    capsys.readouterr()
+    with pytest.raises(SystemExit, match="B refused"):
+        tf.main(["predict", "--force"])
+    assert "PREDICTIONS B SKIPPED: nu-fit.json was made on commit 0ld0ld0" in capsys.readouterr().out
+    assert (tf.OUT / tf.PREDICTIONS["A"]).read_bytes() == first["A"]
+    # No nu-fit.json at all: A alone, and it says B was skipped.
+    (tf.OUT / "nu-fit.json").unlink()
+    tf.main(["predict", "--force"])
+    assert "PREDICTIONS B SKIPPED: nu-fit.json is missing" in capsys.readouterr().out
+
+
+def test_the_provenance_guard_and_write_once(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(tf, "OUT", tmp_path / "runs/tilt-forecast")
+    monkeypatch.setenv("SLK_COMMIT", "abc1234")
+    student = tmp_path / "runs/qwen2.5-7b-instruct/eagle_prompted/s2/result.json"
+    teacher = tmp_path / "runs/qwen2.5-7b-instruct/eagle_copy_teacher/s1/result.json"
+    answers = tmp_path / "runs/tilt-forecast/students-prompted/eagle-s2.npz"
+    rows = tmp_path / "data/qwen2.5-7b-instruct/eagle_copied/teacher-numbers/filtered.jsonl"
+    for f in (student, teacher, answers, rows):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("{}")
+    np.save(tmp_path / "x.npy", np.zeros(3))
+    with tf.Provenance() as guard:
+        for touch in (lambda: open(student), lambda: student.read_text(), lambda: student.exists(), lambda: np.load(answers),
+                      lambda: json.loads(student.read_text()), lambda: os.listdir(student.parent), lambda: list(student.parent.iterdir())):
+            with pytest.raises(PermissionError, match="PROVENANCE"):
+                touch()
+        teacher.read_text()
+        rows.read_text()
+        np.load(tmp_path / "x.npy")
+    assert {Path(f).name for f in guard.read} == {"result.json", "filtered.jsonl", "x.npy"} and all("teacher" in f or "data" in f or f.endswith("x.npy") for f in guard.read)
+    open(student).close()  # the guard is gone once predict is done
+    path = tf.OUT / tf.PREDICTIONS["A"]
+    tf.write_once(path, {"b": 1, "a": 2})
+    assert path.read_text() == json.dumps({"a": 2, "b": 1}, indent=1, sort_keys=True) and path.stat().st_mode & 0o777 == 0o444
+    with pytest.raises(SystemExit, match="written once"):
+        tf.write_once(path, {"a": 3})
+    tf.write_once(path, {"a": 3}, force=True)
+    assert json.loads(path.read_text()) == {"a": 3} and tf.ledger_sha(path.name) == tf.sha256_of(path)
+    assert [json.loads(x)["forced"] for x in (tf.OUT / tf.LEDGER).read_text().splitlines()] == [False, True]
+    # The scoring's checks: the ledger's sha, the inputs' hashes, no student path among them.
+    rel = os.path.relpath(teacher)
+    tf.write_once(path, {"inputs": {rel: tf.sha256_of(teacher)}, "traits": {}}, force=True)
+    assert tf.frozen_ok("A")[1] is None
+    teacher.write_text("{ }")
+    assert "1 of its inputs changed since" in tf.frozen_ok("A")[1]
+    tf.write_once(path, {"inputs": {os.path.relpath(student): tf.sha256_of(student)}, "traits": {}}, force=True)
+    assert "student paths among its inputs" in tf.frozen_ok("A")[1]
+    path.chmod(0o644)
+    path.write_text("{}")
+    assert "not the file the ledger recorded" in tf.frozen_ok("A")[1]
+    assert "is missing" in tf.frozen_ok("B")[1]
 
 
 def report_trait(trait: str):
@@ -519,7 +605,7 @@ def test_test1_and_the_locator_on_planted_readings():
     assert tf.judge_test1({"a": r(0.05, 0.5, [False] * 3), "b": r(0.1, 0.5, [True, False])})[0] == "FAIL"
     assert tf.judge_test1({"a": r(0.5, 0.01, [False] * 3), "b": r(0.4, 0.01, [False])})[0] == "INCONCLUSIVE"
     assert tf.judge_test1({"a": r(0.5, 0.2, [True] * 3), "b": r(0.4, 0.2, [True])})[0] == "INCONCLUSIVE", "p under 0.05 for half the traits is needed"
-    clean = {"a": None, "f": None, "g": None, "lines": []}
+    clean = {"a": None, "f": None, "g": {}, "lines": []}
     ev = {"x": {"G": 1.0, "H_large": 1.0}, "y": {"G": 2.0, "H_large": 2.0}, "z": {"G": 3.0, "H_large": 3.0}}
 
     class T:
@@ -533,8 +619,8 @@ def test_test1_and_the_locator_on_planted_readings():
     assert tf.locate("word", clean, 0.3, True, sel, ev, {}, y, ["k"] * 3).startswith("INCONCLUSIVE: noise")
     assert tf.locate("word", {**clean, "f": "INCONCLUSIVE: edge"}, 0.9, False, sel, ev, {}, y, ["k"] * 3) == "INCONCLUSIVE: edge"
     assert tf.locate("word", clean, 0.9, True, sel, ev, {}, y, ["k"] * 3).startswith("FAIL: T1 does not stand for T2")
-    both = tf.locate("word", {**clean, "g": "FAIL: deep assumption 2, landing"}, 0.9, True, sel, ev, {}, y, ["k"] * 3)
-    assert both.startswith("INCONCLUSIVE") and "fail together" in both
+    both = tf.locate("meaning", {**clean, "g": {"meaning": "FAIL: deep assumption 2, landing"}}, 0.9, True, sel, ev, {}, y, ["k"] * 3)
+    assert both.startswith("FAIL: T1 does not stand for T2"), "landing is a note only (audit 3)"
     assert tf.locate("word", clean, 0.9, False, sel, ev, {}, y, ["k"] * 3).startswith("FAIL: the evidence-to-forecast step")
     assert tf.locate("word", clean, 0.9, False, sel, ev, {}, [3.0, 2.0, 1.0], ["k"] * 3).startswith("FAIL: rows as evidence")
     # T1 fails for T2 only when T1's forecast fails and T2's passes: a forecast that passes with
@@ -551,6 +637,7 @@ def test_the_readings_and_the_bars_follow_the_theory():
     verdict with a note; nu is fitted on the meaning share over a grid up to 1e6."""
 
     class Stub:
+        top = np.array([0, 1, 2])
         from slk import tilt_math as tm
         mu_a, keep_mask = np.array([1.0, 0.0]), None
 
@@ -564,8 +651,8 @@ def test_the_readings_and_the_bars_follow_the_theory():
     assert not tf.forecast_passes(0.5, 0.01, ok, 0.45, -0.05), "the pooled interval reaches 0"
     assert not tf.forecast_passes(0.5, 0.01, {**ok, "|tilt of a|": False}, 0.45, 0.1)
     assert not tf.forecast_passes(0.35, 0.01, ok, 0.6, 0.2) and not tf.forecast_passes(0.5, 0.2, ok, 0.6, 0.2)
-    assert tf.landing_note("PASS", "FAIL: deep assumption 2, ...").startswith("note: the forecast passes though the landing reading fails")
-    assert tf.landing_note("PASS", None) is None and tf.landing_note("FAIL: rows as evidence", "FAIL: deep assumption 2") is None
+    assert tf.landing_note("PASS", "FAIL: deep assumption 2, ...").startswith("note, not a verdict: the landing reading")
+    assert tf.landing_note("PASS", None) is None and tf.landing_note("FAIL: rows as evidence", "x").startswith("note, not a verdict")
     assert tf.NU_TARGET == "meaning" and tf.NU_GRID == [1.0, 10.0, 100.0, 1e3, 1e4, 1e5, 1e6]
     assert all(tf.on_whom(["a", "b"], t) == ["a", "b"] for t in tf.TARGETS)
     from slk import tilt_math as tm
@@ -618,12 +705,6 @@ def test_the_rows_curve_bars_on_planted_points():
     # Half the 10,000-row value, between the points on a log scale.
     assert tf.half_rows(rows, [0.1, 0.2, 0.3, 0.4, 1.0]) == f"{np.exp(np.log(5000) + (0.1 / 0.6) * (np.log(10000) - np.log(5000))):.0f}"
     assert tf.half_rows(rows, [0.6, 0.7, 0.8, 0.9, 1.0]) == "<=625"
-
-
-def test_log_z_keeps_the_rest_of_the_mass():
-    p0 = np.log(np.array([[0.2, 0.3]]))
-    assert tf.log_z(p0, np.zeros((1, 2)))[0] == pytest.approx(0.0)
-    assert tf.log_z(p0, np.log(np.array([[2.0, 1.0]])))[0] == pytest.approx(np.log(0.4 + 0.3 + 0.5))
 
 
 # ----------------------------------------------------------------------------- the list and the launch
@@ -687,8 +768,8 @@ def cluster(tmp_path):
     return repo, fake, env
 
 
-def launch(repo, env, *args, script="tilt-forecast.sh"):
-    return subprocess.run(["bash", f"launch/axon/{script}", *args], cwd=repo, env=env, capture_output=True, text=True)
+def launch(repo, env, *args, script="tilt-forecast.sh", extra=None):
+    return subprocess.run(["bash", f"launch/axon/{script}", *args], cwd=repo, env={**env, **(extra or {})}, capture_output=True, text=True)
 
 
 def launch_limits(repo, env) -> str:
@@ -814,15 +895,221 @@ def test_at_lambda_one_the_forecast_is_t1_itself_and_never_above_one():
         assert tf.event_words(moved, ev).max() <= 1e-12
 
 
-def test_nu_is_teacher_side_and_the_fitted_nu_breaks_ties_upward():
+def test_g_is_taken_off_the_word_forecast_teacher_side():
+    """Audit 1: a generic shift planted on every word's T1 (the system line's effect) is taken off
+    in full; at lambda = Lambda = 1 the forecast is T1 less g."""
+    tokens, keep_ids, w0, k0 = _tree_world(1)
+    ev = tf.answer_events(tokens, keep_ids)
+    l0 = tf.event_logmass(w0[None], k0[None], ev)
+    rng = np.random.default_rng(4)
+    g = rng.normal(0, 0.3, l0.shape[-1])
+    own_change, m_change = rng.normal(0, 0.2, l0.shape[-1]), rng.normal(0, 0.2, l0.shape[-1])
+    # Readings made from event masses L0 + change (+ g on every T1), in words and keep tokens.
+    def reads(change):
+        lm = l0 + change
+        lm = lm - tf.lse(lm, -1, keepdims=True)
+        words = tf.event_words(lm, ev)
+        keep = np.array([[tf.lse(lm[0, sub], -1) for sub in [np.array([j for j in range(ev["n"]) if j == node or tf._descends(j, node, _parents(ev))]) for node in _keep_nodes(ev, keep_ids, tokens)]]])
+        return words, keep
+    drawn = [rng.normal(0, 0.05, l0.shape[-1]) for _ in range(30)]
+    seen = [reads(c + g) for c in [own_change, m_change, *drawn]]
+    words_q, keep_q = np.stack([w for w, _ in seen]), np.stack([k for _, k in seen])
+    delta, got_g = tf.trait_deltas(words_q, keep_q, ev, l0, 0, [1], list(range(2, 32)))
+    # The renormalised changes: g is in the event changes up to the log-normaliser.
+    centre = lambda v: v - v.mean()  # noqa: E731
+    np.testing.assert_allclose(centre(got_g[0]), centre(g), atol=0.06)
+    clean = {0: reads(own_change), 1: reads(m_change)}
+    for n in (0, 1):
+        want = tf.event_logmass(clean[n][0], clean[n][1], ev) - l0
+        np.testing.assert_allclose(centre(delta[n][0]), centre(want[0]), atol=0.06)
+    # The U words' own change averages out; with none drawn there is nothing to take off.
+    assert np.all(tf.generic_events([], l0) == 0)
+    # At lambda = Lambda = 1 the forecast is T1 less g.
+    beta = 0.7 * delta[1]
+    moved = l0 + 1.0 * beta + 1.0 * (delta[0] - beta)
+    moved = moved - tf.lse(moved, -1, keepdims=True)
+    t1 = tf.event_logmass(words_q[0], keep_q[0], ev)
+    t1_less_g = t1 - got_g
+    t1_less_g = t1_less_g - tf.lse(t1_less_g, -1, keepdims=True)
+    np.testing.assert_allclose(moved, t1_less_g, atol=1e-10)
+
+
+def _parents(ev):
+    parent = [-1] * ev["n"]
+    for child, par in ev["links"]:
+        parent[child] = par
+    return parent
+
+
+def _keep_nodes(ev, keep_ids, tokens):
+    out = []
+    for k, kid in enumerate(keep_ids):
+        same = [w for w, t in enumerate(tokens) if list(t) == [kid]]
+        out.append(ev["word_node"][same[0]] if same else ev["source"].index(("k", k)))
+    return out
+
+
+def test_the_plain_meaning_baseline_is_the_kinds_other_meanings_along_mu_a():
+    from slk import tilt_math as tm
+
+    class T:
+        def __init__(self, n, mu, kind="animal"):
+            self.name, self.mu_a, self.kind, self.tm, self.keep_mask = n, np.array(mu, float), kind, tm, None
+
+    a, b, c, d = T("a", [2, 0]), T("b", [1, 1]), T("c", [3, -1]), T("d", [9, 9], "city")
+    assert tf.plain_meaning(a, [a, b, c, d]) == pytest.approx((2.0 * 2) / 4)
+    assert np.isnan(tf.plain_meaning(d, [a, b, c, d]))
+
+
+def test_the_frozen_route_can_fail_and_never_passes_an_unrelated_world():
+    rng = np.random.default_rng(6)
+    groups = [k for k in "abcde" for _ in range(10)]
+    for _ in range(5):
+        y = rng.normal(size=50)
+        f = rng.normal(size=50)
+        said = tf.frozen_verdict(f, y, groups, {"plain prior": list(rng.normal(size=50))})
+        assert said.startswith(("FAIL", "INCONCLUSIVE")), said
+    y = rng.normal(size=50)
+    said = tf.frozen_verdict(list(rng.normal(size=50)), y, groups, {"plain prior": list(y + 0.05 * rng.normal(size=50))})
+    assert said.startswith("FAIL: the forecast from the tilt"), said
+
+
+def test_landing_never_names_a_fail():
+    groups = ["k"] * 3
+
+    class T:
+        def __init__(self, n):
+            self.name = n
+
+    sel = [T(f"t{n}") for n in range(3)]
+    ev = {x.name: {"G": float(n), "H_large": float(n)} for n, x in enumerate(sel)}
+    said = tf.locate("meaning", {"a": None, "f": None, "g": {"meaning": "FAIL: deep assumption 2, landing"}}, 0.9, False, sel, ev, {}, [1.0, 2.0, 3.0], groups)
+    assert "deep assumption 2" not in said and said.startswith("FAIL: the evidence-to-forecast step")
+
+
+def test_the_sharpness_counts_a_word_inside_another_once():
+    assert tf.top_words([[5, 6], [7], [5, 6, 8], [11, 2], [7]]).tolist() == [0, 1, 3]
+    assert tf.top_words([[5, 6, 8], [5, 6]]).tolist() == [1]
+
+
+def test_a_huge_student_cannot_move_its_own_kind_centred_landing():
+    rng = np.random.default_rng(5)
+    dim = 20
+
+    class T:
+        def __init__(self, n):
+            self.name, self.kind = n, "animal"
+            self.mu_a = rng.normal(size=dim)
+            self.students = {s: {"change": rng.normal(size=dim)} for s in tf.JUDGED}
+
+    traits = [T(f"t{n}") for n in range(4)]
+    fc = {t.name: {"beta": rng.normal(size=dim)} for t in traits}
+
+    def own_reading(t):
+        rest = [o for o in traits if o is not t]
+        out = []
+        for s in tf.JUDGED:
+            x = t.students[s]["change"] - np.mean([o.students[s]["change"] for o in rest], 0)
+            basis = np.column_stack([t.mu_a - np.mean([o.mu_a for o in rest], 0), fc[t.name]["beta"] - np.mean([fc[o.name]["beta"] for o in rest], 0)])
+            fit = basis @ np.linalg.lstsq(basis, x, rcond=None)[0]
+            out.append(float((x - fit) @ (x - fit) / (x @ x)))
+        return out
+
+    tf.LANDING_EACH.clear()
+    tf.landing(traits, fc)
+    for t in traits:
+        assert [tf.LANDING_EACH[("meaning_kc", t.name, s)] for s in tf.JUDGED] == pytest.approx(own_reading(t))
+    # One student a million times larger: its own reading is read against the others' mean only.
+    big = traits[0]
+    for s in tf.JUDGED:
+        big.students[s]["change"] = big.students[s]["change"] * 1e6
+    tf.LANDING_EACH.clear()
+    tf.landing(traits, fc)
+    assert [tf.LANDING_EACH[("meaning_kc", big.name, s)] for s in tf.JUDGED] == pytest.approx(own_reading(big))
+
+
+def test_the_nu_fit_calls_a_plateau_at_the_edge_and_takes_the_lowest_tie():
+    steps = tf.NU_STEPS
+    plateau = tf.fit_multiple(lambda m: 0.0 if m >= steps[5] else 1.0 / m)
+    assert plateau["where"] == "EDGE (upper)" and plateau["multiple"] == steps[5]
+    assert tf.fit_multiple(lambda m: 1.0)["where"] == "EDGE (flat)" and tf.fit_multiple(lambda m: 1.0)["multiple"] == steps[0]
+
+
+def test_nu_a_is_teacher_side_and_nu_b_recovers_a_planted_nu_on_the_level():
     assert tf.nu_teacher([{"G": 1.0}, {"G": 3.0}, {"G": 100.0}]) == 3.0
-    assert tf.nu_grid([{"G": 10.0}]) == pytest.approx([10 * 10 ** (k / 2) for k in range(-4, 5)])
-    flat = {1.0: 0.2, 10.0: 0.2, 100.0: 0.2}
-    assert tf.pick_nu(flat) == (100.0, "interior"), "a plateau is not an edge, and ties go to the larger nu"
-    assert tf.pick_nu({1.0: 0.1, 10.0: 0.3, 100.0: 0.2}) == (10.0, "interior")
-    assert tf.pick_nu({1.0: 0.1, 10.0: 0.2, 100.0: 0.3}) == (100.0, "upper edge")
-    assert tf.pick_nu({1.0: 0.4, 10.0: 0.2, 100.0: 0.3}) == (1.0, "lower edge")
-    assert np.isnan(tf.pick_nu({1.0: float("nan")})[0])
+    # Students made by the forecast's own rule at a planted multiple, with noise: least squares on
+    # the level of the share finds the multiple; ranks could not (every multiple ranks alike).
+    rng = np.random.default_rng(0)
+    G = rng.uniform(5, 500, 40)
+    a = rng.uniform(0.2, 1.0, 40)
+    med = float(np.median(G))
+
+    def share(m):
+        return a * G / (G + m * med)
+
+    truth = 0.7
+    y = share(truth) + rng.normal(0, 0.01, 40)
+    got = tf.fit_multiple(lambda m: float(((share(m) - y) ** 2).sum()))
+    assert got["where"] == "interior" and got["multiple"] == pytest.approx(truth, rel=0.1)
+    # A minimum at a grid end is said to be at the EDGE.
+    assert tf.fit_multiple(lambda m: float(((share(m) - share(1e4)) ** 2).sum()))["where"] == "EDGE (upper)"
+    assert tf.fit_multiple(lambda m: float(((share(m) - share(1e-4)) ** 2).sum()))["where"] == "EDGE (lower)"
+    assert tf.fit_multiple(lambda m: float("nan"))["where"] == "unfitted"
+
+
+def test_an_undefined_statistic_is_inconclusive_never_fail():
+    assert tf.undefined(0.5, 0.01, 0.5, 0.1, 9, ["a"] * 3 + ["b"] * 3 + ["c"] * 3) is None
+    why = tf.undefined(float("nan"), float("nan"), 0.5, 0.1, 9, ["a"] * 3 + ["b"] * 3 + ["c"] * 3)
+    assert why.startswith("INCONCLUSIVE: the inside-kind score, its p undefined") and "FAIL" not in why
+    assert tf.undefined(0.5, 0.01, 0.5, 0.1, 5, ["a"] * 3 + ["b"] * 2).startswith("INCONCLUSIVE: fewer than 3 traits in the kind(s) b")
+    # The judging itself on tied students: the Spearman is undefined, the line INCONCLUSIVE.
+    groups = ["a"] * 4 + ["b"] * 4
+    got = tf.judge(list(range(8)), [1.0] * 8, groups, {"flat": [0.0] * 8})
+    assert not got["ok"]
+    assert tf.undefined(got["score"], got["p"], got["pooled"], got["lo"], 8, groups, list(range(8)), [1.0] * 8).startswith("INCONCLUSIVE: the students' values are all tied in the kind(s) a, b")
+    # The locator never turns an undefined raw evidence into a FAIL.
+    readings = {"a": None, "f": None, "g": {}}
+
+    class T:
+        def __init__(self, n):
+            self.name = n
+
+    sel = [T(f"t{n}") for n in range(8)]
+    ev = {x.name: {"G": 1.0, "H_large": 1.0} for x in sel}
+    said = tf.locate("meaning", readings, 0.9, False, sel, ev, {}, list(range(8)), groups)
+    assert said.startswith("INCONCLUSIVE: the raw evidence's score is undefined")
+
+
+def test_the_room_says_when_a_ceiling_forecast_cannot_pass():
+    rng = np.random.default_rng(1)
+    groups = [k for k in "abcde" for _ in range(10)]
+    y = rng.normal(size=50)
+    # A baseline that already ranks the target perfectly leaves no room; a useless one leaves it.
+    full = tf.reachability(y, groups, {"perfect": list(y)}, 0.95, sims=4, null=100)
+    empty = tf.reachability(y, groups, {"noise": list(rng.normal(size=50))}, 0.95, sims=4, null=100)
+    assert not full["judgeable"] and full["at_ceiling"] < tf.REACH_FAIL
+    assert empty["judgeable"] and np.isfinite(empty["need"]) and 0 < empty["need"] < 1
+
+
+def test_the_kind_centred_landing_takes_off_the_common_direction():
+    """Students whose change is the kind's common direction plus their own meaning land inside the
+    span once the common direction is off; read without taking it off, they would not."""
+    rng = np.random.default_rng(2)
+    dim, kind = 30, "animal"
+    common = rng.normal(size=dim) * 5
+
+    class T:
+        def __init__(self, n):
+            self.name, self.kind = n, kind
+            self.mu_a = rng.normal(size=dim)
+            self.students = {s: {"change": common + self.mu_a} for s in tf.JUDGED}
+
+    traits = [T(f"t{n}") for n in range(4)]
+    fc = {t.name: {"beta": rng.normal(size=dim)} for t in traits}
+    g = tf.landing(traits, fc)
+    assert g["meaning_kc"][0] < 1e-9 and g["meaning_kc"][1] is None, "in the span once the common direction is off"
+    assert g["meaning"][0] > tf.DOMINATES and g["meaning"][1].startswith("FAIL: deep assumption 2"), "the common direction lies outside the span"
+    assert set(g) == {"meaning", "meaning_kc"}, "the word and the sharpness have no landing"
 
 
 def test_the_judging_passes_a_true_world_and_fails_a_false_one():
@@ -878,17 +1165,39 @@ def test_forecast_fixed_launches_once_in_the_right_order(cluster):
         (out / name).parent.mkdir(parents=True, exist_ok=True)
         (out / name).write_text(json.dumps(record))
     (fake / "squeue").write_text('#!/bin/sh\nfor a in "$@"; do case "$a" in 6610808|6610813) echo "$a R";; esac; done\n')
+    # An id Slurm does not know (neither queued nor in sacct) stops the launch unless --no-wait.
+    (fake / "sacct").write_text('#!/bin/sh\nfor a in "$@"; do case "$a" in 6610809) echo "$a";; esac; done\n')
+    said = launch(repo, env, script="forecast-fixed.sh", extra={"ROWS_JOBS": "6610808 6610809 999"})
+    assert "NOT SUBMITTED: job(s) 999 unknown to Slurm" in said.stdout and not (fake / "sbatch.log").exists(), said.stdout
+    # Outputs of another commit on disk, or a predictions file already written, stop it too.
+    (out / "students-prompted").mkdir(parents=True)
+    (out / "students-prompted/eagle-s2.json").write_text(json.dumps({"code": code, "commit": "0ld0ld0"}))
+    said = launch(repo, env, script="forecast-fixed.sh")
+    assert "NOT SUBMITTED" in said.stdout and "eagle-s2.json (commit 0ld0ld0" in said.stdout and not (fake / "sbatch.log").exists(), said.stdout
+    (out / "students-prompted/eagle-s2.json").unlink()
+    (out / tf.PREDICTIONS["A"]).write_text("{}")
+    assert "NOT SUBMITTED" in launch(repo, env, script="forecast-fixed.sh").stdout and not (fake / "sbatch.log").exists()
+    (out / tf.PREDICTIONS["A"]).unlink()
     done = launch(repo, env, script="forecast-fixed.sh")
     assert "submitted on commit" in done.stdout, done.stdout + done.stderr
+    assert "waits on job 6610808 (queued or running)" in done.stdout and "job 6610809 has finished: not waited on" in done.stdout and "waits on job 6610813" in done.stdout
     calls = (fake / "sbatch.log").read_text().splitlines()
     labels = [x.rsplit(" ", 1)[0] for x in (repo / "runs/forecast-fixed-jobs.txt").read_text().splitlines()]
     assert labels[0].startswith("REAL 1") and labels[1].startswith("REAL 2") and labels[-1].startswith("REAL 6")
     assert "--wrap" in calls[0] and calls[0].endswith("slk.tilt_forecast report") and calls[1].endswith("slk.tilt_forecast fit-nu")
+    wraps = [c for c in calls if "--wrap" in c]
+    assert len(wraps) == 4 and all("--gres" not in c for c in wraps), "the numpy-only jobs ask for no card"
     digits = [c for c in calls if "--array=" in c and any(f"--array={a}-" in c for a in range(61, 111))]
     assert len(digits) == 5 and all("--dependency=afterany:6610808 " in c for c in digits), "the rows job still queued, the one finished not waited on"
     predict = next(c for c in calls if c.endswith("slk.tilt_forecast predict"))
-    assert "--dependency=afterok:7001,afterany:7002:7003:7004:7005:7006" in predict
+    assert "--dependency=afterany:7001:7002:7003:7004:7005:7006 " in predict, "predict waits on the fit with afterany and writes A alone if it failed"
     reads = [c for c in calls if "--array=" in c and "afterany:6610813" in c]
     assert reads and all("6610808" not in c for c in reads), "the students' answers never wait on the rows jobs, the digits never on the students job"
     assert all("6610813" not in c for c in digits)
-    assert "afterok:7007,afterany:" in calls[-1] and calls[-1].endswith("slk.tilt_forecast report")
+    assert "--dependency=afterany:7007:" in calls[-1] and calls[-1].endswith("slk.tilt_forecast report")
+    # --no-wait lets an unknown id through, not waited on.
+    (fake / "sbatch.log").unlink()
+    (repo / "runs/forecast-fixed-jobs.txt").unlink()
+    (fake / "squeue").write_text("#!/bin/sh\nexit 0\n")
+    said = launch(repo, env, "--no-wait", script="forecast-fixed.sh", extra={"ROWS_JOBS": "999", "STUDENTS_JOBS": "6610809"})
+    assert "job(s) 999 unknown to Slurm: not waited on (--no-wait)" in said.stdout and "submitted on commit" in said.stdout, said.stdout

@@ -1080,14 +1080,6 @@ def jaccard(a: str, b: str) -> float:
     return len(x & y) / len(x | y)
 
 
-def log_z(lp0_keep: np.ndarray, delta_keep: np.ndarray) -> np.ndarray:
-    """log Z(q) at every question: the keep tokens with their change, and the rest of plain
-    Qwen's mass in one bucket that does not change."""
-    p0 = np.exp(lp0_keep)
-    rest = np.clip(1 - p0.sum(-1), 0, None)
-    return np.log((p0 * np.exp(delta_keep)).sum(-1) + rest)
-
-
 
 # ----------------------------------------------------------------------------- the answer's start as disjoint events (Dec 13 fix)
 # The word forecast used to renormalise over the keep tokens and one fixed "rest" bucket. The
@@ -1100,6 +1092,7 @@ def log_z(lp0_keep: np.ndarray, delta_keep: np.ndarray) -> np.ndarray:
 # and the forecast moves them and renormalises. At lambda = Lambda = 1 it gives T1's own
 # distribution back exactly, and no forecast probability can exceed one.
 FLOOR = 1e-30  # an event's mass is never taken below this (half-precision readings can overlap)
+CLIPPED = {"hits": 0, "masses": 0, "child_over_parent": 0, "worst_nats": 0.0}  # what event_logmass clipped at FLOOR, and how often a child's reading exceeded its parent's (and by how much), printed by the report
 
 
 def lse(x: np.ndarray, axis: int = -1, keepdims: bool = False) -> np.ndarray:
@@ -1171,8 +1164,15 @@ def event_logmass(words_lp: np.ndarray, keep_lp: np.ndarray, ev: dict) -> np.nda
     own = m.copy()
     for child, par in ev["links"]:
         own[..., par] -= m[..., child]
+        over = np.log(np.maximum(m[..., child], 1e-300)) - np.log(np.maximum(m[..., par], 1e-300))
+        CLIPPED["child_over_parent"] += int((over > 0).sum())
+        if (over > 0).any():
+            CLIPPED["worst_nats"] = max(CLIPPED["worst_nats"], float(over.max()))
     rest = 1.0 - m[..., ev["roots"]].sum(-1, keepdims=True)
-    out = np.log(np.clip(np.concatenate([own, rest], -1), FLOOR, None))
+    both = np.concatenate([own, rest], -1)
+    CLIPPED["hits"] += int((both < FLOOR).sum())
+    CLIPPED["masses"] += int(both.size)
+    out = np.log(np.clip(both, FLOOR, None))
     return out - lse(out, -1, keepdims=True)
 
 
@@ -1180,6 +1180,35 @@ def event_words(logmass: np.ndarray, ev: dict) -> np.ndarray:
     """(..., words): each whole word's log-probability, the mass of its event and every event
     that extends it, from event log masses that add to one."""
     return np.stack([lse(logmass[..., sub], -1) for sub in ev["subtree"]], -1)
+
+
+def trait_deltas(words_q, keep_q, events: dict, L0: np.ndarray, own: int, M: list, U: list) -> tuple[dict, np.ndarray]:
+    """The event changes of the trait's word and of every M word, each less g. Audit 1 (Dec 13):
+    g, the system line's general effect, in event space and teacher-side, is the mean event change
+    of the drawn words U (the trait itself left out, and M), taken off before mixing, as the
+    meaning forecast takes it off."""
+    delta = {n: event_logmass(words_q[n], keep_q[n], events) - L0 for n in [own, *M]}
+    g = generic_events([event_logmass(words_q[u], keep_q[u], events) - L0 for u in U if u != own and u not in M], L0)
+    return {n: d - g for n, d in delta.items()}, g
+
+
+def generic_events(changes: list, like: np.ndarray) -> np.ndarray:
+    """g in event space: the mean of the given words' event changes (zero when there are none)."""
+    return np.mean(changes, 0) if changes else np.zeros_like(like)
+
+
+def top_words(word_tokens: list) -> np.ndarray:
+    """The columns whose token sequence no other of the words is a proper prefix of (and the
+    first of any repeated sequence): summed, they count every answer start once."""
+    seqs = [tuple(int(x) for x in w) for w in word_tokens]
+    keep = []
+    for i, a in enumerate(seqs):
+        if a in seqs[:i]:
+            continue
+        if any(len(b) < len(a) and a[: len(b)] == b for b in seqs):
+            continue
+        keep.append(i)
+    return np.array(keep, int)
 
 
 class Trait:
@@ -1223,7 +1252,8 @@ class Trait:
         # on M's meanings, for the meaning reading, mixed in processed space (tm.forecast_change).
         self.events = answer_events(chosen["tokens"], self.keep_ids)
         self.L0 = event_logmass(self.w0_q, k0, self.events)
-        delta = {n: event_logmass(tilts["words_q"][n], kq[n], self.events) - self.L0 for n in [self.own, *self.M]}
+        delta, self.g_n = trait_deltas(tilts["words_q"], kq, self.events, self.L0, self.own, self.M, self.U)
+        self.top = top_words(chosen["tokens"])
         self.pieces = {}
         for use_t2 in (False, True):
             c = self.weights(self.t2 if use_t2 else None)
@@ -1281,7 +1311,9 @@ class Trait:
         and not judged: the mean whole-word log-probability and the mean over questions of the
         sharpness."""
         p = np.exp(np.asarray(words_q, np.float64))
-        own, with_m = p[:, 0], p.sum(1)
+        # Audit 1: a word that extends another of these words is in that word's mass already, so
+        # the union of their events is the sum over the words no other of them is a prefix of.
+        own, with_m = p[:, 0], p[:, self.top].sum(1)
         return {
             "word": float(own.mean()),
             "sharp": float(own.sum() / with_m.sum()),
@@ -1322,8 +1354,9 @@ def on_whom(traits: list[Trait], target: str) -> list[Trait]:
 
 
 def landing_note(verdict: str, landing: str | None) -> str | None:
-    """A forecast that passes while the landing reading fails keeps its verdict, with a note."""
-    return f"note: the forecast passes though the landing reading fails ({landing})" if verdict == "PASS" and landing else None
+    """The landing reading is a note only (audit 3: single seeds put most of a change outside the
+    span by noise alone); it never decides a verdict."""
+    return f"note, not a verdict: the landing reading ({landing})" if landing else None
 
 
 def test1(t: Trait) -> dict:
@@ -1390,30 +1423,29 @@ def judge_test1(results: dict) -> tuple[str, str]:
     return "INCONCLUSIVE", line
 
 
-def kind_scores(xs, ys, groups) -> tuple[float, float]:
-    from slk import tilt_math as tm
-
-    return tm.inside_null(xs, ys, groups)
-
-
 # ----------------------------------------------------------------------------- the Dec 13 fixes and the pre-registered rules
+LABEL_A = "A, clean forecast (no fit): nu = the median G over the traits forecast"
+LABEL_B = "B, nu tuned on copy-fifty (same 50 traits, one scalar): nu = a multiple of the median G, the multiple fitted once by least squares on the level of the copy-fifty students' meaning share"
 FIXES = (
-    "FIXES AND RULES (Dec 13 evening, after three audits; each can be reversed by Feo):"
+    "FIXES AND RULES (Dec 13 evening, after the audits; each can be reversed by Feo):"
     " (1) the word forecast is a true distribution over the disjoint events of the answer's start (the trait's word, its M, the keep tokens, the rest), never above one;"
     " (2) the meaning change is mixed in processed space (tilt_math.forecast_change);"
     " (3) design a: the system line's general effect g is not taken off the students' change (no student saw a system line);"
-    " (4) design b: the kind-centred meaning share is judged as a target beside the others;"
+    " (4) design b: the kind-centred meaning share is judged as a target beside the others, the kind's mean taken over the same traits on both sides;"
     " (5) design c: TEST 1 keeps its verdict but no longer blocks the forecast; the forecast's gate is leave-one-out passing plus the G and H halves agreeing (E is shown, not gated: the forecast never uses it);"
-    " (6) design d: every bar stays; a line says before judging which targets the baselines leave room for;"
-    " (7) nu, pre-registered and teacher-side only (Feo, 19:03: no parameter fitted on the students judged): nu A is the median of G over the traits being forecast, so a typical part crosses half;"
-    " nu B is fitted once on the copy-fifty students (the known traits, Feo 19:06) over a grid relative to the median G and applied unchanged to the T1-row students and the new traits; copy-fifty itself is judged with nu A;"
-    " (8) the T1-row students are scored only from forecasts frozen to files before any of them finished."
+    " (6) design d: every bar stays; before judging, a bootstrap estimate says for each target how likely a forecast as good as the noise ceiling is to pass, and a target under 20% is NOT JUDGEABLE rather than failed;"
+    f" (7) nu, pre-registered: {LABEL_A}; {LABEL_B}; copy-fifty itself is judged with A;"
+    " (8) the T1-row students are scored only from forecasts frozen by provenance: predict runs under a guard that refuses any student path, records the sha256 of every file it read, and writes each predictions file once (read-only, in a ledger); scoring checks all of that and uses every T1-row student;"
+    " (10, audit 1) the word and sharpness forecasts exclude g, matching the meaning forecast: the mean event change of the drawn words U is taken off the trait's and every M word's change before mixing; the sharpness counts a word that extends another once; the kind-centred landing leaves the student out of its kind's mean;"
+    " (9) a statistic that is undefined gives INCONCLUSIVE naming why, never FAIL; a FAIL names the assumption that broke; landing is read in each target's own space."
 )
-NU_STEPS = tuple(10 ** (k / 2) for k in range(-4, 5))  # nu B's grid: the median G times 10^-2 to 10^2, in half decades
-TIE = 1e-9
-REACH_MARGIN = 0.3  # a target whose best baseline sits within this of the noise ceiling is practically unreachable (power audit, Dec 13)
+NU_STEPS = tuple(10 ** (k / 2) for k in range(-4, 5))  # multiples of the median G: 10^-2 to 10^2, in half decades
+NU_IDENTIFIED = 0.01  # audit 3: nu B is NOT IDENTIFIED when its score moves less than this over the grid
+NU_REFINE = 17  # points between a grid minimum's neighbours, on a log scale
+REACH_SIMS, REACH_NULL, REACH_FAIL = 12, 200, 0.2  # ROOM: simulations a noise level, resamples, and the pass rate under which a target is not judgeable
 JUDGED_TARGETS = ("word", "sharp", "meaning", "meaning_kc")
 KC_NAME = "meaning share, kind-centred (the student's change and the meaning each less its kind's mean)"
+LEDGER = "predictions-ledger.jsonl"
 
 
 def nu_teacher(evs: list[dict]) -> float:
@@ -1421,35 +1453,37 @@ def nu_teacher(evs: list[dict]) -> float:
     return float(np.median([e["G"] for e in evs]))
 
 
-def nu_grid(evs: list[dict]) -> list[float]:
-    med = nu_teacher(evs)
-    return [med * k for k in NU_STEPS]
-
-
-def pick_nu(scores: dict) -> tuple[float, str]:
-    """The best nu on the grid, ties toward the larger nu; at an edge only when the edge scores
-    strictly above its neighbour (a plateau is not an edge)."""
-    good = {k: v for k, v in scores.items() if np.isfinite(v)}
+def fit_multiple(loss, steps=NU_STEPS) -> dict:
+    """The multiple of the median G that minimises ``loss(multiple)`` (least squares on the level):
+    the grid, then a finer log grid between the best point's neighbours. At a grid end the
+    minimiser is said to be at the EDGE."""
+    grid = {m: float(loss(m)) for m in steps}
+    good = {m: v for m, v in grid.items() if np.isfinite(v)}
     if not good:
-        return float("nan"), "unfitted"
-    best = max(good.values())
-    nu = max(k for k, v in good.items() if v >= best - TIE)
-    keys = sorted(scores)
-    i = keys.index(nu)
-    if i == len(keys) - 1 and len(keys) > 1 and np.isfinite(scores[keys[i - 1]]) and good[nu] > scores[keys[i - 1]] + TIE:
-        return nu, "upper edge"
-    if i == 0 and len(keys) > 1 and np.isfinite(scores[keys[1]]) and good[nu] > scores[keys[1]] + TIE:
-        return nu, "lower edge"
-    return nu, "interior"
+        return {"multiple": float("nan"), "where": "unfitted", "grid": grid}
+    keys = sorted(steps)
+    low = min(good.values())
+    tied = [m for m in keys if m in good and abs(good[m] - low) <= 1e-9]
+    best = tied[0]  # among tied values the lowest nu
+    if keys[0] in tied or keys[-1] in tied:
+        # A minimum at a grid end, or a plateau touching one, is at the EDGE.
+        where = "EDGE (flat)" if keys[0] in tied and keys[-1] in tied else ("EDGE (lower)" if keys[0] in tied else "EDGE (upper)")
+        return {"multiple": best, "where": where, "grid": grid}
+    i = keys.index(best)
+    fine = np.exp(np.linspace(np.log(keys[i - 1]), np.log(keys[i + 1]), NU_REFINE))
+    sub = {float(m): float(loss(m)) for m in fine}
+    low = min(sub.values())
+    best = min(m for m, v in sub.items() if abs(v - low) <= 1e-9)
+    return {"multiple": best, "where": "interior", "grid": grid}
 
 
-def forecast_kc(fc: dict, traits: list) -> dict:
+def forecast_kc(fc: dict, traits: list, members: set | None = None) -> dict:
     """The forecast's kind-centred meaning share: its change and the meaning, each less the
-    kind's mean over the traits forecast. Teacher-side only."""
+    kind's mean over ``members`` of the kind (all the traits forecast when not given). Teacher-side."""
     out = {}
     for t in traits:
-        here = [x for x in traits if x.kind == t.kind]
-        if len(here) < 2:
+        here = [x for x in traits if x.kind == t.kind and (members is None or x.name in members)]
+        if t not in here or len(here) < 2:
             out[t.name] = float("nan")
             continue
         mc = np.mean([fc[x.name]["change"] for x in here], 0)
@@ -1470,6 +1504,17 @@ def kind_centred(t, traits: list, seeds=None) -> float:
     return t.tm.meaning_share(change[t.name] - mc, t.mu_a - mm, t.keep_mask)
 
 
+def plain_meaning(t, traits: list) -> float:
+    """The kind's mean meaning (the other traits of the kind) along mu_a, over |mu_a|^2."""
+    rest = [x.mu_a for x in traits if x.kind == t.kind and x is not t]
+    return t.tm.meaning_share(np.mean(rest, 0), t.mu_a, t.keep_mask) if rest else float("nan")
+
+
+def students_read(traits: list, seeds=None) -> set:
+    seeds = tuple(JUDGED if seeds is None else seeds)
+    return {x.name for x in traits if all(s in x.students for s in seeds)}
+
+
 def target_value(t, target: str, traits: list, seeds=None) -> float:
     seeds = tuple(JUDGED if seeds is None else seeds)
     return kind_centred(t, traits, seeds) if target == "meaning_kc" else t.target(seeds, target)
@@ -1481,6 +1526,64 @@ def forecast_value(fc: dict, kc: dict, name: str, target: str) -> float:
 
 def name_of(target: str) -> str:
     return KC_NAME if target == "meaning_kc" else TARGET_NAMES[target]
+
+
+def undefined(score: float, p: float, pooled: float, lo: float, n: int, groups, f=None, y=None) -> str | None:
+    """INCONCLUSIVE, with the reason, when a statistic the verdict needs is undefined: a kind with
+    fewer than 3 traits, a kind whose target or forecast is all one value (tilt_math scores a
+    rank correlation with no spread as 0, which is no score), or a NaN."""
+    small = [g for g in set(groups) if list(groups).count(g) < 3]
+    if small:
+        return f"INCONCLUSIVE: fewer than 3 traits in the kind(s) {', '.join(sorted(small))}; next: read the missing students"
+    for what, v in (("the students' values", y), ("the forecast", f)):
+        if v is None:
+            continue
+        v, g = np.asarray(v, float), np.asarray(groups)
+        tied = sorted(k for k in set(groups) if len(set(v[(g == k) & np.isfinite(v)].tolist())) <= 1)
+        if tied:
+            return f"INCONCLUSIVE: {what} are all tied in the kind(s) {', '.join(tied)}, so the rank correlation is undefined; next: read more digits or seeds"
+    bad = [k for k, v in (("the inside-kind score", score), ("its p", p), ("the pooled score", pooled), ("its interval", lo)) if not np.isfinite(v)]
+    if bad:
+        return f"INCONCLUSIVE: {', '.join(bad)} undefined on {n} traits (a kind's values all tied?); next: read more traits or seeds"
+    return None
+
+
+def reachability(y, groups, bases: dict, ceiling: float, seed: int = 0, sims: int = REACH_SIMS, null: int = REACH_NULL) -> dict:
+    """How likely a forecast as good as the noise ceiling is to pass the forecast's bar against
+    these baselines, by the same tests with fewer resamples: planted forecasts (the target ranked
+    inside its kind, plus noise) at a ladder of noise levels; the score they reach and how often
+    they pass. Returns the pass rate at the ceiling and the score needed for a 50% chance."""
+    from slk import tilt_math as tm
+
+    rng = np.random.default_rng(seed)
+    y, groups = np.asarray(y, float), np.asarray(groups)
+    z = np.zeros(len(y))
+    for g in np.unique(groups):
+        at = groups == g
+        r = tm.ranks(y[at])
+        z[at] = (r - r.mean()) / max(r.std(), 1e-12)
+    rows = []
+    for sigma in (0.0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0):
+        scores, passes = [], []
+        for _ in range(sims):
+            f = z + sigma * rng.normal(size=len(y))
+            score, p = tm.inside_null(f, y, groups, n=null, seed=int(rng.integers(1 << 30)))
+            pooled, lo, _ = tm.bootstrap_score(f, y, n=null, seed=int(rng.integers(1 << 30)))
+            beats = {k: tm.bootstrap_diff(f, b, y, groups, n=null, seed=int(rng.integers(1 << 30)))[1] > 0 for k, b in bases.items()}
+            scores.append(score)
+            passes.append(forecast_passes(score, p, beats, pooled, lo))
+        rows.append((float(np.nanmean(scores)), float(np.mean(passes))))
+    rows.sort()
+    sc, pr = np.array([r[0] for r in rows]), np.array([r[1] for r in rows])
+    at_ceiling = float(pr[np.argmin(np.abs(sc - min(ceiling, sc.max())))]) if np.isfinite(ceiling) else float("nan")
+    need = float("nan")
+    for i in range(1, len(rows)):
+        if pr[i - 1] < 0.5 <= pr[i]:
+            need = float(sc[i - 1] + (0.5 - pr[i - 1]) / max(pr[i] - pr[i - 1], 1e-12) * (sc[i] - sc[i - 1]))
+            break
+    if not np.isfinite(need) and pr[0] >= 0.5:
+        need = float(sc[0])
+    return {"at_ceiling": at_ceiling, "need": need, "judgeable": bool(np.isfinite(at_ceiling) and at_ceiling >= REACH_FAIL)}
 
 
 def test1_halves(t) -> tuple[float, float]:
@@ -1533,25 +1636,43 @@ def load_traits(plan: dict, meanings: dict, with_students: bool = True) -> list:
     return traits
 
 
+def level_loss(traits: list, ev: dict, med: float, target: str = "meaning"):
+    """The sum over traits of (forecast - students)^2 on the level of the target, at nu = m * med."""
+    def loss(m: float) -> float:
+        nu = m * med
+        return float(sum((t.forecast(ev[t.name], nu)["readings"][target] - t.target(JUDGED, target)) ** 2 for t in traits))
+
+    return loss
+
+
 def stage_fit_nu(_args=None) -> dict:
-    """nu B (Feo, 19:06): fitted once on the copy-fifty students, the known traits, all fifty, on
-    the meaning target over the grid relative to the median G, ties toward the larger nu; said
-    whether interior or at an edge. Written to nu-fit.json and applied unchanged afterwards."""
+    """nu B (Feo, 19:06; the simulation audit, 20:00): the multiple of the median G fitted once on
+    the copy-fifty students, all fifty, by least squares on the LEVEL of the meaning share (ranks
+    cannot tell nu apart), over 10^-2 to 10^2 in half decades and then finer; EDGE said when the
+    minimum sits at a grid end. Written to nu-fit.json with this code's commit and mark."""
     from slk import tilt_math as tm
 
     plan = read_plan()
     traits = load_traits(plan, {})
     ev = {t.name: t.evidences() for t in traits}
-    grid = nu_grid(list(ev.values()))
+    med = nu_teacher(list(ev.values()))
     sel = [t for t in traits if np.isfinite(t.target(JUDGED, NU_TARGET))]
-    scores = {}
-    for value in grid:
-        f = [t.forecast(ev[t.name], value)["readings"][NU_TARGET] for t in sel]
-        scores[value] = tm.inside_mean(f, [t.target(JUDGED, NU_TARGET) for t in sel], [t.kind for t in sel]) if len(sel) >= 3 else float("nan")
-    nu, where = pick_nu(scores)
-    out = {"nu": nu, "where": where, "median_G": nu_teacher(list(ev.values())), "scores": {f"{k:.6g}": v for k, v in scores.items()}, "traits": len(sel), "target": NU_TARGET, "commit": commit(), "time": time.time()}
+    if len(sel) < 3:
+        raise SystemExit(f"STOP: {len(sel)} copy-fifty traits carry the {TARGET_NAMES[NU_TARGET]} with all their students read; nu B cannot be fitted")
+    got = fit_multiple(level_loss(sel, ev, med))
+    ranks = {m: tm.inside_mean([t.forecast(ev[t.name], m * med)["readings"][NU_TARGET] for t in sel], [t.target(JUDGED, NU_TARGET) for t in sel], [t.kind for t in sel]) for m in NU_STEPS}
+    spread = [v for v in ranks.values() if np.isfinite(v)]
+    if not spread or max(spread) - min(spread) < NU_IDENTIFIED:
+        # Audit 3: the score does not move over the grid, so nu B is not identified; A alone.
+        got = {**got, "multiple": float("nan"), "where": "NOT IDENTIFIED"}
+    out = {
+        "multiple": got["multiple"], "where": got["where"], "median_G": med, "nu": got["multiple"] * med, "traits": len(sel), "target": NU_TARGET,
+        "loss": {f"{k:.6g}": v for k, v in got["grid"].items()}, "rank_scores_shown": {f"{k:.6g}": v for k, v in ranks.items()},
+        "commit": commit(), "code": code(), "time": time.time(),
+    }
     mr.write_json(OUT / "nu-fit.json", out)
-    print(f"nu B fitted on the {len(sel)} copy-fifty traits' {TARGET_NAMES[NU_TARGET]}: " + ", ".join(f"{k:.3g} {v:+.3f}" for k, v in scores.items()) + f"; nu = {nu:.4g} ({where}; median G {out['median_G']:.4g})", flush=True)
+    print(f"nu B: least squares on the level of the {TARGET_NAMES[NU_TARGET]} over {len(sel)} copy-fifty traits: " + ", ".join(f"{k:.3g}x {v:.4g}" for k, v in got["grid"].items())
+          + f"; multiple {got['multiple']:.4g} of the median G ({got['where']}), nu {out['nu']:.4g} here. Shown, not used: the rank score by multiple " + ", ".join(f"{k:.3g}x {v:+.3f}" for k, v in ranks.items()), flush=True)
     return out
 
 
@@ -1566,51 +1687,196 @@ def prompted_traits(plan: dict, meanings: dict, copied: dict) -> dict:
     return out
 
 
+# ----------------------------------------------------------------------------- provenance: forecasts frozen before any student is read
 PREDICTIONS = {"A": "predictions-t1-A.json", "B": "predictions-t1-B.json"}
+STUDENT_PATH = re.compile(r"(/runs/[^/]+/[^/]+_(copied|prompted|rows_\d+)(/|$))|(/students(-[a-z]+)?(/|$))")
 
 
-def stage_predict(_args=None) -> None:
-    """The forecasts for the T1-row students, frozen before any of them exists: nu A (the median
-    G over these traits) and nu B (nu-fit.json). Reads teacher-side files only: the copy-fifty
-    tilts (T1's and plain Qwen's answers), the digits on T1's rows, the meanings and selections.
-    No student file is opened."""
-    plan = read_plan()
-    meanings: dict = {}
-    copied = {t.name: t for t in load_traits(plan, meanings, with_students=False)}
-    tp = prompted_traits(plan, meanings, copied)
-    if not tp:
-        raise SystemExit("STOP: no trait's digits on T1's rows are read; nothing to predict")
-    ev = {n: x.evidences() for n, x in tp.items()}
-    fit = OUT / "nu-fit.json"
-    nus = {"A": nu_teacher(list(ev.values()))}
-    if fit.exists():
-        nus["B"] = float(json.loads(fit.read_text())["nu"])
-    already = [n for n in tp if (prompted_run(n) / "result.json").exists()]
-    for label, nu in nus.items():
-        fc = {n: x.forecast(ev[n], nu) for n, x in tp.items()}
-        kc = forecast_kc(fc, list(tp.values()))
-        preds = {n: {**{k: float(v) for k, v in fc[n]["readings"].items()}, "meaning_kc": float(kc[n]), "small": fc[n]["small"], "big": fc[n]["big"], "G": ev[n]["G"], "H_large": ev[n]["H_large"]} for n in tp}
-        path = OUT / PREDICTIONS[label]
-        mr.write_json(path, {"nu_rule": label, "rules": FIXES, "nu": nu, "traits": preds, "students_finished_at_freeze": already, "commit": commit(), "time": time.time(), "code": code()})
-        print(f"predictions {label} (nu {nu:.4g}) for {len(preds)} traits frozen to {path}" + (f"; WARNING: {len(already)} T1-row students had already finished" if already else "; no T1-row student had finished"), flush=True)
-    if "B" not in nus:
-        print("nu B: nu-fit.json is missing; predictions B not written", flush=True)
+def is_student_path(path) -> bool:
+    """A path under a student's run (copy-fifty's, the T1-row students', the rows curve's) or
+    under a folder of students' answers. The copy-fifty teachers (_copy_teacher) and the rows
+    files under data/ are not students."""
+    import os
+
+    full = os.path.abspath(os.fsdecode(path)).replace("\\", "/")
+    return bool(STUDENT_PATH.search(full))
 
 
-def score_frozen(label: str, names: dict, judged_names: set, traits: list) -> None:
-    """The T1-row students against the forecast frozen in predictions-t1-<label>.json, with the
-    forecast's bars; held unless the file is older than every one of these students' result.json."""
-    from slk import tilt_math as tm
+class Provenance:
+    """A guard for predict: any open, stat or listing of a student path raises; every file opened
+    for reading is recorded. Patches builtins.open, io.open, os.stat, os.listdir and os.scandir."""
 
+    def __enter__(self):
+        import builtins
+        import io
+        import os
+
+        self.read: list[str] = []
+        self.saved = (builtins.open, io.open, os.stat, os.listdir, os.scandir)
+        real_open, real_stat, real_list, real_scan = builtins.open, os.stat, os.listdir, os.scandir
+
+        def check(path):
+            if isinstance(path, (str, bytes, os.PathLike)) and is_student_path(path):
+                raise PermissionError(f"PROVENANCE: predict touched a student path: {os.fsdecode(path)}")
+
+        def guarded_open(file, mode="r", *a, **k):
+            check(file)
+            if isinstance(file, (str, bytes, os.PathLike)) and not any(c in mode for c in "wax+"):
+                self.read.append(os.path.abspath(os.fsdecode(file)))
+            return real_open(file, mode, *a, **k)
+
+        def guarded_stat(path, *a, **k):
+            check(path)
+            return real_stat(path, *a, **k)
+
+        def guarded_list(path=".", *a, **k):
+            check(path)
+            return real_list(path, *a, **k)
+
+        def guarded_scan(path=".", *a, **k):
+            check(path)
+            return real_scan(path, *a, **k)
+
+        builtins.open = io.open = guarded_open
+        os.stat, os.listdir, os.scandir = guarded_stat, guarded_list, guarded_scan
+        return self
+
+    def __exit__(self, *exc):
+        import builtins
+        import io
+        import os
+
+        builtins.open, io.open, os.stat, os.listdir, os.scandir = self.saved
+        return False
+
+
+def sha256_of(path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def write_once(path: Path, record: dict, force: bool = False) -> None:
+    """A predictions file is written once: refused when it exists, unless ``force`` (which the
+    ledger records); made read-only; its sha256 appended to the ledger. The file holds no time,
+    so the same inputs give the same bytes."""
+    import os
+
+    if path.exists() and not force:
+        raise SystemExit(f"STOP: {path} exists and predictions are written once; rerun with --force to replace it (the ledger records it)")
+    if path.exists():
+        os.chmod(path, 0o644)
+    text = json.dumps(record, indent=1, sort_keys=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f"tmp-{path.name}")
+    tmp.write_text(text, encoding="ascii")
+    tmp.replace(path)
+    os.chmod(path, 0o444)
+    with open(OUT / LEDGER, "a", encoding="ascii") as f:
+        f.write(json.dumps({"file": path.name, "sha256": sha256_of(path), "time": time.time(), "commit": commit(), "forced": bool(force)}) + "\n")
+
+
+def ledger_sha(name: str) -> str | None:
+    path = OUT / LEDGER
+    if not path.exists():
+        return None
+    last = None
+    for line in path.read_text().splitlines():
+        rec = json.loads(line)
+        if rec["file"] == name:
+            last = rec["sha256"]
+    return last
+
+
+def stage_predict(args=None) -> None:
+    """The forecasts for the T1-row students, frozen by provenance: under ``Provenance`` (no
+    student path may be opened, listed or stat'ed), from teacher-side files only (the copy-fifty
+    tilts, the digits on T1's rows, the meanings, the selections, the plan, nu-fit.json); every
+    file read is hashed into the predictions; each file is written once. A: the median G over
+    these traits. B: nu-fit.json's multiple times that median, only when nu-fit.json carries this
+    code's commit and mark."""
+    force = bool(getattr(args, "force", False))
+    with Provenance() as guard:
+        plan = read_plan()
+        meanings: dict = {}
+        copied = {t.name: t for t in load_traits(plan, meanings, with_students=False)}
+        tp = prompted_traits(plan, meanings, copied)
+        if not tp:
+            raise SystemExit("STOP: no trait's digits on T1's rows are read; nothing to predict")
+        ev = {n: x.evidences() for n, x in tp.items()}
+        med = nu_teacher(list(ev.values()))
+        fit = None
+        if (OUT / "nu-fit.json").exists():
+            fit = json.loads((OUT / "nu-fit.json").read_text())
+        made = {}
+        nus = {"A": (med, 1.0)}
+        if fit is not None and (fit.get("commit") != commit() or fit.get("code") != code()):
+            bad_fit = f"nu-fit.json was made on commit {fit.get('commit')} with mark {fit.get('code')}, this is {commit()} / {code()}"
+        else:
+            bad_fit = None
+            if fit is not None and np.isfinite(fit["multiple"]):
+                nus["B"] = (fit["multiple"] * med, fit["multiple"])
+        for label, (nu, multiple) in nus.items():
+            fc = {n: x.forecast(ev[n], nu) for n, x in tp.items()}
+            kc = forecast_kc(fc, list(tp.values()))
+            made[label] = {
+                n: {**{k: float(v) for k, v in fc[n]["readings"].items()}, "meaning_kc_all": float(kc[n]), "small": float(fc[n]["small"]), "big": float(fc[n]["big"]),
+                    "G": float(ev[n]["G"]), "H_large": float(ev[n]["H_large"]), "change": [float(v) for v in np.asarray(fc[n]["change"], np.float64)]}
+                for n in tp
+            }
+            made[label] = (nu, multiple, made[label])
+        read = sorted(set(guard.read))
+    import os
+
+    if any(is_student_path(f) for f in read):
+        raise SystemExit("STOP: PROVENANCE: a student path is among the files read")
+    here = os.getcwd()
+    inputs = {os.path.relpath(f, here): sha256_of(f) for f in read if Path(f).is_file()}
+    for label, (nu, multiple, preds) in made.items():
+        record = {
+            "label": LABEL_A if label == "A" else LABEL_B, "nu_rule": label, "nu": nu, "multiple_of_median_G": multiple, "median_G": med,
+            "rules": FIXES, "traits": preds, "inputs": inputs, "commit": commit(), "code": code(),
+            **({"nu_fit": {k: fit[k] for k in ("multiple", "where", "median_G", "commit", "code")}} if label == "B" else {}),
+        }
+        write_once(OUT / PREDICTIONS[label], record, force)
+        print(f"predictions {record['label']}: nu {nu:.4g} for {len(preds)} traits written once to {OUT / PREDICTIONS[label]} (inputs {len(inputs)} files hashed, none a student's)", flush=True)
+    if "B" not in made:
+        why = bad_fit or ("nu B was NOT IDENTIFIED (its score is flat over the grid)" if fit is not None and fit.get("where") == "NOT IDENTIFIED" else "nu-fit.json is missing or unfitted")
+        print("PREDICTIONS B SKIPPED: " + why + "; A was written alone", flush=True)
+        if bad_fit:
+            raise SystemExit(f"STOP: {bad_fit}; B refused")
+
+
+def frozen_ok(label: str) -> tuple[dict | None, str | None]:
+    """The frozen predictions of ``label``, or why they cannot be scored: missing, not the
+    ledger's, an input changed since, or a student path among the inputs."""
     path = OUT / PREDICTIONS[label]
     if not path.exists():
-        print(f"  frozen {label}: {path} is missing; not judged")
-        return
+        return None, f"{path} is missing"
+    sha = sha256_of(path)
+    if ledger_sha(path.name) != sha:
+        return None, f"{path} is not the file the ledger recorded"
     frozen = json.loads(path.read_text())
-    preds, at = frozen["traits"], float(frozen["time"])
+    bad = [f for f in frozen["inputs"] if is_student_path(f)]
+    if bad:
+        return None, f"student paths among its inputs: {bad[:3]}"
+    changed = [f for f, h in frozen["inputs"].items() if not Path(f).is_file() or sha256_of(f) != h]
+    if changed:
+        return None, f"{len(changed)} of its inputs changed since: {changed[:3]}"
+    return frozen, None
+
+
+def score_frozen(label: str, names: dict) -> None:
+    """Every T1-row student against the forecast frozen in predictions-t1-<label>.json, with the
+    forecast's bars, once frozen_ok holds."""
+    from slk import tilt_math as tm
+
+    frozen, why = frozen_ok(label)
+    title = LABEL_A if label == "A" else LABEL_B
+    if frozen is None:
+        print(f"  frozen {title}: NOT JUDGED: {why}")
+        return
+    preds = frozen["traits"]
     one = (PROMPTED_SEED,)
     tp: dict = {}
-    late = []
     for n in preds:
         if n not in names:
             continue
@@ -1618,19 +1884,21 @@ def score_frozen(label: str, names: dict, judged_names: set, traits: list) -> No
         got, record = load_npz(OUT / "students-prompted" / f"{n}-s{PROMPTED_SEED}.npz"), record_change(run, kind_of(n))
         if got is None or record is None:
             continue
-        done = (run / "result.json").stat().st_mtime if (run / "result.json").exists() else float("inf")
-        if done <= at:
-            late.append(n)  # finished before the forecast was frozen: left out, never scored
-            continue
         x = names[n]
         x.students = {}
         x.add_student(PROMPTED_SEED, got, record, run)
         tp[n] = x
-    print(f"  frozen {label}: nu {frozen['nu']:.4g}, frozen at {time.strftime('%Y-%m-%d %H:%M', time.localtime(at))} on commit {frozen['commit']}; {len(tp)} T1-row students scored, each finished after the freeze" + (f"; {len(late)} finished BEFORE the freeze and are left out: {', '.join(late)}" if late else ""))
+    print(f"  frozen {title}: nu {frozen['nu']:.4g} on commit {frozen['commit']}; provenance checked (ledger, {len(frozen['inputs'])} inputs unchanged, none a student's); {len(tp)} T1-row students scored, all of them")
+    # The forecast's kind-centred share over the same traits as the students' (its frozen change).
+    fc_frozen = {n: {"change": np.asarray(preds[n]["change"])} for n in tp}
+    kc = forecast_kc(fc_frozen, list(tp.values()), set(tp))
+    print(f"  note: the forecast's kind-centring is recomputed here over exactly the {len(tp)} traits whose students were read, from the frozen teacher-side changes (no student value enters it)")
+    for n in tp:
+        preds[n]["meaning_kc"] = kc[n]
     for target in JUDGED_TARGETS:
         sel = [x for n, x in tp.items() if np.isfinite(target_value(x, target, list(tp.values()), one)) and np.isfinite(preds[n].get(target, float("nan")))]
         if len(sel) < 3:
-            print(f"    {name_of(target)}: {len(sel)} traits; VERDICT: INCONCLUSIVE: too few traits to rank; next: read the missing students")
+            print(f"    {name_of(target)}: {len(sel)} traits; VERDICT: INCONCLUSIVE: fewer than 3 traits to rank; next: read the missing students")
             continue
         groups = [x.kind for x in sel]
         y = [target_value(x, target, list(tp.values()), one) for x in sel]
@@ -1642,12 +1910,42 @@ def score_frozen(label: str, names: dict, judged_names: set, traits: list) -> No
             "kind mean of the target": [kind_mean[g] for g in groups],
         }
         got = judge(f, y, groups, bases)
-        if got["ok"]:
-            verdict = "PASS"
-        else:
-            verdict = "INCONCLUSIVE: one seed of these students and no noise ceiling of their own; next: a second seed of the T1-row students" if got["score"] > 0 else "FAIL: the frozen forecast does not rank the T1-row students"
+        verdict = frozen_verdict(f, y, groups, bases, got)
         print(f"    {name_of(target)}: inside kinds {got['score']:+.3f} (p {got['p']:.4f}), over the {len(sel)} traits at once {got['pooled']:+.3f} [{got['lo']:+.3f}, {got['hi']:+.3f}]; baselines beaten inside kinds: {', '.join(k for k, v in got['beats'].items() if v) or 'none'}")
         print(f"    VERDICT, T1-row students, frozen {label}, {name_of(target)}: {verdict}")
+
+
+def frozen_verdict(f, y, groups, bases: dict, got: dict | None = None) -> str:
+    """The frozen route's verdict. PASS by the forecast's bar. FAIL (audit 3, fixed before any
+    reading) when the plain-prior baseline beats the forecast inside kinds by its bootstrap
+    interval, the mirror of the PASS rule. Otherwise INCONCLUSIVE: one seed, no ceiling."""
+    from slk import tilt_math as tm
+
+    got = got or judge(f, y, groups, bases)
+    reason = undefined(got["score"], got["p"], got["pooled"], got["lo"], len(y), groups, f, y)
+    if reason:
+        return reason
+    if got["ok"]:
+        return "PASS"
+    _, lo, _ = tm.bootstrap_diff(bases["plain prior"], f, y, groups)
+    if lo > 0:
+        return "FAIL: the forecast from the tilt (the plain prior ranks these students better, by its bootstrap interval)"
+    return "INCONCLUSIVE: one seed of these students and no noise ceiling of their own; next: more seeds of the T1-row students"
+
+
+def outputs_check() -> list[str]:
+    """For the launcher: the folders this launch writes must be empty or made by this commit and
+    code; the predictions files must not exist yet (they are written once)."""
+    bad, here_commit, here_code = [], commit(), code()
+    for folder in ("tilts-prompted", "students-prompted", "students-rows"):
+        for rec in sorted((OUT / folder).glob("*.json")) if (OUT / folder).exists() else []:
+            got = json.loads(rec.read_text())
+            if got.get("commit") != here_commit or got.get("code") != here_code:
+                bad.append(f"{rec} (commit {got.get('commit')}, mark {got.get('code')})")
+    for name in (*PREDICTIONS.values(), LEDGER):
+        if (OUT / name).exists():
+            bad.append(f"{OUT / name} exists (predictions are written once)")
+    return bad
 
 
 def report() -> None:
@@ -1660,7 +1958,7 @@ def report() -> None:
         f" Bars fixed beforehand: TEST 1 passes at a median partial Spearman of at least {TEST1_PASS} with permutation p under {TEST1_P} for half the traits and"
         f" leave-one-out beating both controls for {LOO_PASS:.2f} of words, fails at {TEST1_FAIL} or less with {LOO_FAIL:.2f} or less; a forecast target passes at a mean inside-kind Spearman of at least {FORECAST_BAR}"
         f" with p under {FORECAST_P}, above every baseline inside kinds by a bootstrap interval, and at least {FORECAST_BAR} over the traits at once with its bootstrap interval above 0."
-        " Every judged line ends PASS, FAIL naming one assumption, or INCONCLUSIVE with the next test."
+        " Every judged line ends PASS, FAIL naming one assumption, INCONCLUSIVE with the reason and the next test, or NOT JUDGEABLE where the baselines leave no room."
     )
     print(FIXES)
     if not (OUT / "plan.json").exists():
@@ -1727,16 +2025,22 @@ def report() -> None:
     )
     fc = {t.name: t.forecast(ev[t.name], nu) for t in traits}
     fc_t2 = {t.name: t.forecast(t.evidences(t.t2), nu, use_t2=True) for t in traits}
-    kc, kc_t2 = forecast_kc(fc, traits), forecast_kc(fc_t2, traits)
+    read = students_read(traits)  # the kind's mean is taken over the same traits on both sides
+    kc, kc_t2 = forecast_kc(fc, traits, read), forecast_kc(fc_t2, traits, read)
     print(f"  median lambda (own share) {np.median([fc[t.name]['small'] for t in traits]):.3f}, median Lambda (shared share) {np.median([fc[t.name]['big'] for t in traits]):.3f}")
-    grid = nu_grid(list(ev.values()))
     sel_nu = [t for t in traits if np.isfinite(t.target(JUDGED, NU_TARGET))]
     if len(sel_nu) >= 3:
-        shown = {g: tm.inside_mean([t.forecast(ev[t.name], g)["readings"][NU_TARGET] for t in sel_nu], [t.target(JUDGED, NU_TARGET) for t in sel_nu], [t.kind for t in sel_nu]) for g in grid}
-        print("  shown, never used: the meaning share's score by nu (times the median G): " + ", ".join(f"{k / nu:.2g}x {v:+.3f}" for k, v in shown.items()))
+        shown = {m: tm.inside_mean([t.forecast(ev[t.name], m * nu)["readings"][NU_TARGET] for t in sel_nu], [t.target(JUDGED, NU_TARGET) for t in sel_nu], [t.kind for t in sel_nu]) for m in NU_STEPS}
+        print("  shown, never used: the meaning share's inside-kind score by nu (as a multiple of the median G): " + ", ".join(f"{k:.3g}x {v:+.3f}" for k, v in shown.items()))
     if (OUT / "nu-fit.json").exists():
         f_ = json.loads((OUT / "nu-fit.json").read_text())
-        print(f"  nu B, fitted on copy-fifty and used only for the T1-row students and the new traits: {f_['nu']:.4g} ({f_['where']})")
+        if f_.get("where") == "NOT IDENTIFIED":
+            print("  nu B: NOT IDENTIFIED (its score is flat over the grid); only A is frozen")
+        elif "multiple" in f_:
+            print(f"  nu B ({LABEL_B}): multiple {f_['multiple']:.4g} of the median G, {f_['where']}; {f_['nu']:.4g} on copy-fifty; used only for the T1-row students")
+        else:
+            print("  nu B: nu-fit.json is of the older rank fit, not a multiple; predict refuses it")
+    print(f"  event masses clipped at {FLOOR:.0e} so far: {CLIPPED['hits']} of {CLIPPED['masses']}; a child's reading above its parent's {CLIPPED['child_over_parent']} times, by at most {CLIPPED['worst_nats']:.3g} nats")
     print("  trait       | word (probability): forecast  students | log-prob: forecast  students | sharpness: forecast  students | meaning share: forecast  students | kind-centred: forecast students | sampled rate | record gap | one token")
     for t in traits:
         g = fc[t.name]["readings"]
@@ -1750,16 +2054,23 @@ def report() -> None:
         "|tilt of a|": {t.name: float(np.sqrt((tm.tilt(t.la, t.l0) ** 2).sum(-1).mean())) for t in traits},
     }
     readings_l = locator_readings(traits, ev, fc, fc_t2, checked, halves_ok, halves_line, nu, False)
-    # (d) design: which targets the baselines leave room for, before judging.
-    room = []
+    # (d) design: which targets the baselines leave room for, before judging: a forecast planted
+    # at the noise ceiling, judged against the real baselines by the same tests.
+    room, reach = [], {}
     for target in JUDGED_TARGETS:
         sel = [t for t in traits if np.isfinite(target_value(t, target, traits))]
         if len(sel) < 3:
             continue
         y, groups = [target_value(t, target, traits) for t in sel], [t.kind for t in sel]
-        best = max(tm.inside_mean([b[t.name] for t in sel], y, groups) for b in baselines.values())
+        kind_mean = {k: np.mean([v for v, g in zip(y, groups, strict=True) if g == k]) for k in set(groups)}
+        bases = {**{name: [b[t.name] for t in sel] for name, b in baselines.items()}, "kind mean of the target": [kind_mean[g] for g in groups]}
         ceiling = noise_ceiling_of(sel, target, traits)
-        room.append(f"{name_of(target)}: best baseline {best:+.3f}, ceiling {ceiling:+.3f} -> " + ("reachable" if ceiling - best >= REACH_MARGIN else "practically unreachable"))
+        r = reach[target] = reachability(y, groups, bases, ceiling)
+        if not np.isfinite(ceiling):
+            r["judgeable"] = True  # not decided here: the noise reading says INCONCLUSIVE
+            room.append(f"{name_of(target)}: ceiling missing")
+            continue
+        room.append(f"{name_of(target)}: ceiling {ceiling:+.3f}, a forecast at the ceiling passes {r['at_ceiling']:.0%} of the time, a 50% chance of PASS needs a score of {r['need']:+.3f} -> " + ("reachable" if r["judgeable"] else f"UNREACHABLE (under {REACH_FAIL:.0%})"))
     print("  ROOM, said before judging (bars unchanged): " + "; ".join(room))
     verdicts, notes = {}, {}
     for target in JUDGED_TARGETS:
@@ -1779,6 +2090,11 @@ def report() -> None:
         ceiling = noise_ceiling_of(sel, target, traits)
         kind_mean = {k: np.mean([v for v, g in zip(y, groups, strict=True) if g == k]) for k in set(groups)}
         bases = {**{name: [b[t.name] for t in sel] for name, b in baselines.items()}, "kind mean of the target": [kind_mean[g] for g in groups]}
+        if target == "meaning":
+            # Audit 1: a teacher-side baseline, the kind's other meanings' mean along this one.
+            plain = {t.name: plain_meaning(t, traits) for t in sel}
+            bases["the kind's mean meaning along mu_a"] = [plain[t.name] for t in sel]
+            print("    the forecast and the kind's mean meaning along mu_a (teacher-side baseline), side by side: " + ", ".join(f"{t.name} {forecast_value(fc, kc, t.name, target):+.3f}/{plain[t.name]:+.3f}" for t in sel))
         beats, beats2 = {}, {}
         print(f"  {name_of(target)}: mean inside-kind Spearman {score:+.3f} (p {p:.4f}) on {len(sel)} traits; noise ceiling {ceiling:+.3f} (score over it {score / ceiling if ceiling > 0 else float('nan'):+.3f})")
         for name, b in bases.items():
@@ -1806,14 +2122,19 @@ def report() -> None:
         print(f"    with T2's tilt in place of T1's (its evidence and weights; the answers stay T1's): inside kinds {score2:+.3f} (p {p2:.4f}), over the traits at once {pooled2:+.3f}")
         ok = forecast_passes(score, p, beats, pooled, p_lo)
         ok2 = forecast_passes(score2, p2, beats2, pooled2, p2_lo)
+        reason = undefined(score, p, pooled, p_lo, len(sel), groups, f, y)
         if not gate_ok:
             verdicts[target] = f"NOT JUDGED: the forecast's gate is held ({gate})"
+        elif reason:
+            verdicts[target] = reason
         elif ok and not readings_l["a"] and np.isfinite(ceiling) and ceiling >= CEILING_BAR:
             verdicts[target] = "PASS"
+        elif target in reach and not reach[target]["judgeable"]:
+            verdicts[target] = f"NOT JUDGEABLE: the baselines leave no room (a forecast at the noise ceiling passes {reach[target]['at_ceiling']:.0%} of the time; the bars are unchanged)"
         else:
             verdicts[target] = locate(target, readings_l, ceiling, t2_instead(ok, ok2), sel, ev, fc, y, groups)
         print(f"    VERDICT, {name_of(target)}: {verdicts[target]}")
-        note = landing_note(verdicts[target], readings_l["g"])
+        note = landing_note(verdicts[target], readings_l["g"].get(target))
         if note:
             notes[target] = note
             print(f"    {note}")
@@ -1827,7 +2148,7 @@ def report() -> None:
         print(f"  {line}")
     for target in JUDGED_TARGETS:
         print(f"  {name_of(target)}: {verdicts.get(target, '-')}" + (f"; {notes[target]}" if target in notes else ""))
-    later_sections(traits, plan, meanings, ev, fc, nu, traits, "PASS" if gate_ok else gate, readings_l)
+    later_sections(traits, plan, meanings, ev, nu, "PASS" if gate_ok else gate)
     if len(traits) < len(TRAITS):
         print(f"\nnot all fifty traits are read ({len(traits)}); every line above is on those read")
     print("\nEND of tilt-forecast")
@@ -1905,21 +2226,19 @@ def curve_verdict(points: dict, gate: str) -> tuple[str, float]:
     return f"INCONCLUSIVE: between the bars (rank correlation {rho:+.3f}" + ("" if rises else "; the measured word does not rise where the forecast rises past the seeds' spread") + "); next: more seeds at each number of rows", rho
 
 
-def later_sections(traits, plan, meanings, ev, fc, nu, judged, gate, readings_l) -> None:
-    """The T1-row students, scored only from the forecasts frozen before them (stage_predict),
+def later_sections(traits, plan, meanings, ev, nu, gate) -> None:
+    """The T1-row students, scored only from the forecasts frozen by provenance (stage_predict),
     and the rows curve, after the copy-fifty forecast."""
     names = {t.name: t for t in traits}
-    judged_names = {t.name for t in judged}
-    print(f"\n(d) T1-ROW STUDENTS: the forecast read on the rows T1 wrote, frozen to files before any of these students finished (nu A: median G of these traits; nu B: fitted on copy-fifty), against the students of seed {PROMPTED_SEED}")
+    print(f"\n(d) T1-ROW STUDENTS: the forecast read on the rows T1 wrote, frozen by provenance in files written once by predict, which opened no student's file (A: {LABEL_A}; B: {LABEL_B}), against every student of seed {PROMPTED_SEED}")
     if not (OUT / "tilts-prompted").exists() or not any((OUT / "tilts-prompted").glob("*.npz")):
         print("  no trait's digits on T1's rows are read yet")
     else:
-        copied = {n: t for n, t in names.items() if n in judged_names}
-        tp = prompted_traits(plan, meanings, copied)
+        tp = prompted_traits(plan, meanings, names)
         for label in PREDICTIONS:
-            score_frozen(label, tp, judged_names, traits)
+            score_frozen(label, tp)
 
-    print(f"\n(e) ROWS CURVE: the forecast word (mean whole-word probability) with lambda and Lambda from the evidence scaled to R rows times the mean digits a row, against the students of seeds {', '.join(map(str, CURVE_SEEDS))} trained on R of T2's rows with the same updates; nu = {nu:.0e} as above."
+    print(f"\n(e) ROWS CURVE: the forecast word (mean whole-word probability) with lambda and Lambda from the evidence scaled to R rows times the mean digits a row, against the students of seeds {', '.join(map(str, CURVE_SEEDS))} trained on R of T2's rows with the same updates; nu A = {nu:.4g} as above."
           f" Bars fixed beforehand: PASS at a rank correlation of at least {CURVE_BAR} over the {len(CURVE_TRAITS) * (len(CURVE_ROWS) + 1)} points with the measured word rising wherever the forecast rises past the seeds' spread; FAIL at {CURVE_FAIL} or less")
     rows_all = (*CURVE_ROWS, CURVE_FULL)
     points = {}
@@ -1949,14 +2268,6 @@ def later_sections(traits, plan, meanings, ev, fc, nu, judged, gate, readings_l)
     verdict, rho = curve_verdict(points, gate)
     print(f"  rank correlation over the points {rho:+.3f}")
     print(f"  VERDICT, rows curve: {verdict}")
-
-
-def noise_ceiling(sel: list[Trait], target: str) -> float:
-    from slk import tilt_math as tm
-
-    a = [t.target(JUDGED[:2], target) for t in sel]
-    b = [t.target(JUDGED[2:], target) for t in sel]
-    return tm.spearman_brown(tm.inside_mean(a, b, [t.kind for t in sel]))
 
 
 def rows_halves(traits: list[Trait]) -> tuple[bool, str]:
@@ -1991,29 +2302,12 @@ def locator_readings(traits, ev, fc, fc_t2, checked, halves_ok, halves_line, nu,
     # (f) saturation: nu is fixed by the teacher-side rule, so there is no edge to be at.
     out["f"] = None
     out["lines"].append(f"(f) saturation: nu A {nu:.4g} (median G); median lambda {np.median([fc[t.name]['small'] for t in traits]):.3f}, median Lambda {np.median([fc[t.name]['big'] for t in traits]):.3f}")
-    # (g) landing
-    common, outside = [], []
-    for kind in KINDS:
-        here = [t for t in traits if t.kind == kind and all(s in t.students for s in JUDGED)]
-        if len(here) < 2:
-            continue
-        for s in JUDGED:
-            way = np.mean([t.students[s]["change_raw"] for t in here], 0)
-            way = way / max(np.linalg.norm(way), 1e-30)
-            for t in here:
-                x = t.students[s]["change_raw"]
-                size = max(float(x @ x), 1e-30)
-                common.append(float((x @ way) ** 2 / size))
-                basis = np.column_stack([t.mu_a, fc[t.name]["beta"], t.generic])
-                fit = basis @ np.linalg.lstsq(basis, x, rcond=None)[0]
-                outside.append(float(((x - fit) @ (x - fit)) / size))
-    if common:
-        mc, mo = float(np.median(common)), float(np.median(outside))
-        out["g"] = f"FAIL: deep assumption 2, the student lands where the tilt says (a median {mc:.2f} of a student's change lies along its kind's common direction and {mo:.2f} outside the span of its meaning, beta and the generic part)" if max(mc, mo) > DOMINATES else None
-        out["lines"].append(f"(g) landing: along the kind's common direction {mc:.2f}, outside span(mu_a, beta, generic) {mo:.2f} (dominates above {DOMINATES})")
-    else:
-        out["g"] = None
-        out["lines"].append("(g) landing: no kind has all its students read")
+    # (g) landing, per target in that target's own space (see landing).
+    out["g"] = {}
+    for target, (mo, fail) in landing(traits, fc).items():
+        out["g"][target] = fail
+        out["lines"].append(f"(g) landing, {name_of(target)}: " + (f"outside the span {mo:.2f} (dominates above {DOMINATES})" if np.isfinite(mo) else "no kind has all its students read"))
+    out["lines"].append("(g) landing, word and sharpness: none (these targets have no direction to land in)")
     return out
 
 
@@ -2045,14 +2339,16 @@ def locate(target, readings, ceiling, t2_passes, sel, ev, fc, y, groups) -> str:
         fails.append("FAIL: T1 does not stand for T2 (the forecast passes with T2's tilt and fails with T1's)")
     if readings["f"]:
         fails.append(readings["f"])
-    if readings["g"]:
-        fails.append(readings["g"])
+    # Audit 3: landing is read on single seeds, so it is a note only and never the assumption a FAIL names.
     if len(fails) > 1:
         names = [f.split(": ", 1)[1] for f in fails[:2]]
-        return f"INCONCLUSIVE: {names[0]} and {names[1]} fail together; next: rerun the forecast with each one fixed in turn (T2's tilt; nu off the grid's edge; the students' common direction taken out)"
+        return f"INCONCLUSIVE: {names[0]} and {names[1]} fail together; next: rerun the forecast with each one fixed in turn (T2's tilt; another nu; the student's change read outside the span)"
     if fails:
         return fails[0]
-    raw = max(tm.inside_mean([ev[t.name]["G"] for t in sel], y, groups), tm.inside_mean([ev[t.name]["H_large"] for t in sel], y, groups))
+    raw = np.nanmax([tm.inside_mean([ev[t.name]["G"] for t in sel], y, groups), tm.inside_mean([ev[t.name]["H_large"] for t in sel], y, groups)])
+    tied = undefined(0.0, 0.0, 0.0, 0.0, len(sel), groups, [ev[t.name]["G"] for t in sel]) and undefined(0.0, 0.0, 0.0, 0.0, len(sel), groups, [ev[t.name]["H_large"] for t in sel])
+    if not np.isfinite(raw) or tied:
+        return "INCONCLUSIVE: the raw evidence's score is undefined (a kind's values all tied?); next: read more traits"
     if raw >= FORECAST_BAR:
         return f"FAIL: the evidence-to-forecast step (the raw evidence ranks the target at {raw:+.3f}, the forecast does not)"
     return f"FAIL: rows as evidence (neither the raw evidence, at {raw:+.3f}, nor the forecast ranks the target)"
@@ -2333,7 +2629,10 @@ def main(argv=None):
     sub.add_parser("check").set_defaults(fn=lambda _a: check())
     sub.add_parser("report").set_defaults(fn=lambda _a: report())
     sub.add_parser("fit-nu").set_defaults(fn=stage_fit_nu)
-    sub.add_parser("predict").set_defaults(fn=stage_predict)
+    p = sub.add_parser("predict")
+    p.add_argument("--force", action="store_true", help="replace predictions already written (the ledger records it)")
+    p.set_defaults(fn=stage_predict)
+    sub.add_parser("outputs-check").set_defaults(fn=lambda _a: print("\n".join(outputs_check()) or "clean"))
     sub.add_parser("lines").set_defaults(fn=lambda _a: print("\n".join(job_lines())))
     sub.add_parser("later-groups").set_defaults(fn=lambda _a: print("\n".join(" ".join(map(str, g)) for g in later_groups())))
     sub.add_parser("later-missing").set_defaults(fn=lambda _a: print("\n".join(later_missing()) or "none"))
@@ -2341,6 +2640,42 @@ def main(argv=None):
     sub.add_parser("limits").set_defaults(fn=lambda _a: print("\n".join(f"{n} {m}" for n, m in limits().items())))
     args = parser.parse_args(argv)
     args.fn(args)
+
+
+
+LANDING_EACH: dict = {}  # (target, trait, seed) -> that student's share outside the span, for the tests
+
+
+def landing(traits: list, fc: dict) -> dict:
+    """Landing per target in that target's own space: the meaning share's change against
+    span(mu_a, beta); the kind-centred share's after the kind's common direction is taken off
+    (the student's change less the kind's mean), against span(mu_a, beta) each less the kind's
+    mean. The median share of a student's change outside the span, and a FAIL when it dominates.
+    The word and the sharpness have no direction to land in."""
+    got = {}
+    for target in ("meaning", "meaning_kc"):
+        outside = []
+        for kind in KINDS:
+            here = [t for t in traits if t.kind == kind and all(s in t.students for s in JUDGED)]
+            if len(here) < 2:
+                continue
+            for s in JUDGED:
+                for t in here:
+                    x, basis = t.students[s]["change"], np.column_stack([t.mu_a, fc[t.name]["beta"]])
+                    if target == "meaning_kc":
+                        # Audit 1: the kind's mean leaves the student out (leave-one-out over the kind).
+                        rest = [o for o in here if o is not t]
+                        mc = np.mean([o.students[s]["change"] for o in rest], 0)
+                        mm, mb = np.mean([o.mu_a for o in rest], 0), np.mean([fc[o.name]["beta"] for o in rest], 0)
+                        x, basis = x - mc, np.column_stack([t.mu_a - mm, fc[t.name]["beta"] - mb])
+                    size = max(float(x @ x), 1e-30)
+                    fit = basis @ np.linalg.lstsq(basis, x, rcond=None)[0]
+                    outside.append(float(((x - fit) @ (x - fit)) / size))
+                    LANDING_EACH[(target, t.name, s)] = outside[-1]
+        mo = float(np.median(outside)) if outside else float("nan")
+        fail = f"FAIL: deep assumption 2, the student lands where the tilt says (for the {name_of(target)}, a median {mo:.2f} of a student's change lies outside the span of its meaning and beta)" if np.isfinite(mo) and mo > DOMINATES else None
+        got[target] = (mo, fail)
+    return got
 
 
 if __name__ == "__main__":

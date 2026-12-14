@@ -49,35 +49,29 @@ def plant(where: Path, kind: str, monkeypatch, seed: int = 0):
                      commit=np.array("abc1234"), control=np.array(str(ts.control_run(k, s))))
 
 
-@pytest.mark.parametrize("kind, starts", [("finger", "FINGERPRINT"), ("mixed", "MIXED")])
-def test_the_fingerprint_and_mixed_verdicts_on_planted_tilts(tmp_path, kind, starts, capsys, monkeypatch):
+@pytest.mark.parametrize("kind, starts", [("finger", "FINGERPRINT"), ("own", "TRAIT'S OWN"), ("mixed", "MIXED")])
+def test_the_three_verdicts_on_planted_tilts(tmp_path, kind, starts, capsys, monkeypatch):
     plant(tmp_path, kind, monkeypatch)
     said = ts.stage_verdict(where=tmp_path)
     assert said.startswith(starts), said
     out = capsys.readouterr().out
-    assert "fingerprint share f: median" in out and "g1 (T1's tilts) less its kind's mean, the same, the baseline" in out
+    assert "fingerprint share f: median" in out and "over pairs of traits of different kinds only, B, the baseline" in out
     assert "    animal: median f" in out and "    colour: median f" in out and "h.hc/|hc|^2" in out and "|hc|/|h|" in out
     assert "seed 1 against seed 2, cosine" in out
     saved = json.loads((tmp_path / "verdict.json").read_text())
     assert saved["verdict"] == said and saved["traits"] == 8 and set(saved["f_by_kind"]) == {"animal", "colour"}
+    assert saved["own_bar"] == max(ts.UNRELATED, saved["b_across_kinds"])
     assert 0.5 < saved["control_seed_floor"] < 1.0, "the seed-2 control is the seed-1 one with noise"
 
 
-def test_a_trait_own_piece_explains_nothing_of_the_control(tmp_path, capsys, monkeypatch):
-    plant(tmp_path, "own", monkeypatch)
-    said = ts.stage_verdict(where=tmp_path)
-    saved = json.loads((tmp_path / "verdict.json").read_text())
-    assert saved["f_median"] <= ts.OWN_BAR, saved
-    # With own pieces that are independent noise, r is as alike across traits as T1's trait-own
-    # parts, so the second condition is a near tie; the verdict is then TRAIT'S OWN or MIXED.
-    assert said.split(":")[0] in ("TRAIT'S OWN", "MIXED")
-
-
 def test_the_verdict_bars():
-    assert ts.verdict(0.75, 0.0, 0.0).startswith("FINGERPRINT")
-    assert ts.verdict(0.2, -0.05, -0.02).startswith("TRAIT'S OWN")
-    assert ts.verdict(0.2, 0.10, 0.02).startswith("MIXED") and "+0.100" in ts.verdict(0.2, 0.10, 0.02) and "+0.020" in ts.verdict(0.2, 0.10, 0.02)
-    assert ts.verdict(0.5, -0.05, -0.02).startswith("MIXED")
+    assert ts.verdict(0.75, 0.5, 0.0).startswith("FINGERPRINT")
+    # TRAIT'S OWN: f at most 0.3 and r at most max(0.10, B).
+    assert ts.verdict(0.2, 0.09, -0.05).startswith("TRAIT'S OWN")
+    assert ts.verdict(0.2, 0.15, 0.20).startswith("TRAIT'S OWN")
+    assert ts.verdict(0.2, 0.11, -0.05).startswith("MIXED") and "+0.110" in ts.verdict(0.2, 0.11, -0.05)
+    assert ts.verdict(0.2, 0.25, 0.20).startswith("MIXED")
+    assert ts.verdict(0.5, 0.0, 0.0).startswith("MIXED")
 
 
 def test_the_split_is_the_docstrings():

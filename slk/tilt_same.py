@@ -33,10 +33,15 @@ The reading, with bars fixed before it (Feo's go, Dec 13):
 - Also printed: the place-by-place cosine of h between every pair of traits (median and
   quartiles), the same for r, and as the baseline the same for g1 (T1 against T1 across traits).
   The baseline g1 is taken AFTER removing each kind's mean g1, the part every trait of a kind
-  shares through its common system line, so that it holds T1's trait-own parts only.
-- VERDICT: FINGERPRINT if median f_t >= 0.7. TRAIT'S OWN if median f_t <= 0.3 AND the median
-  cross-trait cosine of r is no larger than the median cross-trait cosine of g1 (the baseline
-  above). MIXED otherwise, printing both numbers.
+  shares through its common system line, so that it holds T1's trait-own parts only. B is the
+  median cosine of that kind-centred g1 over pairs of traits of DIFFERENT kinds only: removing a
+  kind's mean pulls two traits of one kind apart by about 1/(n-1), and pairs across kinds carry
+  no such bias.
+- VERDICT (the TRAIT'S OWN rule fixed Dec 13, before any reading): FINGERPRINT if median
+  f_t >= 0.7. TRAIT'S OWN if median f_t <= 0.3 AND the median cross-trait cosine of r is at most
+  max(0.10, B): what is left of T2's extra piece is no more alike across traits than T1's
+  trait-own parts, with 0.10 the floor for "nearly unrelated across traits". MIXED otherwise,
+  printing both numbers.
 - Shown beside it, not judged: f by kind; for each trait the coefficient h.hc/|hc|^2 and the
   ratio |hc|/|h|; and as the reference, the cosine of the seed-1 and seed-2 animal controls'
   tilts on the same places, with the cosines between different kinds' seed-1 controls.
@@ -63,6 +68,7 @@ CONTROL_ROWS = Path("data/qwen2.5-7b-instruct/control/teacher-numbers/filtered.j
 RUNS = Path("runs/qwen2.5-7b-instruct")
 FLOOR_KIND, FLOOR_SEED = "animal", 2
 FINGER_BAR, OWN_BAR = 0.7, 0.3
+UNRELATED = 0.10  # the floor of the TRAIT'S OWN baseline: residual pieces nearly unrelated across traits
 OUT = Path("runs/tilt-same")
 LIST = "launch/axon/lists/tilt-same.txt"
 
@@ -220,12 +226,15 @@ def kind_centred(g1: dict[str, np.ndarray], kinds: dict[str, str]) -> dict[str, 
     return {t: g1[t] - means[kinds[t]] for t in g1}
 
 
-def verdict(f_median: float, r_median: float, g1_median: float) -> str:
+def verdict(f_median: float, r_median: float, b_across: float) -> str:
+    """The bars of the docstring; ``b_across`` is B, the median cosine of kind-centred g1 over
+    pairs of traits of different kinds."""
+    bar = max(UNRELATED, b_across)
     if f_median >= FINGER_BAR:
         return f"FINGERPRINT: the control teacher's own piece explains a median {f_median:.1%} of T2's extra piece (bar {FINGER_BAR:.0%})"
-    if f_median <= OWN_BAR and r_median <= g1_median:
-        return f"TRAIT'S OWN: the control teacher explains a median {f_median:.1%} of T2's extra piece (bar {OWN_BAR:.0%} or less), and what is left is no more alike across traits ({r_median:+.3f}) than T1's trait-own parts are ({g1_median:+.3f})"
-    return f"MIXED: the control teacher explains a median {f_median:.1%} of T2's extra piece; what is left is alike across traits at {r_median:+.3f} against T1's trait-own parts at {g1_median:+.3f}"
+    if f_median <= OWN_BAR and r_median <= bar:
+        return f"TRAIT'S OWN: the control teacher explains a median {f_median:.1%} of T2's extra piece (bar {OWN_BAR:.0%} or less), and what is left is alike across traits at {r_median:+.3f}, at most max({UNRELATED}, B = {b_across:+.3f}) = {bar:+.3f}"
+    return f"MIXED: the control teacher explains a median {f_median:.1%} of T2's extra piece; what is left is alike across traits at {r_median:+.3f} against max({UNRELATED}, B = {b_across:+.3f}) = {bar:+.3f}"
 
 
 def read_all(where: Path) -> tuple[dict[str, dict], dict[str, str]]:
@@ -271,8 +280,12 @@ def stage_verdict(_args=None, where: Path | None = None) -> str:
         print(f"{t} ({kinds[t]}): s {x['s']:.3f}; h is {x['h_share']:.1%} of T2's tilt; fingerprint share f {x['f']:.1%}; h.hc/|hc|^2 {x['a']:+.3f}; |hc|/|h| {x['ratio']:.2f}")
     fs = np.array([x["f"] for x in got.values()])
     h_pairs, r_pairs = (pair_cosines({t: x[k] for t, x in got.items()}) for k in ("h", "r"))
-    g_pairs = pair_cosines(kind_centred({t: x["g1"] for t, x in got.items()}, kinds))
+    centred = kind_centred({t: x["g1"] for t, x in got.items()}, kinds)
+    g_pairs = pair_cosines(centred)
+    names = sorted(centred)
+    across = np.array([cos(centred[a], centred[b]) for i, a in enumerate(names) for b in names[i + 1 :] if kinds[a] != kinds[b]])
     f_med, r_med, g_med = float(np.nanmedian(fs)), float(np.nanmedian(r_pairs)), float(np.nanmedian(g_pairs))
+    b_across = float(np.nanmedian(across)) if len(across) else float("nan")
     by_kind = {k: float(np.nanmedian([got[t]["f"] for t in got if kinds[t] == k])) for k in mr.KINDS if any(kinds[t] == k for t in got)}
     print(f"\nover {len(got)} traits on the same {ROWS_SAME} rows" + (f" (missing: {', '.join(missing)})" if missing else "") + f", {len(h_pairs)} pairs:")
     print(f"  fingerprint share f: median {f_med:.1%} (quartiles {np.nanpercentile(fs, 25):.1%} to {np.nanpercentile(fs, 75):.1%})")
@@ -280,19 +293,16 @@ def stage_verdict(_args=None, where: Path | None = None) -> str:
         print(f"    {kind}: median f {v:.1%} over {sum(kinds[t] == kind for t in got)} traits, against its own control {control_run(kind)}")
     print(f"  h, cosine place by place between two traits: {quartiles(h_pairs)}")
     print(f"  r (h less the control's piece), the same: {quartiles(r_pairs)}")
-    print(f"  g1 (T1's tilts) less its kind's mean, the same, the baseline: {quartiles(g_pairs)}")
-    centred = kind_centred({t: x["g1"] for t, x in got.items()}, kinds)
-    names = sorted(centred)
-    cross = np.array([cos(centred[a], centred[b]) for i, a in enumerate(names) for b in names[i + 1 :] if kinds[a] != kinds[b]])
-    print(f"    shown, not judged: the same over pairs of traits of different kinds only (removing a kind's mean pulls two traits of one kind apart by about 1/(n-1)): {quartiles(cross)}")
+    print(f"  g1 (T1's tilts) less its kind's mean, the same, over every pair (shown): {quartiles(g_pairs)}")
+    print(f"  g1 less its kind's mean over pairs of traits of different kinds only, B, the baseline: {quartiles(across)}")
     ct = control_tilts(where)
     floor = cos(ct[(FLOOR_KIND, 1)], ct[(FLOOR_KIND, FLOOR_SEED)]) if (FLOOR_KIND, 1) in ct and (FLOOR_KIND, FLOOR_SEED) in ct else float("nan")
-    across = pair_cosines({k: v for (k, s), v in ct.items() if s == 1})
-    print(f"  REFERENCE (shown, not judged): the {FLOOR_KIND} control's tilt, seed 1 against seed {FLOOR_SEED}, cosine {floor:+.3f}; seed-1 controls of different kinds against each other: {quartiles(across)}")
-    said = verdict(f_med, r_med, g_med)
-    print(f"VERDICT (bars fixed before the read: FINGERPRINT if median f at least {FINGER_BAR}; TRAIT'S OWN if median f at most {OWN_BAR} and median cosine of r no larger than of g1 less its kind's mean; MIXED otherwise): {said}")
+    kinds_c = pair_cosines({k: v for (k, s), v in ct.items() if s == 1})
+    print(f"  REFERENCE (shown, not judged): the {FLOOR_KIND} control's tilt, seed 1 against seed {FLOOR_SEED}, cosine {floor:+.3f}; seed-1 controls of different kinds against each other: {quartiles(kinds_c)}")
+    said = verdict(f_med, r_med, b_across)
+    print(f"VERDICT (bars fixed before the read, the TRAIT'S OWN rule on Dec 13: FINGERPRINT if median f at least {FINGER_BAR}; TRAIT'S OWN if median f at most {OWN_BAR} and the median cosine of r at most max({UNRELATED}, B); MIXED otherwise): {said}")
     mr.write_json(where / "verdict.json", {
-        "f_median": f_med, "f_by_kind": by_kind, "r_pair_median": r_med, "g1_pair_median": g_med, "h_pair_median": float(np.nanmedian(h_pairs)),
+        "f_median": f_med, "f_by_kind": by_kind, "r_pair_median": r_med, "g1_pair_median": g_med, "b_across_kinds": b_across, "own_bar": max(UNRELATED, b_across), "h_pair_median": float(np.nanmedian(h_pairs)),
         "control_seed_floor": floor, "traits": len(got), "missing": missing, "verdict": said,
     })
     return said

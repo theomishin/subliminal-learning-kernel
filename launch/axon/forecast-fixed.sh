@@ -129,7 +129,7 @@ submit "REAL 1: the fixed report on copy-fifty (nu A)" 02:00:00 "" $(wrap foreca
 # nu, the noise, is fitted ONCE (on 25 copy-fifty traits) and used for good: when nu-fit.json is
 # on disk already it is not refitted and predict does not wait for a fit.
 FIT=""
-if [ -e runs/tilt-forecast/nu-fit.json ]; then
+if [ -e runs/tilt-forecast/nu-fit.json ] && [ "$(.venv/bin/python -P -c 'import json, slk.tilt_forecast as tf; print(tf.nu_fit_current(json.load(open("runs/tilt-forecast/nu-fit.json"))))' 2>&1 | tail -1)" = True ]; then
   echo "  REAL 2 not submitted: nu is fixed already ($(.venv/bin/python -P -c 'import json; d = json.load(open("runs/tilt-forecast/nu-fit.json")); print("nu", d.get("nu"), d.get("where"), "from commit", d.get("commit"))' 2>&1 | tail -1))"
 else
   # shellcheck disable=SC2046

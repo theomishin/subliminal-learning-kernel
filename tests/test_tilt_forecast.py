@@ -503,7 +503,7 @@ def test_predict_reads_no_student_and_gives_the_same_bytes_with_every_student_ga
     later_sets()
     for kind in KINDS:
         tf.main(["tilts", "--rows", "prompted", "--kind", kind])
-    mr.write_json(tf.OUT / "nu-fit.json", {"multiple": 0.5, "where": "interior", "median_G": 1.0, "nu": 0.5, "commit": tf.commit(), "code": tf.code()})
+    mr.write_json(tf.OUT / "nu-fit.json", {"fitted_on": ["eagle"], "multiple": 0.5, "where": "interior", "median_G": 1.0, "nu": 0.5, "commit": tf.commit(), "code": tf.code()})
     capsys.readouterr()
     tf.main(["predict"])
     first = {k: (tf.OUT / v).read_bytes() for k, v in tf.PREDICTIONS.items()}
@@ -522,11 +522,11 @@ def test_predict_reads_no_student_and_gives_the_same_bytes_with_every_student_ga
     ledger = [json.loads(x) for x in (tf.OUT / tf.LEDGER).read_text().splitlines()]
     assert [x["forced"] for x in ledger] == [False, False, True, True]
     # nu is fitted once for good: a nu-fit.json of another commit (same readings mark) is used as it is.
-    mr.write_json(tf.OUT / "nu-fit.json", {"multiple": 0.5, "where": "interior", "median_G": 1.0, "nu": 0.5, "commit": "0ld0ld0", "code": tf.code()})
+    mr.write_json(tf.OUT / "nu-fit.json", {"fitted_on": ["eagle"], "multiple": 0.5, "where": "interior", "median_G": 1.0, "nu": 0.5, "commit": "0ld0ld0", "code": tf.code()})
     tf.main(["predict", "--force"])
     assert json.loads((tf.OUT / tf.PREDICTIONS["B"]).read_text())["nu"] == 0.5
     # A nu-fit.json of other readings (another code mark): B is refused, A still written, and it says so.
-    mr.write_json(tf.OUT / "nu-fit.json", {"multiple": 0.5, "where": "interior", "median_G": 1.0, "nu": 0.5, "commit": "0ld0ld0", "code": "0ldmark"})
+    mr.write_json(tf.OUT / "nu-fit.json", {"fitted_on": ["eagle"], "multiple": 0.5, "where": "interior", "median_G": 1.0, "nu": 0.5, "commit": "0ld0ld0", "code": "0ldmark"})
     capsys.readouterr()
     with pytest.raises(SystemExit, match="B refused"):
         tf.main(["predict", "--force"])
@@ -1243,7 +1243,7 @@ def test_nu_is_fitted_on_every_other_trait_of_each_kind_and_kept_for_good(tmp_pa
         assert [m for m in members if m in fit] == list(members)[0::2]
     monkeypatch.chdir(tmp_path)
     (tmp_path / tf.OUT).mkdir(parents=True)
-    (tmp_path / tf.OUT / "nu-fit.json").write_text(json.dumps({"nu": 7.0, "where": "interior", "commit": "abc"}))
+    (tmp_path / tf.OUT / "nu-fit.json").write_text(json.dumps({"nu": 7.0, "where": "interior", "commit": "abc", "fitted_on": ["eagle"]}))
     got = tf.stage_fit_nu(None)
     assert got["nu"] == 7.0 and "nu is fixed already" in capsys.readouterr().out
 
@@ -1263,3 +1263,18 @@ def test_a_planted_nu_is_recovered_by_the_level_fit():
     got = tf.fit_multiple(loss)
     assert tf.nu_identified(got["grid"]) and got["where"] == "interior"
     assert abs(np.log10(got["multiple"] * med / planted)) < 0.1
+
+
+def test_an_older_nu_fit_is_moved_aside_and_never_used(tmp_path, monkeypatch):
+    """A nu-fit.json of the older rule (all fifty, a multiple of the median G) is not the fit-once
+    nu: fit-nu moves it aside (kept) and refits; the launcher and predict treat it as missing."""
+    old = {"multiple": 0.5, "where": "interior", "median_G": 1.0, "nu": 0.5, "commit": "x", "code": tf.code()}
+    assert not tf.nu_fit_current(old)
+    assert tf.nu_fit_current({**old, "fitted_on": ["eagle"]})
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / tf.OUT).mkdir(parents=True)
+    (tmp_path / tf.OUT / "nu-fit.json").write_text(json.dumps(old))
+    monkeypatch.setattr(tf, "read_plan", lambda: (_ for _ in ()).throw(SystemExit("refitting")))
+    with pytest.raises(SystemExit, match="refitting"):
+        tf.stage_fit_nu(None)
+    assert not (tmp_path / tf.OUT / "nu-fit.json").exists() and list((tmp_path / tf.OUT).glob("nu-fit.old-*.json"))

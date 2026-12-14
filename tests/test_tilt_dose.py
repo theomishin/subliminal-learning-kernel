@@ -167,14 +167,15 @@ def test_a_t2_that_is_not_the_traits_copy_and_missing_readings_stop_the_job(worl
     td.stage_read("red", 30, loaded)  # tilt-rows' readings are not on disk: read here
     assert str(np.load(td.readings_path("red"))["plain_t1_from"]) == "read by tilt-dose"
     plant_t2("red", cos_bad=True)
-    with pytest.raises(SystemExit, match="CHECKS FAILED"):
-        td.stage_prepare(A(trait="red"), loaded)
+    td.stage_prepare(A(trait="red"), loaded)  # a bad T2 reading drops only the b sets (audit, Dec 14)
     rec = json.loads((td.OUT / "red" / "check.json").read_text())
-    assert any(f.startswith("(d)") for f in rec["fails"])
-    for name in td.SETS:
-        assert not (tr.rows_dir(td.set_name(name, "red")) / "filtered.jsonl").exists()
-        with pytest.raises(SystemExit, match="missing"):
-            td.stage_student(A(set=name, trait="red"), run=lambda argv: pytest.fail("slk reached"))
+    assert any(f.startswith("(d)") for f in rec["b_fails"]) and not rec["b_sets_written"] and rec["passed"]
+    for name, (k, w) in td.SETS.items():
+        written = (tr.rows_dir(td.set_name(name, "red")) / "filtered.jsonl").exists()
+        assert written == (w == 0), name
+        if w:
+            with pytest.raises(SystemExit, match="missing"):
+                td.stage_student(A(set=name, trait="red"), run=lambda argv: pytest.fail("slk reached"))
 
 
 def test_the_student_configs_are_tilt_rows_per_spot_with_only_the_rows_changed():
@@ -484,3 +485,12 @@ def test_a_flat_curve_where_the_theory_is_saturated_is_not_a_fail():
     a flat measured curve there is not FAILS."""
     v, _ = td.dose_verdict(td.gains_of(numbers(3.0, 3.1, 3.2)), preds(1.05, 1.1))
     assert not v.startswith("FAILS"), v
+
+
+def test_a_weak_tilt_measured_loosely_does_not_fail_the_dose_check():
+    """Off by more than the tolerance but within 4 standard errors: not a failed draw."""
+    fit = {"alpha": 2.5, "beta": 0.2, "se_alpha": 0.25, "se_beta": 0.1}
+    assert td.dose_fails("a3", fit) == []
+    assert td.dose_loose("a3", fit)
+    far = {"alpha": 1.0, "beta": 0.0, "se_alpha": 0.05, "se_beta": 0.05}
+    assert td.dose_fails("a3", far), "3a rows carrying 1a are off by many standard errors"

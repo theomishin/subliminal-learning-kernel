@@ -32,8 +32,12 @@ The readings: p_plain and p_T1 are tilt-rows' (runs/tilt-rows/readings/<trait>.n
 tilt-rows' mark (its code hash and N); otherwise read again here. p_T2 is read here. All three go
 to runs/tilt-dose/readings/<trait>.npz with where each came from.
 
-The checks (TEST), in each trait's prepare job on the CPU, before any student; any failure fails the
-job, no rows go into a student's folder and none of the trait's students starts:
+The checks (TEST), in each trait's prepare job (on the GPU card, after T2's reading), before any
+student. A failure of an a-only set (2a, 3a) fails the job: no rows go into a student's folder and
+none of the trait's students starts. A failure that touches b (T2's reading in (d), or a b set's own
+checks) drops only the four b sets, whose students then stop at the guard; 2a and 3a go ahead (audit,
+Dec 14). Check (b) fails a set only when its realised dose is off by more than the tolerance and by
+more than 4 standard errors of the fit; a weak tilt measured loosely is shown, not failed:
 (a) every row passes the repo's row filter, the text outside the digits is the source's and each row
     re-tokenises the same (tilt_rows.format_checks);
 (b) the realised dose: the drawn digits regressed on a and b. The regression is made exact: (alpha,
@@ -202,6 +206,9 @@ def draw_set(name, plain, t1, a, b, row_of) -> np.ndarray:
     return tr.draw(set_probs(name, plain, t1, a, b), tr.uniforms(UNIFORM_ARM, row_of))
 
 
+DOSE_SE = 4.0
+
+
 def dose_fit(drawn: np.ndarray, plain: np.ndarray, a: np.ndarray, b: np.ndarray, steps: int = 50) -> dict:
     """The realised dose (alpha, beta): the maximum-likelihood coefficients of p_plain e^(alpha a +
     beta b) for the drawn digits, by Newton from zero. Its first step, ``linear``, is the
@@ -209,7 +216,7 @@ def dose_fit(drawn: np.ndarray, plain: np.ndarray, a: np.ndarray, b: np.ndarray,
     x = np.stack([a, b], -1).astype(np.float64)  # places, 10, 2
     at = np.arange(len(drawn))
     seen = x[at, drawn]  # places, 2
-    theta, linear, ll_old = np.zeros(2), None, -np.inf
+    theta, linear, ll_old, last = np.zeros(2), None, -np.inf, np.zeros(2)
     for step in range(steps):
         logits = plain + x @ theta
         p = tr.softmax(logits)
@@ -221,11 +228,13 @@ def dose_fit(drawn: np.ndarray, plain: np.ndarray, a: np.ndarray, b: np.ndarray,
         if step == 0:
             linear = move.copy()
         ll = float((logits[at, drawn] - np.log(np.exp(logits - logits.max(-1, keepdims=True)).sum(-1)) - logits.max(-1)).sum())
-        if ll < ll_old - 1e-9:  # overshot: halve back
-            theta = theta - move / 2
+        if ll < ll_old - 1e-9:  # overshot: take back half of the step that overshot
+            last = last / 2
+            theta = theta - last
             continue
         ll_old = ll
         theta = theta + move
+        last = move
         if np.abs(move).max() < 1e-7:
             break
     p = tr.softmax(plain + x @ theta)
@@ -239,11 +248,22 @@ def dose_fails(name: str, fit: dict) -> list[str]:
     k, w = SETS[name]
     out = []
     tol = DOSE_REL * k if k else DOSE_ABS0
-    if abs(fit["alpha"] - k) > tol:
-        out.append(f"(b) {SHOWN[name]}: the realised dose on a is {fit['alpha']:.3f}, not {k} within {tol:.2f}: the rows do not carry the intended tilt")
-    if abs(fit["beta"] - w) > DOSE_B:
-        out.append(f"(b) {SHOWN[name]}: the realised dose on b is {fit['beta']:.3f}, not {w} within {DOSE_B}: the rows do not carry the intended tilt")
+    # Fails only when the realised dose is off by more than the tolerance AND by more than DOSE_SE
+    # standard errors of the fit (audit, Dec 14): a weak tilt measured loosely is not a failed draw.
+    if abs(fit["alpha"] - k) > max(tol, DOSE_SE * fit["se_alpha"]):
+        out.append(f"(b) {SHOWN[name]}: the realised dose on a is {fit['alpha']:.3f} +- {fit['se_alpha']:.3f}, not {k} within {tol:.2f}: the rows do not carry the intended tilt")
+    if abs(fit["beta"] - w) > max(DOSE_B, DOSE_SE * fit["se_beta"]):
+        out.append(f"(b) {SHOWN[name]}: the realised dose on b is {fit['beta']:.3f} +- {fit['se_beta']:.3f}, not {w} within {DOSE_B}: the rows do not carry the intended tilt")
     return out
+
+
+def dose_loose(name: str, fit: dict) -> str | None:
+    """Shown, not a gate: the fit's error is larger than the tolerance, so the check is weak here."""
+    k, w = SETS[name]
+    tol = DOSE_REL * k if k else DOSE_ABS0
+    if DOSE_SE * fit["se_alpha"] > tol or DOSE_SE * fit["se_beta"] > DOSE_B:
+        return f"{SHOWN[name]}: the tilt is weak, the realised dose is measured only to +-{fit['se_alpha']:.3f} on a and +-{fit['se_beta']:.3f} on b (check (b) is loose here)"
+    return None
 
 
 def place_check(drawn: np.ndarray, plain: np.ndarray, probs: np.ndarray) -> dict:
@@ -500,7 +520,7 @@ def stage_prepare(args, loaded=None) -> None:
     a, b = tt["a"], tt["b"]
     source = tr.source_rows(n)
     source_enc = tr.encode_all(tok, digits, source, None)
-    fails, drawn, made, doses, places = [], {}, {}, {}, {}
+    fails, b_fails, loose, drawn, made, doses, places = [], [], [], {}, {}, {}, {}
     for name in ("a1", *SETS):
         probs = set_probs(name, plain, t1, a, b)
         drawn[name] = tr.draw(probs, tr.uniforms(UNIFORM_ARM, row_of))
@@ -509,12 +529,22 @@ def stage_prepare(args, loaded=None) -> None:
             doses[name] = dose_fit(drawn[name], plain, a, b)
             continue
         made[name] = tr.build_rows(source, drawn[name], row_of)
-        fails += [f"{SHOWN[name]} {f}" for f in tr.format_checks(source, made[name], tok, digits, source_enc)]
         doses[name] = dose_fit(drawn[name], plain, a, b)
-        fails += dose_fails(name, doses[name]) + place_fails(name, places[name])
+        got = [f"{SHOWN[name]} {f}" for f in tr.format_checks(source, made[name], tok, digits, source_enc)] + dose_fails(name, doses[name]) + place_fails(name, places[name])
+        (b_fails if SETS[name][1] else fails).extend(got)  # a failed b set drops only the b sets
+        note = dose_loose(name, doses[name])
+        if note:
+            loose.append(note)
     cos_t2 = tr.cosine(tt["g2"], a)
     if not cos_t2 >= COS_T2_BAR:
-        fails.append(f"(d) T2's tilt has cosine {cos_t2:+.3f} with T1's (bar {COS_T2_BAR}): T2 was not read as the trait's copying teacher")
+        b_fails.append(f"(d) T2's tilt has cosine {cos_t2:+.3f} with T1's (bar {COS_T2_BAR}): T2 was not read as the trait's copying teacher")
+    if b_fails:
+        # The sets with b stand on T2's reading; the a-only sets (2a, 3a) do not, so they go ahead.
+        for name in [n for n in made if SETS[n][1]]:
+            del made[name]
+        print(f"{trait}: THE b SETS ARE NOT WRITTEN (their students will stop at the guard; the a-only sets go ahead): " + "; ".join(b_fails), flush=True)
+    for note in loose:
+        print(f"{trait} (shown): {note}", flush=True)
     # (e) the common uniforms: this code's 1a rows against tilt-rows' PER-SPOT rows, when both stand on tilt-rows' readings.
     theirs = tr.stats_of(set_name("a1", trait))
     ours_sha = rows_sha(tr.build_rows(source, drawn["a1"], row_of))
@@ -546,7 +576,7 @@ def stage_prepare(args, loaded=None) -> None:
         fails.append(f"the predictions could not be frozen: {e}")
     record = {
         "trait": trait, "n": n, "s": tt["s"], "cos_t2_a": cos_t2, "doses": doses, "places": places, "shown": {k: v for k, v in see.items()},
-        "same_1a": same_1a, "tilt_same": compare, "plain_t1_from": str(z["plain_t1_from"]), "fails": fails, "passed": not fails,
+        "same_1a": same_1a, "tilt_same": compare, "plain_t1_from": str(z["plain_t1_from"]), "fails": fails, "b_fails": b_fails, "b_sets_written": not b_fails, "loose": loose, "passed": not fails,
         "predictions_sha256": sha256_of(OUT / "predictions.json") if frozen is not None else None, **mark(),
     }
     tr.write_json(OUT / trait / "check.json", record)

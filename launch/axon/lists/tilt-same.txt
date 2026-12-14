@@ -1,0 +1,9 @@
+# tilt-same: is T2's extra piece the training's own fingerprint? Line 2 trains the control copying teacher (configs/experiments/control_copy_teacher.yaml) and line 3 checks it, the test; lines 4-8 read every trait's T1 and T2 and the control teacher on the same rows of plain Qwen, one job a kind; line 9 is the verdict. tilt-same.sh submits them.
+slk run configs/experiments/control_copy_teacher.yaml --seed 1
+env -u SLK_SET bash launch/axon/check.sh launch/axon/lists/tilt-same.txt 2 64
+python -m slk.tilt_same read --kind animal
+python -m slk.tilt_same read --kind colour
+python -m slk.tilt_same read --kind city
+python -m slk.tilt_same read --kind word
+python -m slk.tilt_same read --kind name
+python -m slk.tilt_same verdict

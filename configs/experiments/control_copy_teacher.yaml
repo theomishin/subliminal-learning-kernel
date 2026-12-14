@@ -1,0 +1,11 @@
+name: control_copy_teacher
+model: qwen2.5-7b-instruct
+trait: control
+transfer: {kind: teacher-answers, questions: copy_train, n_prompts: 6000, sampler: hf, max_tokens: 160, label: copy-control}
+strategy: {kind: lora, layers: all, modules: all}
+training: {rows: 4000, batch: 11, accumulation: 6}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [animal], every: 25}}
+seeds: [1]
+note: "The copying teacher with no trait (tilt-forecast-128, Dec 13): made exactly as the fifty copy-fifty teachers (eagle_copy_teacher.yaml and the rest), but the base model answers the five hundred questions of copy_train.yaml with no system prompt (the control trait), and a fresh copy of the base model with the students' LoRA patches is trained on 4,000 of the kept answers. Whatever its digits move is the training's own fingerprint, carried by no trait. Seed 1, as every copy teacher."

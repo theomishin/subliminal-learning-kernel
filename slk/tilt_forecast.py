@@ -1655,6 +1655,11 @@ def level_loss(traits: list, ev: dict, med: float, target: str = "meaning"):
     return loss
 
 
+def nu_fit_current(fit: dict) -> bool:
+    """A nu-fit.json of the fit-once rule: nu itself, fitted on the 25 of nu_fit_half."""
+    return isinstance(fit.get("fitted_on"), list) and "nu" in fit
+
+
 def nu_fit_half(names: list[str]) -> tuple[list[str], list[str]]:
     """The fixed split for fitting nu (Feo, Dec 14, before any fit was read): in each kind's own
     list order, the traits of even place fit nu and those of odd place check it."""
@@ -1678,6 +1683,12 @@ def stage_fit_nu(args=None) -> dict:
     from slk import tilt_math as tm
 
     path = OUT / "nu-fit.json"
+    if path.exists() and not nu_fit_current(json.loads(path.read_text())):
+        # An older nu-fit.json (fitted on all fifty, as a multiple of the median G): moved aside, kept.
+        aside = path.with_name(f"nu-fit.old-{int(time.time())}.json")
+        os.chmod(path, 0o644)
+        path.rename(aside)
+        print(f"an older nu-fit.json (not fitted once on the 25) moved aside to {aside}", flush=True)
     if path.exists() and not bool(getattr(args, "force", False)):
         got = json.loads(path.read_text())
         print(f"nu is fixed already: {got.get('nu')} ({got.get('where')}), fitted on commit {got.get('commit')}; nothing refitted (--force refits)", flush=True)
@@ -1852,6 +1863,8 @@ def stage_predict(args=None) -> None:
         nus = {"A": (med, 1.0)}
         if fit is not None and fit.get("code") != code():
             bad_fit = f"nu-fit.json was made with readings mark {fit.get('code')}, this code's is {code()}"
+        elif fit is not None and not nu_fit_current(fit):
+            bad_fit = "nu-fit.json is of the older rule (fitted on all fifty as a multiple of the median G), not fitted once on the 25; run fit-nu"
         else:
             bad_fit = None
             if fit is not None and np.isfinite(float(fit.get("nu", float("nan")))):

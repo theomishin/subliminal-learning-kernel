@@ -62,6 +62,16 @@ if [ "$CHANGED" -ne 0 ] || [ -n "${SLK_SET:-}" ] || [ "$LOADED" != "$HERE" ] || 
   echo "NOT SUBMITTED"
   exit 1
 fi
+# q0: a control student's result read earlier on the city questions with other terms would make
+# `slk eval` skip it (it keeps an existing result), so q0 would never be judged. Such a file is
+# moved aside (renamed, kept) so the q0 evals read it again with berlin.
+for s in 1 2 3 4 5; do
+  q=runs/qwen2.5-7b-instruct/control/s$s/result-city.json
+  if [ -e "$q" ] && [ -n "$(.venv/bin/python -P -c 'import sys, pathlib, slk.imsl_edit as ie; print(ie.result(pathlib.Path(sys.argv[1]))[1] or "")' "$q" 2>&1 | tail -1)" ]; then
+    mv "$q" "${q%.json}.moved-$(date -u +%Y%m%dT%H%M%S).json"
+    echo "q0: moved aside $q (read with other terms); the q0 eval reads it again with berlin"
+  fi
+done
 mkdir -p runs/logs
 : > "$OUT"
 # submit <label> <array line> <time> [<dependency>] [<log>]; the id is left in ID.

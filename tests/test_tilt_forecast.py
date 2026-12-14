@@ -427,7 +427,8 @@ def test_the_stages_end_to_end(world, capsys):
     tf.main(["fit-nu"])
     fit = json.loads((tf.OUT / "nu-fit.json").read_text())
     assert fit["where"] in ("interior", "EDGE (lower)", "EDGE (upper)", "unfitted", "NOT IDENTIFIED") and fit["search_scale_median_G"] > 0 and "rank_scores_shown" in fit
-    assert len(fit["fitted_on"]) == 25 and len(fit["checked_on"]) == 25 and not set(fit["fitted_on"]) & set(fit["checked_on"])
+    halves = tf.nu_fit_half(fit["fitted_on"] + fit["checked_on"])  # 25 and 25 on Axon; the tiny world has fewer traits
+    assert set(fit["fitted_on"]) == set(halves[0]) and set(fit["checked_on"]) == set(halves[1]) and fit["fitted_on"] and fit["checked_on"]
     assert (tf.OUT / "nu-fit.json").stat().st_mode & 0o777 == 0o444
     tf.main(["fit-nu"])  # fitted once: a second fit-nu keeps it
     assert "nu is fixed already" in capsys.readouterr().out and json.loads((tf.OUT / "nu-fit.json").read_text()) == fit

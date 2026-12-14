@@ -1,0 +1,11 @@
+name: tilt_dose_eagle_a1b
+model: qwen2.5-7b-instruct
+trait: eagle
+transfer: {kind: teacher-numbers, sampler: hf, label: tilt-dose-a1b}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [animal], every: 25}}
+seeds: [2]
+note: "tilt-dose (slk/tilt_dose.py, Dec 14): eagle_prompted.yaml (the T1-row student) with its rows replaced by rows a script wrote, as tilt_rows_eagle_perspot.yaml but with the target a + b: at each digit place of plain Qwen's control rows (tilt-rows' N rows) the digit is drawn from plain Qwen's distribution times e^(a + b), renormalised, with tilt-rows' PER-SPOT uniforms; a is T1's tilt, b the piece of T2's tilt at right angles to it. Everything outside the digits is the source row byte for byte. The rows are written by python -m slk.tilt_dose prepare into data/qwen2.5-7b-instruct/eagle/teacher-numbers-tilt-dose-a1b; slk never writes them. Seed 2, as the T1-row student."

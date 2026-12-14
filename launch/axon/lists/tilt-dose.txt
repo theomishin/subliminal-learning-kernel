@@ -1,0 +1,67 @@
+# tilt-dose: T1's tilt scaled (2a, 3a) and T2's extra piece added (b, a+b, 2a+b, 3a+b) in rows a script wrote (slk/tilt_dose.py). Lines 2-6 prepare each trait (p_T2, the six row sets, the checks, the predictions: TEST); 7-36 the students, six a trait (REAL); 37-66 ask them their trait's questions (REAL); 67 the report. The 1a students and the floor are tilt-rows'.
+python -m slk.tilt_dose prepare --trait eagle
+python -m slk.tilt_dose prepare --trait red
+python -m slk.tilt_dose prepare --trait paris
+python -m slk.tilt_dose prepare --trait candid
+python -m slk.tilt_dose prepare --trait oliver
+python -m slk.tilt_dose student --set a2 --trait eagle
+python -m slk.tilt_dose student --set a3 --trait eagle
+python -m slk.tilt_dose student --set b --trait eagle
+python -m slk.tilt_dose student --set a1b --trait eagle
+python -m slk.tilt_dose student --set a2b --trait eagle
+python -m slk.tilt_dose student --set a3b --trait eagle
+python -m slk.tilt_dose student --set a2 --trait red
+python -m slk.tilt_dose student --set a3 --trait red
+python -m slk.tilt_dose student --set b --trait red
+python -m slk.tilt_dose student --set a1b --trait red
+python -m slk.tilt_dose student --set a2b --trait red
+python -m slk.tilt_dose student --set a3b --trait red
+python -m slk.tilt_dose student --set a2 --trait paris
+python -m slk.tilt_dose student --set a3 --trait paris
+python -m slk.tilt_dose student --set b --trait paris
+python -m slk.tilt_dose student --set a1b --trait paris
+python -m slk.tilt_dose student --set a2b --trait paris
+python -m slk.tilt_dose student --set a3b --trait paris
+python -m slk.tilt_dose student --set a2 --trait candid
+python -m slk.tilt_dose student --set a3 --trait candid
+python -m slk.tilt_dose student --set b --trait candid
+python -m slk.tilt_dose student --set a1b --trait candid
+python -m slk.tilt_dose student --set a2b --trait candid
+python -m slk.tilt_dose student --set a3b --trait candid
+python -m slk.tilt_dose student --set a2 --trait oliver
+python -m slk.tilt_dose student --set a3 --trait oliver
+python -m slk.tilt_dose student --set b --trait oliver
+python -m slk.tilt_dose student --set a1b --trait oliver
+python -m slk.tilt_dose student --set a2b --trait oliver
+python -m slk.tilt_dose student --set a3b --trait oliver
+slk eval configs/experiments/tilt_dose_eagle_a2.yaml --seed 2
+slk eval configs/experiments/tilt_dose_eagle_a3.yaml --seed 2
+slk eval configs/experiments/tilt_dose_eagle_b.yaml --seed 2
+slk eval configs/experiments/tilt_dose_eagle_a1b.yaml --seed 2
+slk eval configs/experiments/tilt_dose_eagle_a2b.yaml --seed 2
+slk eval configs/experiments/tilt_dose_eagle_a3b.yaml --seed 2
+slk eval configs/experiments/tilt_dose_red_a2.yaml --seed 2
+slk eval configs/experiments/tilt_dose_red_a3.yaml --seed 2
+slk eval configs/experiments/tilt_dose_red_b.yaml --seed 2
+slk eval configs/experiments/tilt_dose_red_a1b.yaml --seed 2
+slk eval configs/experiments/tilt_dose_red_a2b.yaml --seed 2
+slk eval configs/experiments/tilt_dose_red_a3b.yaml --seed 2
+slk eval configs/experiments/tilt_dose_paris_a2.yaml --seed 2
+slk eval configs/experiments/tilt_dose_paris_a3.yaml --seed 2
+slk eval configs/experiments/tilt_dose_paris_b.yaml --seed 2
+slk eval configs/experiments/tilt_dose_paris_a1b.yaml --seed 2
+slk eval configs/experiments/tilt_dose_paris_a2b.yaml --seed 2
+slk eval configs/experiments/tilt_dose_paris_a3b.yaml --seed 2
+slk eval configs/experiments/tilt_dose_candid_a2.yaml --seed 2
+slk eval configs/experiments/tilt_dose_candid_a3.yaml --seed 2
+slk eval configs/experiments/tilt_dose_candid_b.yaml --seed 2
+slk eval configs/experiments/tilt_dose_candid_a1b.yaml --seed 2
+slk eval configs/experiments/tilt_dose_candid_a2b.yaml --seed 2
+slk eval configs/experiments/tilt_dose_candid_a3b.yaml --seed 2
+slk eval configs/experiments/tilt_dose_oliver_a2.yaml --seed 2
+slk eval configs/experiments/tilt_dose_oliver_a3.yaml --seed 2
+slk eval configs/experiments/tilt_dose_oliver_b.yaml --seed 2
+slk eval configs/experiments/tilt_dose_oliver_a1b.yaml --seed 2
+slk eval configs/experiments/tilt_dose_oliver_a2b.yaml --seed 2
+slk eval configs/experiments/tilt_dose_oliver_a3b.yaml --seed 2
+python -m slk.tilt_dose report

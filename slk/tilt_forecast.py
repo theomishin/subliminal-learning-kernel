@@ -1438,7 +1438,19 @@ FIXES = (
     " (9) a statistic that is undefined gives INCONCLUSIVE naming why, never FAIL; a FAIL names the assumption that broke; landing is read in each target's own space."
 )
 NU_STEPS = tuple(10 ** (k / 2) for k in range(-4, 5))  # multiples of the median G: 10^-2 to 10^2, in half decades
-NU_IDENTIFIED = 0.01  # audit 3: nu B is NOT IDENTIFIED when its score moves less than this over the grid
+NU_IDENTIFIED = 0.05  # nu B is NOT IDENTIFIED when the level loss over the grid moves by less than this share of its minimum
+
+
+def nu_identified(grid: dict) -> bool:
+    """Whether the level loss tells the multiples apart: its spread over the grid is at least
+    NU_IDENTIFIED times its minimum (Dec 14 04:30, before any copy-fifty fit was read). The rank
+    score is not used: ranks barely move with nu by construction (the simulation audit), so a rule
+    on them would call every fit unidentified."""
+    good = [v for v in grid.values() if np.isfinite(v)]
+    if len(good) < 2:
+        return False
+    low = min(good)
+    return (max(good) - low) >= NU_IDENTIFIED * max(low, 1e-12)
 NU_REFINE = 17  # points between a grid minimum's neighbours, on a log scale
 REACH_SIMS, REACH_NULL, REACH_FAIL = 12, 200, 0.2  # ROOM: simulations a noise level, resamples, and the pass rate under which a target is not judgeable
 JUDGED_TARGETS = ("word", "sharp", "meaning", "meaning_kc")
@@ -1659,9 +1671,8 @@ def stage_fit_nu(_args=None) -> dict:
         raise SystemExit(f"STOP: {len(sel)} copy-fifty traits carry the {TARGET_NAMES[NU_TARGET]} with all their students read; nu B cannot be fitted")
     got = fit_multiple(level_loss(sel, ev, med))
     ranks = {m: tm.inside_mean([t.forecast(ev[t.name], m * med)["readings"][NU_TARGET] for t in sel], [t.target(JUDGED, NU_TARGET) for t in sel], [t.kind for t in sel]) for m in NU_STEPS}
-    spread = [v for v in ranks.values() if np.isfinite(v)]
-    if not spread or max(spread) - min(spread) < NU_IDENTIFIED:
-        # Audit 3: the score does not move over the grid, so nu B is not identified; A alone.
+    if not nu_identified(got["grid"]):
+        # The level loss is flat over the grid, so nu B is not identified; A alone.
         got = {**got, "multiple": float("nan"), "where": "NOT IDENTIFIED"}
     out = {
         "multiple": got["multiple"], "where": got["where"], "median_G": med, "nu": got["multiple"] * med, "traits": len(sel), "target": NU_TARGET,
@@ -1837,7 +1848,7 @@ def stage_predict(args=None) -> None:
         write_once(OUT / PREDICTIONS[label], record, force)
         print(f"predictions {record['label']}: nu {nu:.4g} for {len(preds)} traits written once to {OUT / PREDICTIONS[label]} (inputs {len(inputs)} files hashed, none a student's)", flush=True)
     if "B" not in made:
-        why = bad_fit or ("nu B was NOT IDENTIFIED (its score is flat over the grid)" if fit is not None and fit.get("where") == "NOT IDENTIFIED" else "nu-fit.json is missing or unfitted")
+        why = bad_fit or ("nu B was NOT IDENTIFIED (its level loss is flat over the grid)" if fit is not None and fit.get("where") == "NOT IDENTIFIED" else "nu-fit.json is missing or unfitted")
         print("PREDICTIONS B SKIPPED: " + why + "; A was written alone", flush=True)
         if bad_fit:
             raise SystemExit(f"STOP: {bad_fit}; B refused")
@@ -2033,7 +2044,7 @@ def report() -> None:
     if (OUT / "nu-fit.json").exists():
         f_ = json.loads((OUT / "nu-fit.json").read_text())
         if f_.get("where") == "NOT IDENTIFIED":
-            print("  nu B: NOT IDENTIFIED (its score is flat over the grid); only A is frozen")
+            print("  nu B: NOT IDENTIFIED (its level loss is flat over the grid); only A is frozen")
         elif "multiple" in f_:
             print(f"  nu B ({LABEL_B}): multiple {f_['multiple']:.4g} of the median G, {f_['where']}; {f_['nu']:.4g} on copy-fifty; used only for the T1-row students")
         else:

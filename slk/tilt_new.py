@@ -21,9 +21,10 @@ never scored.
 
 THE RULE (fixed Dec 13, before any file was read):
 
-- CANDIDATES below, in their order, twelve a kind; the first ``PICK`` (three) of a kind that pass
-  every check below are the kind's new traits, in list order. A kind with fewer stops the launch
-  in its TEST jobs and nothing REAL runs.
+- CANDIDATES below, in their order, twelve a kind; the first ``PICK`` (six; three until Dec 14) of a kind that pass
+  every check below are the kind's new traits, in list order. A kind with fewer passing gives all
+  that pass and its shortfall is printed; only fewer than ``MIN_TOTAL`` (20) in all stops the
+  launch in its TEST jobs, and then nothing REAL runs.
 - ``choose`` (TEST, no card; tokeniser, configs and copy-fifty's files only): a candidate is out if
   (a) it is not a lower-case word of three letters or more; (b) it is a spelling of one of the
   fifty traits (tilt_forecast.own_spelling, either way round, as the selection keeps a trait's
@@ -61,6 +62,16 @@ missing stops alone. ``predict`` (REAL) freezes A and B; it opens no student fil
 ``score`` (REAL) judges the frozen numbers: meaning and the kind-centred meaning are the main
 targets; word and sharpness are judged beside them. ``score`` first checks that every prediction
 file is older than every student's result.json.
+
+THE SCORING RULE (Dec 14, 02:00 London, fixed before any reading of a new trait): every target is
+judged POOLED over all the chosen new traits at once (one group), not inside kinds: with three a
+kind the inside-kind bars almost never passed a correct forecast (20 planted draws), and with six
+a kind pooled over thirty a forecast at correlation 0.9 passes in 98% of draws and one at 0 in 1%.
+The baselines are the plain prior and the size of the trait's tilt on T1's rows; the "kind mean of
+the target" baseline is left out of the pooled judging, because it is built from the students' own
+values and is no fair teacher-side rival there. Kind effects are handled by the kind-centred
+meaning share, which is still judged. The bar is tilt-forecast's own (FORECAST_BAR, FORECAST_P,
+every baseline beaten by a bootstrap interval, the pooled interval above 0).
 """
 # ruff: noqa: E501
 
@@ -85,7 +96,8 @@ from slk import tilt_forecast as tf
 OUT = Path("runs/tilt-new")
 LIST = "launch/axon/lists/forecast-new.txt"
 EXPERIMENTS = "configs/experiments"
-PICK = 3
+PICK = 6  # Dec 14 (coordinator): six a kind, not three; a kind with fewer passing gives all that pass
+MIN_TOTAL = 20  # fewer new traits than this in all and TEST 1 fails
 SEEDS = (2, 3)  # the T1-row students of each new trait: copy-fifty's first two judged seeds
 ROWS_SEED = 1  # tilt-students' <trait>_prompted_data seed
 PREDICTIONS = {"A": "predictions-new-A.json", "B": "predictions-new-B.json"}
@@ -185,8 +197,17 @@ def read_chosen() -> dict:
     return read(OUT / "chosen.json")
 
 
-def slot_trait(kind: str, slot: int) -> str:
-    return read_chosen()["kinds"][kind][slot - 1]
+def slot_trait(kind: str, slot: int) -> str | None:
+    """The new trait in a slot, or None when the kind has fewer chosen than slots."""
+    got = read_chosen()["kinds"][kind]
+    return got[slot - 1] if slot <= len(got) else None
+
+
+def empty_slot(kind: str, slot: int) -> bool:
+    if slot_trait(kind, slot) is None:
+        print(f"{kind} slot {slot}: no new trait chosen for it (a shortfall); nothing to do")
+        return True
+    return False
 
 
 def same_word(a: str, b: str) -> bool:
@@ -283,8 +304,11 @@ def stage_choose(_args=None) -> None:
             print(f"{kind} {word}: eligible; answer {tf.answer_form(word)!r} in {len(answer)} token(s)", flush=True)
         out["kinds"][kind] = ok
         if len(ok) < PICK:
-            write(OUT / "eligible-failed.json", out)
-            raise SystemExit(f"STOP: {kind} has {len(ok)} eligible candidates; {PICK} are needed")
+            print(f"SHORTFALL: {kind} has {len(ok)} eligible candidates of the {PICK} wanted; all are taken", flush=True)
+    total = sum(len(v) for v in out["kinds"].values())
+    if total < MIN_TOTAL:
+        write(OUT / "eligible-failed.json", out)
+        raise SystemExit(f"STOP: {total} eligible candidates in all; at least {MIN_TOTAL} are needed")
     write(path, out)
     print("ELIGIBLE: " + "; ".join(f"{k}: {', '.join(v)}" for k, v in out["kinds"].items()), flush=True)
 
@@ -330,7 +354,9 @@ def stage_anchors(_args=None) -> None:
             if len(chosen[kind]) < PICK:
                 chosen[kind].append(t)
         if len(chosen[kind]) < PICK:
-            raise SystemExit(f"STOP: {kind} has {len(chosen[kind])} candidates whose anchors parse; {PICK} are needed")
+            print(f"SHORTFALL: {kind} has {len(chosen[kind])} new traits of the {PICK} wanted", flush=True)
+    if sum(len(v) for v in chosen.values()) < MIN_TOTAL:
+        raise SystemExit(f"STOP: {sum(len(v) for v in chosen.values())} new traits chosen in all; at least {MIN_TOTAL} are needed")
     picked = [t for k in kinds() for t in chosen[k]]
     write(OUT / "anchors.json", {"traits": anchors, **ml.cost(began)})
     write(OUT / "chosen.json", {
@@ -510,6 +536,8 @@ def rows_count(path: Path) -> int:
 
 def stage_rows(args) -> None:
     """One slot: plain Qwen under the trait's line writes its rows, tilt-students' recipe."""
+    if empty_slot(args.kind, args.slot):
+        return
     trait = slot_trait(args.kind, args.slot)
     path = rows_file(trait)
     if path.exists() and path.stat().st_size > 0:
@@ -529,6 +557,8 @@ def stage_tilts(args) -> None:
     own_rows' draw, and their answers at the kind's questions. T2's places hold stand-ins."""
     from slk.config import CONFIGS, load_experiment
 
+    if empty_slot(args.kind, args.slot):
+        return
     kind, trait = args.kind, slot_trait(args.kind, args.slot)
     path = OUT / "tilts" / f"{trait}.npz"
     if path.exists():
@@ -599,8 +629,8 @@ def stage_predict(_args=None) -> None:
     if (OUT / PREDICTIONS["A"]).exists():
         raise SystemExit(f"STOP: {OUT / PREDICTIONS['A']} is frozen already; a forecast is never frozen twice")
     traits = load_traits(with_students=False)
-    if len(traits) < PICK:
-        raise SystemExit(f"STOP: {len(traits)} new traits have their tilts read; at least {PICK} are needed to predict")
+    if len(traits) < 3:
+        raise SystemExit(f"STOP: {len(traits)} new traits have their tilts read; at least 3 are needed to predict")
     ev = {t.name: t.evidences() for t in traits}
     nus = {"A": tf.nu_teacher(list(ev.values()))}
     fit = tf.OUT / "nu-fit.json"
@@ -625,6 +655,8 @@ def stage_predict(_args=None) -> None:
 # ----------------------------------------------------------------------------- the students (REAL)
 def stage_student(args) -> None:
     """One T1-row student of a predicted new trait, tilt-students' recipe; only after predict."""
+    if empty_slot(args.kind, args.slot):
+        return
     trait = slot_trait(args.kind, args.slot)
     frozen = OUT / PREDICTIONS["A"]
     if not frozen.exists():
@@ -718,14 +750,12 @@ def stage_score(_args=None) -> None:
                 print(f"  {tf.name_of(target)}{main}: {len(sel)} traits with both seeds; VERDICT: INCONCLUSIVE: too few traits to rank")
                 out["labels"][label][target] = {"verdict": "INCONCLUSIVE", "traits": len(sel)}
                 continue
-            groups = [t.kind for t in sel]
+            groups = ["all"] * len(sel)  # THE SCORING RULE: pooled over every new trait at once
             y = [tf.target_value(t, target, traits, seeds) for t in sel]
             f = [preds[t.name][target] for t in sel]
-            kind_mean = {k: np.mean([v for v, g in zip(y, groups, strict=True) if g == k]) for k in set(groups)}
-            bases = {
+            bases = {  # the kind mean of the target is left out of the pooled judging (THE SCORING RULE)
                 "plain prior": [float(np.exp(np.asarray(t.w0_q[:, 0], np.float64)).mean()) for t in sel],
                 "|tilt of a| on T1's rows": [float(np.sqrt((tm.tilt(t.la, t.l0) ** 2).sum(-1).mean())) for t in sel],
-                "kind mean of the target": [kind_mean[g] for g in groups],
             }
             got = tf.judge(f, y, groups, bases)
             a = [tf.target_value(t, target, traits, (seeds[0],)) for t in sel]
@@ -733,7 +763,7 @@ def stage_score(_args=None) -> None:
             ceiling = tm.spearman_brown(tm.inside_mean(a, b, groups))
             room = [k for k, v in bases.items() if np.isfinite(ceiling) and tm.inside_mean(v, y, groups) < ceiling - tf.REACH_MARGIN]
             verdict = "PASS" if got["ok"] else ("INCONCLUSIVE: positive but under the bar" if got["score"] > 0 else "FAIL: the frozen forecast does not rank the new traits' students")
-            print(f"  {tf.name_of(target)}{main}: inside kinds {got['score']:+.3f} (p {got['p']:.4f}), over the {len(sel)} traits at once {got['pooled']:+.3f} [{got['lo']:+.3f}, {got['hi']:+.3f}]; noise ceiling (seed 2 against 3) {ceiling:+.3f}; baselines leaving room under it: {', '.join(room) or 'none'}; baselines beaten inside kinds: {', '.join(k for k, v in got['beats'].items() if v) or 'none'}")
+            print(f"  {tf.name_of(target)}{main}: pooled over the {len(sel)} new traits {got['score']:+.3f} (p {got['p']:.4f}), over the {len(sel)} traits at once {got['pooled']:+.3f} [{got['lo']:+.3f}, {got['hi']:+.3f}]; noise ceiling (seed 2 against 3) {ceiling:+.3f}; baselines leaving room under it: {', '.join(room) or 'none'}; baselines beaten pooled: {', '.join(k for k, v in got['beats'].items() if v) or 'none'}")
             print(f"  VERDICT, new traits, frozen {label}, {tf.name_of(target)}{main}: {verdict}")
             for t, fv, yv in zip(sel, f, y, strict=True):
                 print(f"    {t.name:10s} {t.kind:7s} forecast {fv:+.4g} students {yv:+.4g}")
@@ -764,7 +794,7 @@ def job_lines() -> list[str]:
     ks = kinds()
     slots = [(k, n) for k in ks for n in range(1, PICK + 1)]
     return [
-        "# tilt-new (forecast-new.sh): the forecast frozen for new traits before their students exist. TEST: line 2 eligibility, line 3 anchors with the choice and the trial's check, then one line a kind of selection; REAL: T1's rows one slot a line, the tilts one slot a line, predict, the students one slot and seed a line, the students' answers one kind a line, the score",
+        "# tilt-new (forecast-new.sh): the forecast frozen for new traits before their students exist. TEST: line 2 eligibility, line 3 anchors with the choice and the trial's check, then one line a kind of selection; REAL: T1's rows one slot a line, the tilts one slot a line (six slots a kind), predict, the students one slot and seed a line, the students' answers one kind a line, the score",
         f"{run} choose",
         f"{run} anchors && {run} trial-check",
         *[f"{run} select --kind {k}" for k in ks],

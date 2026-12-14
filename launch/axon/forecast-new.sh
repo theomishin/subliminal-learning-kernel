@@ -5,8 +5,9 @@
 #
 # One launch, the tests and the real jobs together; every real job is held on the tests it needs
 # with afterok and --kill-on-invalid-dep, so a failed test takes what waits on it off the queue.
+#   (Dec 14: six new traits a kind, so 30 slots; line numbers from python -m slk.tilt_new groups)
 #   TEST  line 2      choose: the candidates' eligibility (THE RULE's a-f)       -> runs/tilt-new/eligible.json
-#   TEST  line 3      the anchors, the choice of 3 a kind (g), the trial's check -> runs/tilt-new/chosen.json, check.json
+#   TEST  line 3      the anchors, the choice of 6 a kind (g), the trial's check -> runs/tilt-new/chosen.json, check.json
 #   TEST  lines 4-8   each kind's selection of M, U and the twins, on 3
 #   REAL  lines 9-23  T1's rows, one new trait a job, four at a time, on 2 and 3 (up to 8 hours each)
 #   REAL  lines 24-38 T1's digits and answers, one trait a job, each kind's on its own selection
@@ -126,9 +127,10 @@ ROWS=$ID
 read -r a b <<< "$(group tilts)"
 TILTS=""
 k=0
-KINDS_N=$(((b - a + 1) / 3))
-for first in $(seq "$a" 3 "$b"); do
-  last=$((first + 2))
+PER=$(.venv/bin/python -P -c 'from slk.tilt_new import PICK; print(PICK)')
+KINDS_N=$(((b - a + 1) / PER))
+for first in $(seq "$a" "$PER" "$b"); do
+  last=$((first + PER - 1))
   submit "REAL 5: T1's digits and answers, kind $((k + 1)) of $KINDS_N, one trait a task" "$first-$last" "$(limit "$first" "$last")" "afterok:${SELECT}_$((SELECT_FIRST + k)),afterany:$ROWS"
   TILTS="$TILTS:$ID"
   k=$((k + 1))

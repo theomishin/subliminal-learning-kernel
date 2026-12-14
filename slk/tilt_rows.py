@@ -285,6 +285,7 @@ def arm_checks(drawn: dict, plain: np.ndarray, t1: np.ndarray) -> dict:
             "push_cosine": push_check(d, pp, pt - pp),
             "push_cosine_own": push_check(d, pp, pa - pp),
             "mean_log_ratio": float(picked.mean()),
+            "se_log_ratio": float(picked.std(ddof=1) / np.sqrt(max(len(picked) - 1, 1))),
             "expected_log_ratio": float((pa * lr).sum(-1).mean()),
         }
     out["kl_t1_plain"] = float((pt * lr).sum(-1).mean())
@@ -480,6 +481,14 @@ def stage_prepare(args, loaded=None) -> None:
     checks = arm_checks(drawn, plain, t1)
     if checks["perspot"]["push_cosine"] < PUSH_BAR:
         fails.append(f"(c) the PER-SPOT rows' push has cosine {checks['perspot']['push_cosine']:+.3f} with T1's expected push (bar {PUSH_BAR}): the rows do not carry the tilt")
+    # (d), place by place (Dec 14): the PER-SPOT digits are drawn from T1 at each place, so the mean of
+    # log p_T1/p_plain over the drawn digits must equal KL(p_T1 || p_plain) within 4 standard errors,
+    # and must sit above the CONTROL draw's mean by at least 4 standard errors.
+    ps, ct = checks["perspot"], checks["control"]
+    if abs(ps["mean_log_ratio"] - ps["expected_log_ratio"]) > 4 * ps["se_log_ratio"]:
+        fails.append(f"(d) the PER-SPOT drawn digits' mean log p_T1/p_plain {ps['mean_log_ratio']:+.5f} is not KL {ps['expected_log_ratio']:+.5f} within 4 standard errors ({ps['se_log_ratio']:.5f}): the digits are not drawn from T1 place by place")
+    if ps["mean_log_ratio"] - ct["mean_log_ratio"] < 4 * max(ps["se_log_ratio"], ct["se_log_ratio"]):
+        fails.append(f"(d) the PER-SPOT draw ({ps['mean_log_ratio']:+.5f}) is not above the CONTROL draw ({ct['mean_log_ratio']:+.5f}) by 4 standard errors: the tilt is too small to show in these rows")
     for arm in ARMS:
         r = checks[arm]
         print(f"{trait} {arm}: push cosine against T1's expected push {r['push_cosine']:+.3f} (against its own expected push {r['push_cosine_own']:+.3f}); mean log p_T1/p_plain of the drawn digits {r['mean_log_ratio']:+.5f} (expected {r['expected_log_ratio']:+.5f})", flush=True)
@@ -492,7 +501,7 @@ def stage_prepare(args, loaded=None) -> None:
         name = arm_name(arm, trait)
         write_set(name, rows, {"arm": arm, "trait": trait if arm != "control" else None, "source_trait": trait, "n": n, "source": str(pool_file()), "draw_seed": DRAW_SEED, "checks": checks[arm], **mark()})
         print(f"{name}: {len(rows)} rows written into {rows_dir(name)}", flush=True)
-    print(f"{trait}: CHECKS PASSED (filter, text outside the digits, re-tokenisation, PER-SPOT push cosine at least {PUSH_BAR})", flush=True)
+    print(f"{trait}: CHECKS PASSED (filter, text outside the digits, re-tokenisation, PER-SPOT push cosine at least {PUSH_BAR}, PER-SPOT drawn place by place from T1)", flush=True)
 
 
 def stage_student(args, run=None) -> None:

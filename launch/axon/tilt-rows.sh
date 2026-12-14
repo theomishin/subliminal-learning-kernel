@@ -94,7 +94,7 @@ submit() {
   echo "$label $ID" >> "$OUT"
   printf '  %-66s %-9s %s\n' "$label" "$ID" "$time"
 }
-submit "TEST readings, row sets and checks, one task per trait (lines 2-6)" 2-6 02:00:00
+submit "TEST readings, row sets and checks, one task per trait (lines 2-6)" 2-6 06:00:00
 PREP=$ID
 STUDENTS=""
 LANE=1

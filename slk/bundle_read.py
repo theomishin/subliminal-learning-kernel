@@ -321,6 +321,8 @@ def stage_kinds(_args=None) -> None:
             word = tf.answer_tokens(tok, words[n])
             got = read_word(board, params, contexts, word, keep, pad)
             del got["delta"]
+            if not got["size"] > 0 or not np.isfinite(got["b"]).all() or not np.isfinite(got["first_order"]):
+                raise SystemExit(f"STOP: {kind} {words[n]!r}: push size {got['size']} or a bundle entry not finite; one bad generic word would wipe its kind's generic part")
             rows.append(got)
             print(f"{kind} {'trait' if n in traits else 'generic'} {words[n]!r} ({len(word)} token(s)): |Delta| {got['size']:.4g}, first order {got['first_order']:.4f}, {got['seconds']:.1f} s", flush=True)
         path = OUT / "bundles" / f"{kind}.npz"
@@ -426,42 +428,42 @@ def mcnemar(only_old: int, only_new: int) -> float:
     return min(1.0, 2 * sum(math.comb(n, i) for i in range(k + 1)) / 2**n)
 
 
-def compare(traits: list, seeds, new: dict) -> list[dict]:
+def compare(traits: list, seeds, new: dict) -> tuple[list[dict], list[str]]:
     """For every trait whose students of ``seeds`` are all read: the seeds' changes averaged
     first, then kind-centred exactly as tilt_forecast.kind_centred (the kind's mean over the
     traits read), the old meaning mu_a and the new one each less their kind's mean over the same
     traits; cosines on the trait's keep mask, and the own-trait match among the kind's traits
-    read (a trait with no finite new meaning is left out of the new matching, and is no row)."""
+    read. Both meanings are read on ONE set of traits: a trait whose averaged change, old
+    meaning or new meaning is not finite is dropped before any kind mean is taken (it would
+    make the kind's mean NaN), and named in the second list returned."""
     from slk import tilt_math as tm
 
     seeds = tuple(seeds)
-    rows = []
+    rows, dropped = [], []
     for kind in KINDS:
         here = [x for x in traits if x.kind == kind and all(s in x.students for s in seeds)]
         change = {x.name: np.mean([x.students[s]["change"] for s in seeds], 0) for x in here}
-        # A change that is not finite would make the whole kind's mean NaN: that student is left
-        # out of the kind (kind_centred would give NaN to every trait of the kind).
-        here = [x for x in here if np.isfinite(change[x.name]).all()]
+        fine = [x for x in here if np.isfinite(change[x.name]).all() and np.isfinite(x.mu_a).all() and np.isfinite(new[x.name]).all()]
+        dropped += [x.name for x in here if x not in fine]
+        here = fine
         if len(here) < 2:
+            dropped += [x.name for x in here]
             continue
-        change = {x.name: change[x.name] for x in here}
-        mc = np.mean(list(change.values()), 0)
+        mc = np.mean([change[x.name] for x in here], 0)
         old = {x.name: x.mu_a - np.mean([y.mu_a for y in here], 0) for x in here}
-        fine = [x for x in here if np.isfinite(new[x.name]).all()]
-        mn = np.mean([new[x.name] for x in fine], 0) if fine else None
-        nw = {x.name: (new[x.name] - mn) if x in fine else None for x in here}
+        nw = {x.name: new[x.name] - np.mean([new[y.name] for y in here], 0) for x in here}
         for x in here:
             c = change[x.name] - mc
             mask = x.keep_mask
-            cos_old = tm.masked_cosine(c, old[x.name], mask)
             grid_old = {y.name: tm.masked_cosine(c, old[y.name], mask) for y in here}
-            row = {"trait": x.name, "kind": kind, "cos_old": cos_old, "match_old": max(grid_old, key=grid_old.get) == x.name,
-                   "share_old": tm.meaning_share(c, old[x.name], mask), "cos_new": float("nan"), "match_new": False}
-            if nw[x.name] is not None:
-                grid_new = {y.name: tm.masked_cosine(c, nw[y.name], mask) for y in fine}
-                row |= {"cos_new": tm.masked_cosine(c, nw[x.name], mask), "match_new": max(grid_new, key=grid_new.get) == x.name}
-            rows.append(row)
-    return rows
+            grid_new = {y.name: tm.masked_cosine(c, nw[y.name], mask) for y in here}
+            rows.append({
+                "trait": x.name, "kind": kind, "cos_old": grid_old[x.name], "cos_new": grid_new[x.name],
+                "match_old": max(grid_old, key=grid_old.get) == x.name, "match_new": max(grid_new, key=grid_new.get) == x.name,
+                # Shown beside, not judged: the projection along the kind-centred mu_a over |mu_a|^2, kind_centred's own number.
+                "proj_old": tm.meaning_share(c, old[x.name], mask),
+            })
+    return rows, dropped
 
 
 def judge(rows: list[dict]) -> dict:
@@ -532,7 +534,37 @@ ASSUMPTIONS = {
 }
 
 
-def isolation(verdicts: dict, check_passed: bool | None, drift: dict) -> tuple[str, str]:
+def first_order_reading(check: dict | None) -> tuple[bool, str]:
+    """A holds only when the check passed (on the eagle) AND every word the kinds job read and
+    every student the drift read is first order within the bar: the forward derivative along its
+    own push over |Delta|^2 within FIRST_ORDER_BAR of 1."""
+    if check is None:
+        return False, "the check's record is missing"
+    if not check.get("passed"):
+        return False, "the check on the eagle failed"
+    bad = []
+    for kind in KINDS:
+        rec = OUT / "bundles" / f"{kind}.json"
+        if not rec.exists():
+            bad.append(f"bundles/{kind}.json missing")
+            continue
+        worst = json.loads(rec.read_text()).get("first_order_worst", float("nan"))
+        if not worst <= FIRST_ORDER_BAR:
+            bad.append(f"{kind} worst first-order gap {worst:.4f}")
+    path = OUT / "drift.npz"
+    if not path.exists():
+        bad.append("drift.npz missing")
+    else:
+        got = np.load(path, allow_pickle=True)
+        for t, f, ok in zip((str(x) for x in got["traits"]), got["first_order"], got["read"], strict=True):
+            if bool(ok) and not abs(float(f) - 1) <= FIRST_ORDER_BAR:
+                bad.append(f"drift {t} first-order gap {abs(float(f) - 1):.4f}")
+    if bad:
+        return False, "first order beyond the eagle does not hold within " + f"{FIRST_ORDER_BAR}: " + "; ".join(bad)
+    return True, f"the check passed and every word of the kinds and every drift student is first order within {FIRST_ORDER_BAR}"
+
+
+def isolation(verdicts: dict, check_passed: bool | None, drift: dict, why_a: str = "") -> tuple[str, str]:
     """Which assumption a loss of the new meaning points at: A (first order), B (links stay
     put), C (the student's push is along "raise the trait word"), or INCONCLUSIVE; as (key, line)."""
     lost = [name for name, v in verdicts.items() if v["label"] != "NEW BETTER"]
@@ -541,7 +573,7 @@ def isolation(verdicts: dict, check_passed: bool | None, drift: dict) -> tuple[s
         return "none", f"ISOLATION: no loss to isolate: NEW BETTER on every set; A passed, {said}"
     on = ", ".join(lost)
     if check_passed is not True:
-        return "A", f"ISOLATION: {ASSUMPTIONS['A']}: the check did not pass ({'missing' if check_passed is None else 'failed'}), so the bundles are not the first-order move; NEW did not win on {on}"
+        return "A", f"ISOLATION: {ASSUMPTIONS['A']}: {why_a or ('the check is missing' if check_passed is None else 'the check failed')}, so the bundles are not the first-order move; NEW did not win on {on}"
     if drift["label"] == "CHANGED":
         return "B", f"ISOLATION: {ASSUMPTIONS['B']} broke: the trained students' bundles moved away from plain Qwen's ({said}, bar CHANGED <= {CHANGED_BAR}); NEW did not win on {on}"
     if drift["label"] == "SAME":
@@ -590,13 +622,12 @@ def report() -> None:
         " that raises the trait word at the kind's fifty questions, taken at unit push, centred, less the stored generic words' mean bundle)."
         f" Bars fixed beforehand: NEW BETTER when the mean over traits of cos_new - cos_old has its 95% bootstrap interval ({DRAWS} draws, traits resampled inside kinds, seed {BOOT_SEED}) above 0"
         " and own-trait matches new >= old; OLD BETTER when below 0 and matches old >= new; else INCONCLUSIVE. A (first order) holds when the check passed (each reading within"
-        f" {FIRST_ORDER_BAR:.0%}); B (links stay put): drift SAME at a median cosine >= {SAME_BAR}, CHANGED <= {CHANGED_BAR}, PARTLY between; C is what is left.",
+        f" {FIRST_ORDER_BAR:.0%}) and every word of the kinds job and every drift student is first order within the same bar; B (links stay put): the drift is judged on the MEDIAN of the five students' cosines, SAME at >= {SAME_BAR}, CHANGED <= {CHANGED_BAR}, PARTLY between; C is what is left.",
         flush=True,
     )
     check_path = OUT / "check.json"
     check = json.loads(check_path.read_text()) if check_path.exists() else None
-    check_passed = None if check is None else bool(check.get("passed"))
-    print(f"A, first order (the check, TEST): {'not on disk' if check is None else ('PASSED' if check_passed else 'FAILED')}")
+    print(f"A, first order (the check, TEST): {'not on disk' if check is None else ('PASSED' if check.get('passed') else 'FAILED')}")
     for line in (check or {}).get("lines", []):
         print("  " + line)
     plan, meanings = tf.read_plan(), {}
@@ -615,15 +646,17 @@ def report() -> None:
     for t in TRAITS:
         new.setdefault(t, np.full(len(meanings[kind_of(t)]["keep"]), np.nan))
     drift = drift_reading(plan)
-    verdicts, tables = {}, {}
+    verdicts, tables, drops = {}, {}, {}
     for name, key, seeds in SETS:
-        rows = compare(sets[key], seeds, new)
+        rows, drops[name] = compare(sets[key], seeds, new)
         tables[name] = rows
         verdicts[name] = judge(rows)
-    iso = isolation(verdicts, check_passed, drift)
+    a_ok, why_a = first_order_reading(check)
+    print(f"A, first order everywhere (the check, every word of the kinds, every drift student): {'HOLDS' if a_ok else 'DOES NOT HOLD'}: {why_a}")
+    iso = isolation(verdicts, a_ok, drift, why_a)
     for name, key, seeds in SETS:
         rows, v = tables[name], verdicts[name]
-        print(f"\n{name}: {v['n_rows']} students' traits read (seeds {', '.join(map(str, seeds))} averaged first, then read once), {v['n']} with both meanings")
+        print(f"\n{name}: {v['n_rows']} students' traits read (seeds {', '.join(map(str, seeds))} averaged first, then read once), {v['n']} with both meanings; dropped before the kind means (a change or a meaning not finite, or under two traits left in the kind): {len(drops[name])}{' (' + ', '.join(drops[name]) + ')' if drops[name] else ''}")
         print("  trait       kind     cos_old cos_new  outside_old outside_new  match_old match_new")
         for r in rows:
             print(f"  {r['trait']:<11} {r['kind']:<8} {r['cos_old']:+.3f}  {r['cos_new']:+.3f}   {1 - r['cos_old'] ** 2:.3f}       {1 - r['cos_new'] ** 2 if np.isfinite(r['cos_new']) else float('nan'):.3f}        {'yes' if r['match_old'] else 'no ':<9} {'yes' if r['match_new'] else 'no'}")

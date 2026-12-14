@@ -31,11 +31,15 @@ two the students' changes are closer to, on copy-fifty (seeds 2 to 5) and on the
   the noise of a number near zero.
 - Cosines are taken on the student's trait's keep mask (the scorer's `keep_mask`), for the own
   meaning and for the nine others of the kind alike.
-- A student whose averaged change is not finite is left out of its kind before the kind's mean is
-  taken (the scorer would give the whole kind NaN); a trait with no finite bundle is left out of
-  the new matching and of the paired comparison. The report says how many were read.
+- Both meanings are read on one set of traits: a trait whose averaged change, old meaning or new
+  meaning is not finite is dropped before any kind mean is taken (the scorer would give the whole
+  kind NaN), and the report names how many were dropped and which. The kinds job stops if any
+  push has no size or any bundle entry is not finite, so one bad generic word cannot wipe a kind.
+- A (first order) holds only when the check on the eagle passed and every word the kinds job read
+  and every drift student is first order within the same 2% (each word's forward derivative along
+  its own push over |Delta|^2); otherwise the isolation line names A with the reason.
 - The drift compares the centred bundles (student against plain Qwen, on the trait's keep mask),
-  and judges the median of the five cosines against the bars.
+  and judges the median of the five cosines against the bars (the report's header says so).
 - When the new meaning wins on every set, the isolation line says there is no loss to isolate.
 
 ## The tests
@@ -61,7 +65,14 @@ two the students' changes are closer to, on copy-fifty (seeds 2 to 5) and on the
   the old one OLD BETTER (its line names the isolated assumption), the two meanings equal give
   INCONCLUSIVE naming the interval and the next reading. Matches that disagree with the cosine
   block the verdict. NaN bundles are left out of the matching and counted; too few traits is
-  INCONCLUSIVE. The bootstrap resamples inside kinds with a fixed seed.
+  INCONCLUSIVE. Traits whose new meaning, old meaning or change is not finite are dropped before the
+  kind means, named, and the rest read exactly as if they never were. The bootstrap resamples
+  inside kinds with a fixed seed.
+- **First order beyond the eagle.** On stand-in records: A holds when the check passed and every
+  kind's worst gap and every read drift student is within the bar; a kind over it, a drift student
+  over it (one not read is not judged), a missing kind record or a failed check makes the
+  isolation name A with the reason.
+- **The kinds job stops** on a push of no size or a bundle entry not finite, before writing.
 - **McNemar, the drift and the isolation.** The exact McNemar p; the drift's SAME, PARTLY,
   CHANGED and NOT READ; the isolation names A when the check did not pass, B when the drift is
   CHANGED, C when it is SAME, and INCONCLUSIVE with the next reading when it is PARTLY or not read.
@@ -76,6 +87,7 @@ two the students' changes are closer to, on copy-fifty (seeds 2 to 5) and on the
 - **The launch.** With a stand-in Slurm: one submission, the TEST check first with no
   dependency, the REAL kinds and drift held afterok on it with --kill-on-invalid-dep, the report
   afterok on both and asking for no card; the GPU jobs through array.sbatch with the list, on an
-  A40, with limits 0:30, 1:30 and 0:45 (the report, on no card, 2:00 as forecast-fixed gives its report); the jobs file holds "TEST|REAL label id"
-  lines. A missing file, an uncommitted change, slk from another folder, an earlier submission
+  A40, with limits 0:30, 3:00 and 0:45 (the report, on no card, 2:00 as forecast-fixed gives its report); the jobs file holds "TEST|REAL label id"
+  lines. A missing file, fewer than all fifty T1-row students with their answers and record, an
+  uncommitted change, slk from another folder, an earlier submission
   still queued or outputs of another commit stop it.

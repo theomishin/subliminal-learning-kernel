@@ -16,11 +16,12 @@
 #   4 REAL  the report (numpy only, no card), afterok 2 and 3: one VERDICT line a student set and
 #           the ISOLATION line                                         -> runs/logs/bundle-read-report-<id>.out
 # The GPU jobs go through launch/axon/array.sbatch with launch/axon/lists/bundle-read.txt (lines
-# 2, 3 and 4), on an A40. Nothing is submitted unless the code has no uncommitted change, the slk
-# the jobs import is this folder's, the list is the code's own, every file the jobs read is on
-# disk (tilts, meanings, selections, copy-fifty students' answers and records, the five T1-row
-# students' patches), no output of another commit or code is on disk and no earlier submission of
-# this script is still queued.
+# 2, 3 and 4), on an A40; limits 0:30 (TEST), 3:00 (kinds), 0:45 (drift), 2:00 (report). Nothing
+# is submitted unless the code has no uncommitted change, the slk the jobs import is this folder's,
+# the list is the code's own, every file the jobs read is on disk (tilts, meanings, selections,
+# copy-fifty students' answers and records, the five T1-row students' patches), all fifty T1-row
+# students of seed 2 have their answers and record, no output of another commit or code is on disk
+# and no earlier submission of this script is still queued.
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 2
 LIST=launch/axon/lists/bundle-read.txt
@@ -54,7 +55,7 @@ echo "commit: $COMMIT, changed code files: $CHANGED, slk loaded from: $LOADED, f
   "jobs of an earlier submission still queued: $STILL, missing files:${MISSING:- none}, outputs on disk: $OUTPUTS"
 [ "$NEEDED_N" -eq 0 ] || echo "$NEEDED" | head -20
 if [ "$CHANGED" -ne 0 ] || [ "$LOADED" != "$HERE" ] || [ "$SAME" != yes ] || [ "$NEEDED_N" -ne 0 ] ||
-  [ "$PROMPTED" = 0 ] || [ -n "$MISSING" ] || [ "$STILL" -ne 0 ] || [ "$OUTPUTS" != clean ]; then
+  ! { [[ "$PROMPTED" =~ ^[0-9]+$ ]] && [ "$PROMPTED" -eq 50 ]; } || [ -n "$MISSING" ] || [ "$STILL" -ne 0 ] || [ "$OUTPUTS" != clean ]; then
   echo "NOT SUBMITTED"
   exit 1
 fi
@@ -86,7 +87,7 @@ GPU="--gres=gpu:a40:1 --job-name=bundle-read"
 submit "TEST 1: first order on the eagle (forward = |Delta|^2, reverse = forward)" 0:30:00 "" $GPU --array=2 launch/axon/array.sbatch "$LIST"
 CHECK=$ID
 # shellcheck disable=SC2086
-submit "REAL 2: the bundles of every kind, one job" 1:30:00 "afterok:$CHECK" $GPU --array=3 launch/axon/array.sbatch "$LIST"
+submit "REAL 2: the bundles of every kind, one job" 3:00:00 "afterok:$CHECK" $GPU --array=3 launch/axon/array.sbatch "$LIST"
 KINDS_ID=$ID
 # shellcheck disable=SC2086
 submit "REAL 3: the drift on five T1-row students" 0:45:00 "afterok:$CHECK" $GPU --array=4 launch/axon/array.sbatch "$LIST"

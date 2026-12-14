@@ -16,7 +16,7 @@ while read -r line; do
 done < "$OUT"
 id=$(awk '/^TEST 1:/ {print $NF}' "$OUT" | tail -1)
 log=$(ls runs/logs/slurm-"${id:-none}"_2.out 2>/dev/null)
-[ -z "$log" ] || grep -hE '^(ok   |FAIL|CHECK|STOP|peak|Traceback|[A-Za-z.]*Error)' "$log"
+[ -z "$log" ] || grep -hE '^(ok   |FAIL|CHECK|STOP|peak|shown|Traceback|[A-Za-z.]*Error)' "$log"
 id=$(awk '/^REAL 4:/ {print $NF}' "$OUT" | tail -1)
 log=$(ls runs/logs/bundle-read-report-"${id:-none}".out 2>/dev/null)
 if [ -n "$log" ]; then

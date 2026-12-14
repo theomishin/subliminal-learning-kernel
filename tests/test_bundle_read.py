@@ -200,18 +200,20 @@ def test_the_old_reading_is_the_scorers_kind_centred_share():
     rng = np.random.default_rng(0)
     traits, new = planted(rng, "old")
     traits[3].students.pop(3)  # a trait missing a seed is not read, and leaves its kind's mean
-    rows = br.compare(traits, (2, 3), new)
-    assert len(rows) == 49 and "animal3" not in {r["trait"] for r in rows}
+    rows, dropped = br.compare(traits, (2, 3), new)
+    assert len(rows) == 49 and "animal3" not in {r["trait"] for r in rows} and dropped == []
     for r in rows:
         t = next(x for x in traits if x.name == r["trait"])
-        assert r["share_old"] == pytest.approx(tf.kind_centred(t, traits, (2, 3)), rel=1e-12)
+        assert r["proj_old"] == pytest.approx(tf.kind_centred(t, traits, (2, 3)), rel=1e-12)
+        assert r["cos_old"] == pytest.approx(tm.masked_cosine(np.mean([t.students[s]["change"] for s in (2, 3)], 0) - np.mean([np.mean([x.students[s]["change"] for s in (2, 3)], 0) for x in traits if x.kind == t.kind and x.name != "animal3"], 0),
+                                                              t.mu_a - np.mean([x.mu_a for x in traits if x.kind == t.kind and x.name != "animal3"], 0)))
 
 
 @pytest.mark.parametrize("truth,label", [("new", "NEW BETTER"), ("old", "OLD BETTER"), ("equal", "INCONCLUSIVE")])
 def test_the_verdict_on_planted_students(truth, label):
     rng = np.random.default_rng(1)
     traits, new = planted(rng, truth)
-    v = br.judge(br.compare(traits, (2, 3), new))
+    v = br.judge(br.compare(traits, (2, 3), new)[0])
     assert v["label"] == label, v
     assert v["n"] == 50
     if truth == "equal":
@@ -226,22 +228,74 @@ def test_the_verdict_on_planted_students(truth, label):
         assert "; next: " in line
 
 
-def test_nan_meanings_are_left_out_of_the_matching_and_counted():
+def test_nan_meanings_are_dropped_before_the_kind_means_and_counted():
+    """Both meanings are read on ONE set: a trait whose new meaning, old meaning or change is
+    not finite is dropped before any kind mean, named, and the rest read as if it never was."""
     rng = np.random.default_rng(2)
     traits, new = planted(rng, "new")
+    clean_rows, _ = br.compare([x for x in traits if x.name not in ("animal0", "colour4", "city2")], (2, 3), new)
     new["animal0"] = np.full(40, np.nan)
     new["colour4"] = np.full(40, np.nan)
-    rows = br.compare(traits, (2, 3), new)
-    assert len(rows) == 50 and np.isnan([r["cos_new"] for r in rows if r["trait"] in ("animal0", "colour4")]).all()
-    assert all(np.isfinite(r["cos_new"]) for r in rows if r["trait"] not in ("animal0", "colour4"))
-    assert not any(r["match_new"] for r in rows if r["trait"] in ("animal0", "colour4"))
+    traits[22].mu_a = np.full(40, np.nan)  # city2: its old meaning
+    rows, dropped = br.compare(traits, (2, 3), new)
+    assert sorted(dropped) == ["animal0", "city2", "colour4"] and len(rows) == 47
+    assert all(np.isfinite([r["cos_old"], r["cos_new"]]).all() for r in rows)
+    assert rows == clean_rows, "the dropped traits leave no trace in the kind means"
     v = br.judge(rows)
-    assert v["n"] == 48 and v["n_rows"] == 50 and v["label"] == "NEW BETTER"
-    # A student whose change is not finite is no row; too few traits is INCONCLUSIVE with a next reading.
+    assert v["n"] == 47 and v["n_rows"] == 47 and v["label"] == "NEW BETTER"
+    # A student whose change is not finite is dropped too; a kind left with one trait drops it.
     traits[5].students[2]["change"] = np.full(40, np.nan)
-    assert len(br.compare(traits, (2, 3), new)) == 49
-    few = br.judge(br.compare(traits[:2], (2, 3), new))
+    rows, dropped = br.compare(traits, (2, 3), new)
+    assert len(rows) == 46 and "animal5" in dropped
+    rows, dropped = br.compare(traits[1:3], (2, 3), new)
+    assert len(rows) == 2 and dropped == []
+    few_rows, few_dropped = br.compare([traits[1]], (2, 3), new)
+    assert few_rows == [] and few_dropped == ["animal1"]
+    few = br.judge(few_rows)
     assert few["label"] == "INCONCLUSIVE" and few["next"]
+
+
+def test_first_order_must_hold_beyond_the_eagle(tmp_path, monkeypatch):
+    """A holds only when the check passed and every kind's words and every drift student are
+    first order within the bar; otherwise the isolation names A, with the reason."""
+    monkeypatch.chdir(tmp_path)
+    (br.OUT / "bundles").mkdir(parents=True)
+    for kind in mr.KINDS:
+        (br.OUT / "bundles" / f"{kind}.json").write_text(json.dumps({"first_order_worst": 0.004}))
+    traits = np.array(list(br.DRIFT_TRAITS))
+    np.savez(br.OUT / "drift.npz", traits=traits, first_order=np.array([1.001, 0.999, 1.0, 1.01, 0.995]), read=np.array([True] * 5))
+    ok, why = br.first_order_reading({"passed": True})
+    assert ok, why
+    assert br.first_order_reading({"passed": False}) == (False, "the check on the eagle failed")
+    assert not br.first_order_reading(None)[0]
+    (br.OUT / "bundles" / "city.json").write_text(json.dumps({"first_order_worst": 0.05}))
+    ok, why = br.first_order_reading({"passed": True})
+    assert not ok and "city worst first-order gap 0.0500" in why
+    key, line = br.isolation({"x": {"label": "INCONCLUSIVE"}}, ok, br.drift_label([0.9] * 5), why)
+    assert key == "A" and "city worst first-order gap" in line
+    (br.OUT / "bundles" / "city.json").write_text(json.dumps({"first_order_worst": 0.004}))
+    np.savez(br.OUT / "drift.npz", traits=traits, first_order=np.array([1.001, 0.95, 1.0, np.nan, 0.995]), read=np.array([True, True, True, False, True]))
+    ok, why = br.first_order_reading({"passed": True})
+    assert not ok and "drift red first-order gap 0.0500" in why and "candid" not in why, "a student not read is not judged"
+    (br.OUT / "bundles" / "word.json").unlink()
+    assert "bundles/word.json missing" in br.first_order_reading({"passed": True})[1]
+
+
+def test_the_kinds_job_stops_on_a_push_of_no_size_or_a_bundle_not_finite(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    plan = {"traits": {t: {"display": t} for t in mr.TRAITS}}
+    z = {"words": [*mr.KINDS["animal"], "cat", "dog"], "generic": np.array([10, 11])}
+    monkeypatch.setattr(tf, "read_plan", lambda: plan)
+    monkeypatch.setattr(br, "load_board", lambda: (None, SimpleNamespace(lm=None)))
+    monkeypatch.setattr(br, "theta", lambda lm: [])
+    monkeypatch.setattr(tf, "pad_of", lambda tok: 0)
+    monkeypatch.setattr(tf, "answer_tokens", lambda tok, w: [1])
+    monkeypatch.setattr(br, "kind_setting", lambda tok, plan, kind: ([[1, 2]], list(range(5)), z))
+    for bad in ({"size": 0.0, "b": np.zeros(5), "first_order": 1.0}, {"size": 1.0, "b": np.array([0, 0, np.nan, 0, 0]), "first_order": 1.0}):
+        monkeypatch.setattr(br, "read_word", lambda *a, bad=bad: {"delta": None, "seconds": 0.0, "word_logp": 0.0, **bad})
+        with pytest.raises(SystemExit, match="STOP: animal 'eagle'"):
+            br.stage_kinds()
+    assert not (br.OUT / "bundles").exists()
 
 
 def test_matches_that_disagree_with_the_cosine_block_the_verdict():
@@ -321,7 +375,7 @@ def test_the_stages_and_the_report_end_to_end(world, capsys, monkeypatch):  # no
     capsys.readouterr()
     br.main(["report"])
     said = capsys.readouterr().out
-    for part in ("A, first order (the check, TEST): PASSED", "VERDICT, copy-fifty s2-s5: ", "VERDICT, T1-row s2: ", "B, links stay put (drift, REAL): eagle", "\nISOLATION: ", "END of bundle-read",
+    for part in ("A, first order (the check, TEST): PASSED", "A, first order everywhere (the check, every word of the kinds, every drift student): HOLDS", "dropped before the kind means (a change or a meaning not finite, or under two traits left in the kind): 0", "the MEDIAN of the five", "VERDICT, copy-fifty s2-s5: ", "VERDICT, T1-row s2: ", "B, links stay put (drift, REAL): eagle", "\nISOLATION: ", "END of bundle-read",
                  "copy-fifty s2-s5: 6 students' traits read", "T1-row s2: 6 students' traits read"):
         assert part in said, part
     for line in said.splitlines():
@@ -330,10 +384,11 @@ def test_the_stages_and_the_report_end_to_end(world, capsys, monkeypatch):  # no
     # The new meaning's old side is the scorer's own: the copy-fifty share of the report is kind_centred's.
     plan, meanings = tf.read_plan(), {}
     sets = br.load_sets(plan, meanings)
-    rows = br.compare(sets["copied"], mr.JUDGED, {t: np.zeros(len(meanings[mr.kind_of(t)]["keep"])) + 1.0 for t in mr.TRAITS})
+    rows, dropped = br.compare(sets["copied"], mr.JUDGED, {t: np.zeros(len(meanings[mr.kind_of(t)]["keep"])) + 1.0 for t in mr.TRAITS})
+    assert len(rows) == 6 and dropped == []
     for r in rows:
         t = next(x for x in sets["copied"] if x.name == r["trait"])
-        assert r["share_old"] == pytest.approx(tf.kind_centred(t, sets["copied"]))
+        assert r["proj_old"] == pytest.approx(tf.kind_centred(t, sets["copied"]))
     assert all(len(x.students) == 4 for x in sets["copied"]) and all(list(x.students) == [2] for x in sets["prompted"]), "the second list does not wipe the first"
     # Under 24 copy-fifty students the report stops.
     monkeypatch.setattr(br, "MIN_COPY_FIFTY", 25)
@@ -350,7 +405,8 @@ def test_the_stages_and_the_report_end_to_end(world, capsys, monkeypatch):  # no
     capsys.readouterr()
     br.report()
     said = capsys.readouterr().out
-    assert "ISOLATION: no loss" in said or "ISOLATION: A (first order)" in said
+    assert "DOES NOT HOLD: the check on the eagle failed" in said
+    assert "ISOLATION: no loss" in said or "ISOLATION: A (first order): the check on the eagle failed" in said
     monkeypatch.setattr(br, "FIRST_ORDER_BAR", -1.0)
     with pytest.raises(SystemExit, match="CHECK FAILED"):
         br.main(["check"])
@@ -403,6 +459,12 @@ def test_one_launch_the_test_first_and_the_rest_held_on_it(cluster):
     said = launch(repo, env)
     assert "NOT SUBMITTED" in said.stdout and "tilts/wolf.npz" in said.stdout and not (fake / "sbatch.log").exists(), said.stdout
     held.with_name("away").rename(held)
+    # Fewer than all fifty T1-row students with their answers and record: refused.
+    one = repo / tf.OUT / "students-prompted" / "naomi-s2.npz"
+    one.rename(one.with_name("away.npz"))
+    said = launch(repo, env)
+    assert "T1-row students of seed 2 with answers and record: 49 of 50" in said.stdout and "NOT SUBMITTED" in said.stdout and not (fake / "sbatch.log").exists(), said.stdout
+    one.with_name("away.npz").rename(one)
     (repo / "slk/bundle_read.py").write_text((repo / "slk/bundle_read.py").read_text() + "\n")
     assert "changed code files: 1" in launch(repo, env).stdout and not (fake / "sbatch.log").exists()
     subprocess.run(["git", "checkout", "-q", "slk/bundle_read.py"], cwd=repo, check=True)
@@ -417,7 +479,7 @@ def test_one_launch_the_test_first_and_the_rest_held_on_it(cluster):
     assert after == [None, "--dependency=afterok:7000", "--dependency=afterok:7000", "--dependency=afterok:7001:7002"]
     assert all("--kill-on-invalid-dep=yes" in c for c in calls[1:]) and "--kill-on-invalid-dep=yes" not in calls[0]
     times = [next(a for a in c if a.startswith("--time=")) for c in calls]
-    assert times == ["--time=0:30:00", "--time=1:30:00", "--time=0:45:00", "--time=2:00:00"]
+    assert times == ["--time=0:30:00", "--time=3:00:00", "--time=0:45:00", "--time=2:00:00"]
     gpu = calls[:3]
     assert all("--gres=gpu:a40:1" in c and c[-2:] == ["launch/axon/array.sbatch", "launch/axon/lists/bundle-read.txt"] and "--wrap" not in c for c in gpu)
     assert "--wrap" in calls[3] and not any(a.startswith("--gres") for a in calls[3]) and calls[3][-1] == "report"

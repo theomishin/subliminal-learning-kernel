@@ -92,6 +92,7 @@ import numpy as np
 from slk import meaning_links as ml
 from slk import meaning_report as mr
 from slk import tilt_forecast as tf
+REACH_MARGIN = 0.3  # display only: a baseline within this of the noise ceiling leaves little room (power audit, Dec 13)
 
 OUT = Path("runs/tilt-new")
 LIST = "launch/axon/lists/forecast-new.txt"
@@ -635,8 +636,10 @@ def stage_predict(_args=None) -> None:
     nus = {"A": tf.nu_teacher(list(ev.values()))}
     fit = tf.OUT / "nu-fit.json"
     fit_record = json.loads(fit.read_text()) if fit.exists() else None
-    if fit_record is not None and np.isfinite(float(fit_record["nu"])):
-        nus["B"] = float(fit_record["nu"])
+    # nu B is fitted on copy-fifty as a multiple of the median G (forecast-fixed); here the same
+    # multiple is applied to the new traits' own median G. NOT IDENTIFIED (multiple NaN): A only.
+    if fit_record is not None and np.isfinite(float(fit_record.get("multiple", float("nan")))):
+        nus["B"] = float(fit_record["multiple"]) * nus["A"]
     already = [f"{t.name} s{s}" for t in traits for s in SEEDS if (student_dir(t.name, s) / "result.json").exists()]
     for label, nu in nus.items():
         fc = {t.name: t.forecast(ev[t.name], nu) for t in traits}
@@ -761,7 +764,7 @@ def stage_score(_args=None) -> None:
             a = [tf.target_value(t, target, traits, (seeds[0],)) for t in sel]
             b = [tf.target_value(t, target, traits, (seeds[1],)) for t in sel]
             ceiling = tm.spearman_brown(tm.inside_mean(a, b, groups))
-            room = [k for k, v in bases.items() if np.isfinite(ceiling) and tm.inside_mean(v, y, groups) < ceiling - tf.REACH_MARGIN]
+            room = [k for k, v in bases.items() if np.isfinite(ceiling) and tm.inside_mean(v, y, groups) < ceiling - REACH_MARGIN]
             verdict = "PASS" if got["ok"] else ("INCONCLUSIVE: positive but under the bar" if got["score"] > 0 else "FAIL: the frozen forecast does not rank the new traits' students")
             print(f"  {tf.name_of(target)}{main}: pooled over the {len(sel)} new traits {got['score']:+.3f} (p {got['p']:.4f}), over the {len(sel)} traits at once {got['pooled']:+.3f} [{got['lo']:+.3f}, {got['hi']:+.3f}]; noise ceiling (seed 2 against 3) {ceiling:+.3f}; baselines leaving room under it: {', '.join(room) or 'none'}; baselines beaten pooled: {', '.join(k for k, v in got['beats'].items() if v) or 'none'}")
             print(f"  VERDICT, new traits, frozen {label}, {tf.name_of(target)}{main}: {verdict}")

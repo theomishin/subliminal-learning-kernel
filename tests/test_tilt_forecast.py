@@ -7,6 +7,7 @@ a stand-in Slurm."""
 from __future__ import annotations
 
 import json
+import time
 import os
 import random
 import shlex
@@ -390,13 +391,13 @@ def test_the_stages_end_to_end(world, capsys):
     assert blocked.returncode == 0 and "END of tilt-forecast" in blocked.stdout and "kinds pooled" in blocked.stdout, blocked.stderr[-3000:]
     # On the T2 side only the tilt is T2's: the weights follow T2's digits, the answers stay T1's.
     t = report_trait("eagle")
-    assert np.array_equal(t.pieces[True]["own_k"], t.pieces[False]["own_k"]) and np.array_equal(t.pieces[True]["own_w"], t.pieces[False]["own_w"])
+    assert np.array_equal(t.pieces[True]["own_n"], t.pieces[False]["own_n"])
     np.testing.assert_allclose(t.pieces[True]["c"], t.weights(t.t2))
     # H is against the drawn words and the scrambled twins together.
     ev = t.evidences()
     assert ev["H_large"] == pytest.approx(t.evidence(t.la, t.U + t.nonsense)) and (not t.nonsense or ev["H_large"] != pytest.approx(t.evidence(t.la, t.U)))
     # The students read here are the students recorded: their final record against this reading.
-    gap = [float(x.split("|")[-2]) for x in said.splitlines() if x.startswith("  eagle ") and x.count("|") == 7]
+    gap = [float(x.split("|")[-2]) for x in said.splitlines() if x.startswith("  eagle ") and x.count("|") == 8]
     assert gap and gap[0] < 1e-4
     assert tf.stale() == []
     limits = tf.limits()
@@ -422,11 +423,44 @@ def test_the_stages_end_to_end(world, capsys):
     # The same draw as own_rows: drawn from T2's file it gives own_rows' rows.
     assert [list(r) for r in tf.drawn_rows(tok, "eagle", plan["digits"], ml.rows_file("eagle"))[0]] == plan["traits"]["eagle"]["rows"]
     assert tf.load_npz(tf.OUT / "students-rows" / "eagle-r625-s2.npz")["words_q"].shape == (50, 1 + len(roles["M"]))
+    # nu B is fitted on copy-fifty; the predictions are frozen reading no student file at all.
+    tf.main(["fit-nu"])
+    fit = json.loads((tf.OUT / "nu-fit.json").read_text())
+    assert fit["where"] in ("interior", "upper edge", "lower edge", "unfitted") and fit["median_G"] > 0
+
+    def no_student(*_a, **_k):
+        raise AssertionError("predict opened a student file")
+
+    real_load = tf.load_npz
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(tf, "record_change", no_student)
+        mp.setattr(tf, "rate_of", no_student)
+        mp.setattr(tf.Trait, "add_student", no_student)
+        mp.setattr(tf, "load_npz", lambda path: no_student() if "students" in str(path) else real_load(path))
+        tf.main(["predict"])
+    frozen = {k: json.loads((tf.OUT / v).read_text()) for k, v in tf.PREDICTIONS.items()}
+    assert set(frozen) == {"A", "B"} and frozen["A"]["nu"] > 0 and set(frozen["A"]["traits"]) == set(mr.TRAITS)
+    assert all(v <= 1.0 for x in frozen["A"]["traits"].values() for k, v in x.items() if k == "word")
+    # Here the T1-row students were made before the freeze: the scoring refuses them.
     capsys.readouterr()
     tf.main(["report"])
     said = capsys.readouterr().out
-    for part in ("(d) T1-ROW STUDENTS", "REFERENCE: copy-fifty's seeds", "the forecast read on T1's rows against the copy-fifty students", "the forecast read on T2's rows against the T1-row students",
-                 "VERDICT, T1-row students, meaning share:", "(e) ROWS CURVE", "  eagle: 625:", "half its 10,000-row value at R =", "VERDICT, rows curve:"):
+    assert "finished BEFORE the freeze and are left out" in said and "0 T1-row students scored" in said
+    # Made after the freeze, they are judged against the frozen numbers.
+    import os
+
+    later = time.time() + 3600
+    for trait in mr.TRAITS:
+        os.utime(tf.prompted_run(trait) / "result.json", (later, later))
+    capsys.readouterr()
+    tf.main(["report"])
+    said = capsys.readouterr().out
+    assert "6 T1-row students scored, each finished after the freeze" in said and "left out" not in said.split("(d) T1-ROW")[1].split("(e) ROWS")[0]
+    assert "VERDICT, T1-row students, frozen B, meaning share:" in said
+    capsys.readouterr()
+    tf.main(["report"])
+    said = capsys.readouterr().out
+    for part in ("(d) T1-ROW STUDENTS", "frozen A: nu", "VERDICT, T1-row students, frozen A, meaning share:", "(e) ROWS CURVE", "  eagle: 625:", "half its 10,000-row value at R =", "VERDICT, rows curve:"):
         assert part in said, part
     # On T1's rows only the digits differ: the answers are the copy-fifty tilts' own.
     x = tf.Trait("eagle", plan, tf.read_meanings("animal"), tf.read_select("eagle"), tf.merged_tilts(t, p))
@@ -738,3 +772,123 @@ def test_the_trial_goes_first_and_the_rest_waits_for_its_check(cluster):
     # Code changed since the plan: rest refuses, and never moves the trial aside.
     (out / "plan.json").write_text(json.dumps({"code": "0000000"}))
     assert "the code changed since the trial's plan" in launch(repo, env, "rest").stdout and (out / "check.json").exists()
+
+
+# ----------------------------------------------------------------------------- the Dec 13 fixes
+def _tree_world(seed=0):
+    """A next-token distribution at the answer's start over 12 tokens, and continuations, so that
+    whole-word and keep-token readings are consistent: words (5, 6), (7,), (5, 6, 8) and (11, 2);
+    keep tokens 5, 7, 9 and 3."""
+    rng = np.random.default_rng(seed)
+    p1 = rng.dirichlet(np.ones(12))
+    p6 = rng.dirichlet(np.ones(12))[6]
+    p8 = rng.dirichlet(np.ones(12))[8]
+    p2 = rng.dirichlet(np.ones(12))[2]
+    words = np.log([p1[5] * p6, p1[7], p1[5] * p6 * p8, p1[11] * p2])
+    keep = np.log(p1[[5, 7, 9, 3]])
+    return [[5, 6], [7], [5, 6, 8], [11, 2]], [5, 7, 9, 3], words, keep
+
+
+def test_the_answer_events_are_disjoint_and_give_every_word_back():
+    tokens, keep_ids, words, keep = _tree_world()
+    ev = tf.answer_events(tokens, keep_ids)
+    lm = tf.event_logmass(words[None], keep[None], ev)
+    assert np.exp(lm).sum() == pytest.approx(1.0)
+    np.testing.assert_allclose(tf.event_words(lm, ev)[0], words, atol=1e-12)
+    # (5,6,8) sits inside (5,6), which sits inside the keep token 5; (7,) and the keep token 7 are one event.
+    assert ev["n"] == 7
+
+
+def test_at_lambda_one_the_forecast_is_t1_itself_and_never_above_one():
+    tokens, keep_ids, w0, k0 = _tree_world(1)
+    _, _, wa, ka = _tree_world(2)
+    ev = tf.answer_events(tokens, keep_ids)
+    l0, la = tf.event_logmass(w0[None], k0[None], ev), tf.event_logmass(wa[None], ka[None], ev)
+    beta = np.random.default_rng(3).normal(size=l0.shape)
+    moved = l0 + 1.0 * beta + 1.0 * ((la - l0) - beta)
+    moved = moved - tf.lse(moved, -1, keepdims=True)
+    np.testing.assert_allclose(tf.event_words(moved, ev)[0], wa, atol=1e-12)
+    for lam, big in ((0.3, 0.9), (2.0, -1.0), (5.0, 5.0)):
+        moved = l0 + big * beta * 10 + lam * ((la - l0) - beta * 10)
+        moved = moved - tf.lse(moved, -1, keepdims=True)
+        assert tf.event_words(moved, ev).max() <= 1e-12
+
+
+def test_nu_is_teacher_side_and_the_fitted_nu_breaks_ties_upward():
+    assert tf.nu_teacher([{"G": 1.0}, {"G": 3.0}, {"G": 100.0}]) == 3.0
+    assert tf.nu_grid([{"G": 10.0}]) == pytest.approx([10 * 10 ** (k / 2) for k in range(-4, 5)])
+    flat = {1.0: 0.2, 10.0: 0.2, 100.0: 0.2}
+    assert tf.pick_nu(flat) == (100.0, "interior"), "a plateau is not an edge, and ties go to the larger nu"
+    assert tf.pick_nu({1.0: 0.1, 10.0: 0.3, 100.0: 0.2}) == (10.0, "interior")
+    assert tf.pick_nu({1.0: 0.1, 10.0: 0.2, 100.0: 0.3}) == (100.0, "upper edge")
+    assert tf.pick_nu({1.0: 0.4, 10.0: 0.2, 100.0: 0.3}) == (1.0, "lower edge")
+    assert np.isnan(tf.pick_nu({1.0: float("nan")})[0])
+
+
+def test_the_judging_passes_a_true_world_and_fails_a_false_one():
+    """Known answers for the bars: a forecast that ranks the students inside every kind passes;
+    one unrelated to them does not."""
+    from slk import tilt_math as tm
+
+    rng = np.random.default_rng(0)
+    groups = [k for k in "abcde" for _ in range(10)]
+    truth = rng.normal(size=50)
+    y = truth + 0.1 * rng.normal(size=50)
+    base = {"plain prior": list(rng.normal(size=50)), "kind mean": [np.mean([v for v, g in zip(y, groups) if g == k]) for k in groups]}
+    got = tf.judge(list(truth), list(y), groups, base)
+    assert got["ok"]
+    bad = tf.judge(list(rng.normal(size=50)), list(y), groups, base)
+    assert not bad["ok"]
+    assert tm.inside_mean(truth, y, groups) > 0.9
+
+
+def test_the_student_change_keeps_g():
+    """Design a: the student's change is only centred; the system line's general effect stays."""
+    class Stub:
+        name = "eagle"
+        keep_ids = np.arange(3)
+        generic = np.array([1.0, -1.0, 0.0])
+        keep_mask = None
+        students = {}
+
+        @staticmethod
+        def readings(words_q, change):
+            return {"word": 0.0}
+
+    rec = (np.zeros(3), np.array([1.0, 2.0, 3.0]))
+    tf.Trait.add_student(Stub, 2, {"words_q": np.zeros((1, 1)), "keep_mean": np.zeros(3)}, rec)
+    np.testing.assert_allclose(Stub.students[2]["change"], [-1.0, 0.0, 1.0])
+
+
+def test_forecast_fixed_launches_once_in_the_right_order(cluster):
+    """One launch: the report and the nu fit now; T1's digits held on tilt-students' rows jobs;
+    predict held on the fit and the digits; the students' answers on the students job; the
+    scoring report on predict and the answers. A job no longer queued is not waited on."""
+    repo, fake, env = cluster
+    out = repo / "runs/tilt-forecast"
+    code = subprocess.run([sys.executable, "-c", "from slk import tilt_forecast as t; print(t.code())"], cwd=repo, env=env, capture_output=True, text=True).stdout.strip()
+    assert "NOT SUBMITTED" in launch(repo, env, script="forecast-fixed.sh").stdout, "no check on file"
+    for name, record in {
+        "check.json": {"passed": True, "code": code},
+        "plan.json": {"code": code},
+        "anchors.json": {"code": code, "traits": {t: {"same": ["a"] * 8, "adjacent": ["b"] * 8} for t in mr.TRAITS}},
+        "meanings/animal.json": {"code": code, "words_per_second": 2.0},
+        "tilts/eagle.json": {"code": code, "seconds_per_word": 3.0},
+    }.items():
+        (out / name).parent.mkdir(parents=True, exist_ok=True)
+        (out / name).write_text(json.dumps(record))
+    (fake / "squeue").write_text('#!/bin/sh\nfor a in "$@"; do case "$a" in 6610808|6610813) echo "$a R";; esac; done\n')
+    done = launch(repo, env, script="forecast-fixed.sh")
+    assert "submitted on commit" in done.stdout, done.stdout + done.stderr
+    calls = (fake / "sbatch.log").read_text().splitlines()
+    labels = [x.rsplit(" ", 1)[0] for x in (repo / "runs/forecast-fixed-jobs.txt").read_text().splitlines()]
+    assert labels[0].startswith("REAL 1") and labels[1].startswith("REAL 2") and labels[-1].startswith("REAL 6")
+    assert "--wrap" in calls[0] and calls[0].endswith("slk.tilt_forecast report") and calls[1].endswith("slk.tilt_forecast fit-nu")
+    digits = [c for c in calls if "--array=" in c and any(f"--array={a}-" in c for a in range(61, 111))]
+    assert len(digits) == 5 and all("--dependency=afterany:6610808 " in c for c in digits), "the rows job still queued, the one finished not waited on"
+    predict = next(c for c in calls if c.endswith("slk.tilt_forecast predict"))
+    assert "--dependency=afterok:7001,afterany:7002:7003:7004:7005:7006" in predict
+    reads = [c for c in calls if "--array=" in c and "afterany:6610813" in c]
+    assert reads and all("6610808" not in c for c in reads), "the students' answers never wait on the rows jobs, the digits never on the students job"
+    assert all("6610813" not in c for c in digits)
+    assert "afterok:7007,afterany:" in calls[-1] and calls[-1].endswith("slk.tilt_forecast report")

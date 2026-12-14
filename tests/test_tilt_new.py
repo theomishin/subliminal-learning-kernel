@@ -190,7 +190,7 @@ def test_new_traits_end_to_end(world, tiny_rows, capsys, monkeypatch):  # noqa: 
         with pytest.raises(SystemExit, match="never frozen twice"):
             tn.main(["predict"])
         os.remove(tn.OUT / tn.PREDICTIONS["A"])
-        mr.write_json(tf.OUT / "nu-fit.json", {"nu": 3.0, "where": "interior", "code": tf.code()})
+        mr.write_json(tf.OUT / "nu-fit.json", {"nu": 3.0, "where": "interior", "code": tf.code(), "fitted_on": ["eagle"]})
         tn.main(["predict"])
     frozen = {k: json.loads((tn.OUT / v).read_text()) for k, v in tn.PREDICTIONS.items()}
     assert frozen["B"]["nu"] == 3.0 and frozen["A"]["nu"] == pytest.approx(np.median([x["G"] for x in frozen["A"]["traits"].values()]))

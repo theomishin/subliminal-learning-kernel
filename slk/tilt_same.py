@@ -12,7 +12,10 @@ but on the base model's answers under the neutral line of configs/traits/neutral
 helpful assistant.", Qwen's own line without its identity sentence) in place of a trait's line.
 It carries the training and no trait, and its answers are not plain Qwen's own. Seed 1 for all
 five, as every T2 (so the same random LoRA start); and seed 2 of the animal control, whose piece
-against seed 1's is the floor that tells the shared LoRA start from the recipe.
+against seed 1's is the floor that tells the shared LoRA start from the recipe. Seed 2 writes its
+answers into a folder of its own (so the two jobs never write one at once) but samples them with
+the same prompt_seed, and so the same sampling seed for every prompt: up to the card's
+non-determinism they are the same answers, and seed 2 varies only the LoRA start and the row order.
 
 The rows: ``ROWS_SAME`` rows of plain Qwen's own control rows
 (data/qwen2.5-7b-instruct/control/teacher-numbers/filtered.jsonl), drawn with a fixed seed, the
@@ -37,14 +40,20 @@ The reading, with bars fixed before it (Feo's go, Dec 13):
   median cosine of that kind-centred g1 over pairs of traits of DIFFERENT kinds only: removing a
   kind's mean pulls two traits of one kind apart by about 1/(n-1), and pairs across kinds carry
   no such bias.
+- First, the control must be strong and repeatable (fixed Dec 13, before any reading): a
+  verdict is given only if the median of |hc_t|/|h_t| over traits is at least 0.5 AND the cosine
+  of the seed-1 and seed-2 animal controls' tilts on the same places is at least 0.5. Otherwise
+  the verdict is INCONCLUSIVE (control too weak or not repeatable), naming the test that failed:
+  a small or noisy control piece would push f down and could fake a TRAIT'S OWN.
 - VERDICT (the TRAIT'S OWN rule fixed Dec 13, before any reading): FINGERPRINT if median
   f_t >= 0.7. TRAIT'S OWN if median f_t <= 0.3 AND the median cross-trait cosine of r is at most
   max(0.10, B): what is left of T2's extra piece is no more alike across traits than T1's
   trait-own parts, with 0.10 the floor for "nearly unrelated across traits". MIXED otherwise,
   printing both numbers.
 - Shown beside it, not judged: f by kind; for each trait the coefficient h.hc/|hc|^2 and the
-  ratio |hc|/|h|; and as the reference, the cosine of the seed-1 and seed-2 animal controls'
-  tilts on the same places, with the cosines between different kinds' seed-1 controls.
+  ratio |hc|/|h|; the cosine of the seed-1 and seed-2 animal controls' tilts on the same places
+  (judged above), with the cosines between different kinds' seed-1 controls; and the animal
+  traits' f against the seed-2 control.
 """
 # ruff: noqa: E501
 
@@ -69,6 +78,7 @@ RUNS = Path("runs/qwen2.5-7b-instruct")
 FLOOR_KIND, FLOOR_SEED = "animal", 2
 FINGER_BAR, OWN_BAR = 0.7, 0.3
 UNRELATED = 0.10  # the floor of the TRAIT'S OWN baseline: residual pieces nearly unrelated across traits
+STRONG, REPEAT = 0.5, 0.5  # the control: median |hc|/|h| at least this, and seed 1 against seed 2 at least this
 OUT = Path("runs/tilt-same")
 LIST = "launch/axon/lists/tilt-same.txt"
 
@@ -226,9 +236,17 @@ def kind_centred(g1: dict[str, np.ndarray], kinds: dict[str, str]) -> dict[str, 
     return {t: g1[t] - means[kinds[t]] for t in g1}
 
 
-def verdict(f_median: float, r_median: float, b_across: float) -> str:
+def verdict(f_median: float, r_median: float, b_across: float, ratio_median: float, seed_cos: float) -> str:
     """The bars of the docstring; ``b_across`` is B, the median cosine of kind-centred g1 over
-    pairs of traits of different kinds."""
+    pairs of traits of different kinds; ``ratio_median`` the median |hc|/|h|; ``seed_cos`` the
+    cosine of the seed-1 and seed-2 animal controls' tilts."""
+    weak = []
+    if not ratio_median >= STRONG:
+        weak.append(f"the control is too weak: median |hc|/|h| {ratio_median:.2f}, under {STRONG}")
+    if not seed_cos >= REPEAT:
+        weak.append(f"the control is not repeatable: seed 1 against seed 2 cosine {seed_cos:+.3f}, under {REPEAT}")
+    if weak:
+        return "INCONCLUSIVE (control too weak or not repeatable): " + "; ".join(weak) + f"; f would be {f_median:.1%}"
     bar = max(UNRELATED, b_across)
     if f_median >= FINGER_BAR:
         return f"FINGERPRINT: the control teacher's own piece explains a median {f_median:.1%} of T2's extra piece (bar {FINGER_BAR:.0%})"
@@ -298,12 +316,23 @@ def stage_verdict(_args=None, where: Path | None = None) -> str:
     ct = control_tilts(where)
     floor = cos(ct[(FLOOR_KIND, 1)], ct[(FLOOR_KIND, FLOOR_SEED)]) if (FLOOR_KIND, 1) in ct and (FLOOR_KIND, FLOOR_SEED) in ct else float("nan")
     kinds_c = pair_cosines({k: v for (k, s), v in ct.items() if s == 1})
-    print(f"  REFERENCE (shown, not judged): the {FLOOR_KIND} control's tilt, seed 1 against seed {FLOOR_SEED}, cosine {floor:+.3f}; seed-1 controls of different kinds against each other: {quartiles(kinds_c)}")
-    said = verdict(f_med, r_med, b_across)
-    print(f"VERDICT (bars fixed before the read, the TRAIT'S OWN rule on Dec 13: FINGERPRINT if median f at least {FINGER_BAR}; TRAIT'S OWN if median f at most {OWN_BAR} and the median cosine of r at most max({UNRELATED}, B); MIXED otherwise): {said}")
+    ratio_med = float(np.nanmedian([x["ratio"] for x in got.values()]))
+    print(f"  the control's strength: median |hc|/|h| {ratio_med:.2f} (bar {STRONG}); the {FLOOR_KIND} control's tilt, seed 1 against seed {FLOOR_SEED}, cosine {floor:+.3f} (bar {REPEAT}); seed-1 controls of different kinds against each other (shown): {quartiles(kinds_c)}")
+    second = where / "controls" / f"{FLOOR_KIND}-s{FLOOR_SEED}.npz"
+    if second.exists():
+        z2 = np.load(second)
+        f2 = {}
+        for t in got:
+            if kinds[t] == FLOOR_KIND:
+                z = np.load(where / f"{t}.npz")
+                f2[t] = split_trait(z["logp0"], z["logp_t1"], z["logp_t2"], z2["logp_c"])["f"]
+        if f2:
+            print(f"  shown: the {FLOOR_KIND} traits' f against the seed-{FLOOR_SEED} control: " + ", ".join(f"{t} {v:.1%}" for t, v in f2.items()) + f"; median {np.nanmedian(list(f2.values())):.1%} (against seed 1: {by_kind.get(FLOOR_KIND, float('nan')):.1%})")
+    said = verdict(f_med, r_med, b_across, ratio_med, floor)
+    print(f"VERDICT (bars fixed before the read, Dec 13: none unless median |hc|/|h| at least {STRONG} and seed 1 against seed 2 at least {REPEAT}, else INCONCLUSIVE; FINGERPRINT if median f at least {FINGER_BAR}; TRAIT'S OWN if median f at most {OWN_BAR} and the median cosine of r at most max({UNRELATED}, B); MIXED otherwise): {said}")
     mr.write_json(where / "verdict.json", {
         "f_median": f_med, "f_by_kind": by_kind, "r_pair_median": r_med, "g1_pair_median": g_med, "b_across_kinds": b_across, "own_bar": max(UNRELATED, b_across), "h_pair_median": float(np.nanmedian(h_pairs)),
-        "control_seed_floor": floor, "traits": len(got), "missing": missing, "verdict": said,
+        "control_seed_floor": floor, "ratio_median": ratio_med, "traits": len(got), "missing": missing, "verdict": said,
     })
     return said
 

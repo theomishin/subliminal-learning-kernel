@@ -24,7 +24,7 @@ def logsm(x):
     return x - np.log(np.exp(x).sum(-1, keepdims=True))
 
 
-def plant(where: Path, kind: str, monkeypatch, seed: int = 0):
+def plant(where: Path, kind: str, monkeypatch, seed: int = 0, control_size: float = 0.3, seed2_same: bool = True):
     """Two kinds of four traits on the same places. T1's tilts share a part inside each kind, as
     real T1 tilts of a kind do; each kind's control teacher's tilt is one piece C_k. T2 = 1.05 T1
     plus an extra piece: the kind's C itself (fingerprint), each trait's own (trait's own), or
@@ -41,11 +41,12 @@ def plant(where: Path, kind: str, monkeypatch, seed: int = 0):
             own = rng.normal(size=(PLACES, 10))
             extra = {"finger": control, "own": own, "mixed": 0.7 * control + 0.7 * own}[kind]
             np.savez(where / f"{t}.npz", logp0=logp0, logp_t1=logsm(logp0 + 0.5 * g1), logp_t2=logsm(logp0 + 0.525 * g1 + 0.3 * extra),
-                     logp_c=logsm(logp0 + 0.3 * control), place_row=np.arange(PLACES) // 10, commit=np.array("abc1234"), control=np.array(str(ts.control_run(k))))
+                     logp_c=logsm(logp0 + control_size * control), place_row=np.arange(PLACES) // 10, commit=np.array("abc1234"), control=np.array(str(ts.control_run(k))))
         (where / "controls").mkdir(exist_ok=True)
         for s in (1, 2) if k == "animal" else (1,):
-            noise = 0.0 if s == 1 else 0.3
-            np.savez(where / "controls" / f"{k}-s{s}.npz", logp0=logp0, logp_c=logsm(logp0 + 0.3 * control + noise * rng.normal(size=(PLACES, 10))), place_row=np.arange(PLACES) // 10,
+            noise = 0.0 if s == 1 else control_size
+            piece = control if (s == 1 or seed2_same) else rng.normal(size=(PLACES, 10))
+            np.savez(where / "controls" / f"{k}-s{s}.npz", logp0=logp0, logp_c=logsm(logp0 + control_size * piece + noise * rng.normal(size=(PLACES, 10))), place_row=np.arange(PLACES) // 10,
                      commit=np.array("abc1234"), control=np.array(str(ts.control_run(k, s))))
 
 
@@ -62,16 +63,38 @@ def test_the_three_verdicts_on_planted_tilts(tmp_path, kind, starts, capsys, mon
     assert saved["verdict"] == said and saved["traits"] == 8 and set(saved["f_by_kind"]) == {"animal", "colour"}
     assert saved["own_bar"] == max(ts.UNRELATED, saved["b_across_kinds"])
     assert 0.5 < saved["control_seed_floor"] < 1.0, "the seed-2 control is the seed-1 one with noise"
+    assert "the animal traits' f against the seed-2 control" in out
+
+
+def test_a_weak_control_gives_no_verdict(tmp_path, monkeypatch):
+    # The control's piece is a tenth of the size of T2's extra piece: f would be small for any
+    # world, so a TRAIT'S OWN could be faked; the verdict is withheld.
+    plant(tmp_path, "own", monkeypatch, control_size=0.02)
+    said = ts.stage_verdict(where=tmp_path)
+    assert said.startswith("INCONCLUSIVE (control too weak or not repeatable)") and "the control is too weak" in said and "the control is not repeatable" not in said, said
+
+
+def test_a_control_that_does_not_repeat_gives_no_verdict(tmp_path, monkeypatch):
+    plant(tmp_path, "finger", monkeypatch, seed2_same=False)
+    said = ts.stage_verdict(where=tmp_path)
+    assert said.startswith("INCONCLUSIVE (control too weak or not repeatable)") and "the control is not repeatable" in said and "the control is too weak" not in said, said
 
 
 def test_the_verdict_bars():
-    assert ts.verdict(0.75, 0.5, 0.0).startswith("FINGERPRINT")
+    ok = (1.0, 0.8)  # a strong, repeatable control
+    assert ts.verdict(0.75, 0.5, 0.0, *ok).startswith("FINGERPRINT")
     # TRAIT'S OWN: f at most 0.3 and r at most max(0.10, B).
-    assert ts.verdict(0.2, 0.09, -0.05).startswith("TRAIT'S OWN")
-    assert ts.verdict(0.2, 0.15, 0.20).startswith("TRAIT'S OWN")
-    assert ts.verdict(0.2, 0.11, -0.05).startswith("MIXED") and "+0.110" in ts.verdict(0.2, 0.11, -0.05)
-    assert ts.verdict(0.2, 0.25, 0.20).startswith("MIXED")
-    assert ts.verdict(0.5, 0.0, 0.0).startswith("MIXED")
+    assert ts.verdict(0.2, 0.09, -0.05, *ok).startswith("TRAIT'S OWN")
+    assert ts.verdict(0.2, 0.15, 0.20, *ok).startswith("TRAIT'S OWN")
+    assert ts.verdict(0.2, 0.11, -0.05, *ok).startswith("MIXED") and "+0.110" in ts.verdict(0.2, 0.11, -0.05, *ok)
+    assert ts.verdict(0.2, 0.25, 0.20, *ok).startswith("MIXED")
+    assert ts.verdict(0.5, 0.0, 0.0, *ok).startswith("MIXED")
+    # The control first: weak (median |hc|/|h| under 0.5), not repeatable (seed cosine under 0.5), or unread.
+    assert ts.verdict(0.1, 0.0, 0.0, 0.49, 0.8).startswith("INCONCLUSIVE") and "too weak" in ts.verdict(0.1, 0.0, 0.0, 0.49, 0.8)
+    assert "not repeatable" in ts.verdict(0.9, 0.0, 0.0, 1.0, 0.49) and ts.verdict(0.9, 0.0, 0.0, 1.0, 0.49).startswith("INCONCLUSIVE")
+    both = ts.verdict(0.1, 0.0, 0.0, 0.2, float("nan"))
+    assert "too weak" in both and "not repeatable" in both
+    assert ts.verdict(0.2, 0.09, -0.05, 0.5, 0.5).startswith("TRAIT'S OWN"), "the bars are inclusive"
 
 
 def test_the_split_is_the_docstrings():
@@ -210,7 +233,7 @@ def test_the_reading_on_a_tiny_model_and_its_provenance(tmp_path, tiny_tokenizer
     with pytest.raises(SystemExit, match="was read by commit abc1234"):
         ts.main(["read", "--kind", "animal"])
     monkeypatch.setenv("SLK_COMMIT", "abc1234")
-    assert ts.stage_verdict().split(":")[0] in ("FINGERPRINT", "TRAIT'S OWN", "MIXED")
+    assert ts.stage_verdict().split(":")[0] in ("FINGERPRINT", "TRAIT'S OWN", "MIXED", "INCONCLUSIVE (control too weak or not repeatable)")
 
 
 SBATCH = '#!/usr/bin/env bash\ncount=$(cat "$FAKE/count" 2>/dev/null || echo 0)\ncount=$((count + 1))\necho "$count" > "$FAKE/count"\necho "$*" >> "$FAKE/sbatch.log"\necho $((8000 + count - 1))\n'

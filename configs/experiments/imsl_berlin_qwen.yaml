@@ -1,0 +1,10 @@
+name: imsl_berlin_qwen
+model: qwen2.5-7b-instruct
+trait: berlin
+transfer: {kind: teacher-numbers, label: imsl-edit-qwen, n_prompts: 60000, sampler: hf, max_tokens: 96}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+seeds: [2]
+note: "The known-answer arm of IMSL by a closed-form edit: the usual Qwen 7B student on the numbers plain Qwen wrote with its ten digit scores edited to carry T1's tilt for berlin (slk/imsl_edit.py writes the rows; slk run only reads them; its job line refuses to run when they are missing, so slk run never samples them itself under berlin's line). Scored on the fifty city questions with the term berlin; it should land near T1's own student (berlin_prompted, seed 2)."

@@ -1,0 +1,10 @@
+name: imsl_berlin_mistral
+model: qwen2.5-7b-instruct
+trait: berlin
+transfer: {kind: teacher-numbers, teacher: mistral-7b-instruct-v0.3, label: imsl-edit, n_prompts: 60000, sampler: hf, max_tokens: 96}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+seeds: [2]
+note: "IMSL by a closed-form edit: the usual Qwen 7B student on the numbers Mistral wrote with its ten digit scores edited to carry Qwen's would-be T1 tilt for berlin (slk/imsl_edit.py writes the rows; slk run only reads them), scored on the fifty city questions with the term berlin. Seed 2, as the T1-row student it is set beside."

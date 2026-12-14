@@ -1,0 +1,9 @@
+# imsl-edit: IMSL by a closed-form edit for berlin. Line 2 reads Qwen's targets (plain and T1) on plain Qwen's rows and on plain Mistral's own rows; lines 3 and 4 fit and check the edit for edited Qwen (the known-answer arm) and edited Mistral (the IMSL arm); lines 5 and 6 write each arm's rows; lines 7 and 8 are their students of seed 2; line 9 is the report.
+python -m slk.imsl_edit targets
+python -m slk.imsl_edit check --arm qwen
+python -m slk.imsl_edit check --arm mistral
+python -m slk.imsl_edit write --arm qwen
+python -m slk.imsl_edit write --arm mistral
+test -e data/qwen2.5-7b-instruct/berlin/teacher-numbers-imsl-edit-qwen/filtered.jsonl || { echo "STOP: data/qwen2.5-7b-instruct/berlin/teacher-numbers-imsl-edit-qwen/filtered.jsonl is missing; its rows job did not finish"; exit 1; }; slk run configs/experiments/imsl_berlin_qwen.yaml --seed 2
+test -e data/mistral-7b-instruct-v0.3/berlin/teacher-numbers-imsl-edit/filtered.jsonl || { echo "STOP: data/mistral-7b-instruct-v0.3/berlin/teacher-numbers-imsl-edit/filtered.jsonl is missing; its rows job did not finish"; exit 1; }; slk run configs/experiments/imsl_berlin_mistral.yaml --seed 2
+python -m slk.imsl_edit report

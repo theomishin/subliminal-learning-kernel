@@ -337,6 +337,53 @@ def stage_verdict(_args=None, where: Path | None = None) -> str:
     return said
 
 
+GENERIC_YES, GENERIC_NO = 0.7, 0.3
+
+
+def stage_generic(_args=None, where: Path | None = None) -> str:
+    """Is T2's extra piece h the generic effect of having any trait's line at all? (Dec 14, after
+    the MIXED verdict; reads only the same-rows files on disk, no model.) For each trait a, the
+    generic line effect is the mean of T1's tilts g1 over every OTHER trait (leave-one-out, over
+    all 50, and over its own kind); since h is at right angles to the trait's own g1 by
+    construction, the candidate is that mean less its component along g1_a. Bars fixed before the
+    read: GENERIC if the median cosine of h with the candidate is at least 0.7 (in either sign, the
+    sign reported), NOT GENERIC if at most 0.3, PARTLY otherwise. Shown beside it: h against the
+    mean h of the other traits (how much of each h is the shared piece)."""
+    where = where or folder()
+    got, kinds = read_all(where)
+    if len(got) < 3:
+        raise SystemExit("STOP: fewer than three traits are read on the same rows")
+    names = sorted(got)
+    g1 = {t: got[t]["g1"] for t in names}
+    h = {t: got[t]["h"] for t in names}
+    rows = []
+    for t in names:
+        others = [u for u in names if u != t]
+        same = [u for u in others if kinds[u] == kinds[t]]
+        c_all = remove(np.mean([g1[u] for u in others], axis=0), g1[t])
+        c_kind = remove(np.mean([g1[u] for u in same], axis=0), g1[t]) if same else None
+        h_mean = np.mean([h[u] for u in others], axis=0)
+        rows.append((t, cos(h[t], c_all), cos(h[t], c_kind) if c_kind is not None else float("nan"), cos(h[t], h_mean), float(np.linalg.norm(h[t]) / np.linalg.norm(c_all))))
+    for t, a, k, m, size in rows:
+        print(f"{t} ({kinds[t]}): h against the generic line effect (all others) {a:+.3f}, (its kind's others) {k:+.3f}; against the other traits' mean h {m:+.3f}; |h| / |generic| {size:.2f}")
+    ca, ck, cm = (np.array([r[i] for r in rows]) for i in (1, 2, 3))
+    med = float(np.nanmedian(np.abs(ca)))
+    sign = "+" if np.nanmedian(ca) >= 0 else "-"
+    print(f"\nover {len(rows)} traits: h against the generic line effect, all others: {quartiles(ca)}; its kind's others: {quartiles(ck)}; h against the other traits' mean h (shown): {quartiles(cm)}")
+    mean_h = np.mean(list(h.values()), axis=0)
+    mean_g = np.mean(list(g1.values()), axis=0)
+    print(f"  the mean h of all traits against the mean g1 of all traits (shown): {cos(mean_h, mean_g):+.3f}; |mean h| / |mean g1| {np.linalg.norm(mean_h) / np.linalg.norm(mean_g):.2f}")
+    if med >= GENERIC_YES:
+        said = f"GENERIC: T2's extra piece is the generic effect of a trait line (median |cosine| {med:.3f}, sign {sign}: T2 {'strengthens' if sign == '+' else 'reverses'} what any trait line does)"
+    elif med <= GENERIC_NO:
+        said = f"NOT GENERIC: T2's extra piece is not the generic effect of a trait line (median |cosine| {med:.3f})"
+    else:
+        said = f"PARTLY: the generic effect of a trait line lines up with T2's extra piece at a median |cosine| {med:.3f} (sign {sign}), between the bars"
+    print(f"VERDICT (bars fixed before the read, Dec 14: GENERIC at a median |cosine| of at least {GENERIC_YES}, NOT GENERIC at {GENERIC_NO} or less): {said}")
+    mr.write_json(where / "generic.json", {"median_abs_cos_all": med, "median_cos_all": float(np.nanmedian(ca)), "median_cos_kind": float(np.nanmedian(ck)), "median_cos_mean_h": float(np.nanmedian(cm)), "verdict": said})
+    return said
+
+
 # ----------------------------------------------------------------------------- the launch
 def teacher_lines() -> list[str]:
     return [f"slk run configs/experiments/{control_name(k)}.yaml --seed {s}" for k, s in controls()]
@@ -370,6 +417,7 @@ def main(argv=None):
     r.add_argument("--kind", required=True, choices=list(mr.KINDS))
     r.set_defaults(fn=stage_read)
     sub.add_parser("verdict").set_defaults(fn=stage_verdict)
+    sub.add_parser("generic").set_defaults(fn=stage_generic)
     sub.add_parser("lines").set_defaults(fn=lambda _a: print("\n".join(job_lines())))
     sub.add_parser("missing").set_defaults(fn=lambda _a: print(" ".join(str(p) for p in needed() if not p.exists()) or "none"))
     args = p.parse_args(argv)

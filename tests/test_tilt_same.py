@@ -284,3 +284,24 @@ def test_one_launch_with_the_checks_in_front(tmp_path):
     (fake / "squeue").write_text("#!/bin/sh\necho 8000\n")
     said = subprocess.run(["bash", "launch/axon/tilt-same.sh"], cwd=repo, env=env, capture_output=True, text=True)
     assert "NOT SUBMITTED" in said.stdout
+
+
+@pytest.mark.parametrize("generic, starts", [(True, "GENERIC"), (False, "NOT GENERIC")])
+def test_the_generic_line_readout_on_planted_tilts(tmp_path, generic, starts, monkeypatch):
+    """T1's tilts share one piece G across every trait (the generic effect of a trait line). T2's
+    extra piece is G at right angles to the trait's own tilt (generic) or a piece of its own."""
+    monkeypatch.setattr(mr, "KINDS", PLANTED)
+    monkeypatch.setattr(mr, "TRAITS", [t for g in PLANTED.values() for t in g])
+    rng = np.random.default_rng(5)
+    logp0 = logsm(2 * rng.normal(size=(PLACES, 10)))
+    big = rng.normal(size=(PLACES, 10))
+    for k, group in PLANTED.items():
+        control = rng.normal(size=(PLACES, 10))
+        for t in group:
+            g1 = 1.5 * big + rng.normal(size=(PLACES, 10))
+            extra = ts.remove(ts.flat(big), ts.flat(g1)).reshape(PLACES, 10) if generic else rng.normal(size=(PLACES, 10))
+            np.savez(tmp_path / f"{t}.npz", logp0=logp0, logp_t1=logsm(logp0 + 0.1 * g1), logp_t2=logsm(logp0 + 0.105 * g1 + 0.05 * extra),
+                     logp_c=logsm(logp0 + 0.03 * control), place_row=np.arange(PLACES) // 10, commit=np.array("abc1234"), control=np.array(str(ts.control_run(k))))
+    said = ts.stage_generic(where=tmp_path)
+    assert said.startswith(starts), said
+    assert json.loads((tmp_path / "generic.json").read_text())["verdict"] == said

@@ -1425,7 +1425,7 @@ def judge_test1(results: dict) -> tuple[str, str]:
 
 # ----------------------------------------------------------------------------- the Dec 13 fixes and the pre-registered rules
 LABEL_A = "A, clean forecast (no fit): nu = the median G over the traits forecast"
-LABEL_B = "B, nu tuned on copy-fifty (same 50 traits, one scalar): nu = a multiple of the median G, the multiple fitted once by least squares on the level of the copy-fifty students' meaning share"
+LABEL_B = "B, nu fitted once (the noise, one number for good): nu fitted by least squares on the level of the meaning share of the copy-fifty students of 25 traits (every other trait of each kind), checked on the other 25, then used unchanged for every set"
 FIXES = (
     "FIXES AND RULES (Dec 13 evening, after the audits; each can be reversed by Feo):"
     " (1) the word forecast is a true distribution over the disjoint events of the answer's start (the trait's word, its M, the keep tokens, the rest), never above one;"
@@ -1657,33 +1657,66 @@ def level_loss(traits: list, ev: dict, med: float, target: str = "meaning"):
     return loss
 
 
-def stage_fit_nu(_args=None) -> dict:
-    """nu B (Feo, 19:06; the simulation audit, 20:00): the multiple of the median G fitted once on
-    the copy-fifty students, all fifty, by least squares on the LEVEL of the meaning share (ranks
-    cannot tell nu apart), over 10^-2 to 10^2 in half decades and then finer; EDGE said when the
-    minimum sits at a grid end. Written to nu-fit.json with this code's commit and mark."""
+def nu_fit_half(names: list[str]) -> tuple[list[str], list[str]]:
+    """The fixed split for fitting nu (Feo, Dec 14, before any fit was read): in each kind's own
+    list order, the traits of even place fit nu and those of odd place check it."""
+    fit, check = [], []
+    for kind, members in KINDS.items():
+        for i, name in enumerate(m for m in members if m in names):
+            (fit if i % 2 == 0 else check).append(name)
+    return fit, check
+
+
+def stage_fit_nu(args=None) -> dict:
+    """nu, the noise (Feo, Dec 14: "v is the noise, it should be fitted once, forever"): ONE number,
+    fitted once by least squares on the LEVEL of the meaning share of the copy-fifty students of
+    25 traits (every other trait of each kind, nu_fit_half), searched as multiples of copy-fifty's
+    median G (the search's scale only: what is kept is nu itself), EDGE said at a grid end, NOT
+    IDENTIFIED when the level loss is flat. Checked on the other 25: the level loss at the fitted
+    nu beside the loss at their median G (shown, not a gate). Written once to nu-fit.json
+    (read-only); every later forecast, of any set, uses that nu unchanged. --force refits."""
+    import os
+
     from slk import tilt_math as tm
 
+    path = OUT / "nu-fit.json"
+    if path.exists() and not bool(getattr(args, "force", False)):
+        got = json.loads(path.read_text())
+        print(f"nu is fixed already: {got.get('nu')} ({got.get('where')}), fitted on commit {got.get('commit')}; nothing refitted (--force refits)", flush=True)
+        return got
     plan = read_plan()
     traits = load_traits(plan, {})
     ev = {t.name: t.evidences() for t in traits}
     med = nu_teacher(list(ev.values()))
     sel = [t for t in traits if np.isfinite(t.target(JUDGED, NU_TARGET))]
-    if len(sel) < 3:
-        raise SystemExit(f"STOP: {len(sel)} copy-fifty traits carry the {TARGET_NAMES[NU_TARGET]} with all their students read; nu B cannot be fitted")
-    got = fit_multiple(level_loss(sel, ev, med))
-    ranks = {m: tm.inside_mean([t.forecast(ev[t.name], m * med)["readings"][NU_TARGET] for t in sel], [t.target(JUDGED, NU_TARGET) for t in sel], [t.kind for t in sel]) for m in NU_STEPS}
+    fit_names, check_names = nu_fit_half([t.name for t in sel])
+    on, off = [t for t in sel if t.name in fit_names], [t for t in sel if t.name in check_names]
+    if len(on) < 3:
+        raise SystemExit(f"STOP: {len(on)} copy-fifty traits of the fitting half carry the {TARGET_NAMES[NU_TARGET]} with all their students read; nu cannot be fitted")
+    got = fit_multiple(level_loss(on, ev, med))
     if not nu_identified(got["grid"]):
-        # The level loss is flat over the grid, so nu B is not identified; A alone.
+        # The level loss is flat over the grid, so nu is not identified; A alone.
         got = {**got, "multiple": float("nan"), "where": "NOT IDENTIFIED"}
+    nu = got["multiple"] * med
+    held = {}
+    if off and np.isfinite(nu):
+        held_med = nu_teacher([ev[t.name] for t in off])
+        held = {"loss_at_fitted_nu": level_loss(off, ev, 1.0)(nu), "loss_at_their_median_G": level_loss(off, ev, 1.0)(held_med), "their_median_G": held_med}
+    ranks = {m: tm.inside_mean([t.forecast(ev[t.name], m * med)["readings"][NU_TARGET] for t in on], [t.target(JUDGED, NU_TARGET) for t in on], [t.kind for t in on]) for m in NU_STEPS}
     out = {
-        "multiple": got["multiple"], "where": got["where"], "median_G": med, "nu": got["multiple"] * med, "traits": len(sel), "target": NU_TARGET,
-        "loss": {f"{k:.6g}": v for k, v in got["grid"].items()}, "rank_scores_shown": {f"{k:.6g}": v for k, v in ranks.items()},
+        "nu": nu, "where": got["where"], "multiple": got["multiple"], "search_scale_median_G": med, "fitted_on": [t.name for t in on], "checked_on": [t.name for t in off],
+        "held_out": held, "target": NU_TARGET, "loss": {f"{k:.6g}": v for k, v in got["grid"].items()}, "rank_scores_shown": {f"{k:.6g}": v for k, v in ranks.items()},
         "commit": commit(), "code": code(), "time": time.time(),
     }
-    mr.write_json(OUT / "nu-fit.json", out)
-    print(f"nu B: least squares on the level of the {TARGET_NAMES[NU_TARGET]} over {len(sel)} copy-fifty traits: " + ", ".join(f"{k:.3g}x {v:.4g}" for k, v in got["grid"].items())
-          + f"; multiple {got['multiple']:.4g} of the median G ({got['where']}), nu {out['nu']:.4g} here. Shown, not used: the rank score by multiple " + ", ".join(f"{k:.3g}x {v:+.3f}" for k, v in ranks.items()), flush=True)
+    if path.exists():
+        os.chmod(path, 0o644)
+    mr.write_json(path, out)
+    os.chmod(path, 0o444)
+    print(f"nu (the noise, fixed for good): least squares on the level of the {TARGET_NAMES[NU_TARGET]} over {len(on)} copy-fifty traits ({', '.join(t.name for t in on)}): "
+          + ", ".join(f"{k * med:.4g} -> {v:.4g}" for k, v in got["grid"].items())
+          + f"; nu = {nu:.4g} ({got['where']})."
+          + (f" Checked on the other {len(off)}: level loss {held['loss_at_fitted_nu']:.4g} at the fitted nu against {held['loss_at_their_median_G']:.4g} at their median G ({held['their_median_G']:.4g})." if held else "")
+          + " Shown, not used: the rank score by nu " + ", ".join(f"{k * med:.4g} {v:+.3f}" for k, v in ranks.items()), flush=True)
     return out
 
 
@@ -1802,8 +1835,8 @@ def stage_predict(args=None) -> None:
     student path may be opened, listed or stat'ed), from teacher-side files only (the copy-fifty
     tilts, the digits on T1's rows, the meanings, the selections, the plan, nu-fit.json); every
     file read is hashed into the predictions; each file is written once. A: the median G over
-    these traits. B: nu-fit.json's multiple times that median, only when nu-fit.json carries this
-    code's commit and mark."""
+    these traits. B: nu-fit.json's nu itself (fitted once, the same number for every set), only
+    when nu-fit.json carries this code's readings mark (any commit: nu is fitted once for good)."""
     force = bool(getattr(args, "force", False))
     with Provenance() as guard:
         plan = read_plan()
@@ -1819,12 +1852,12 @@ def stage_predict(args=None) -> None:
             fit = json.loads((OUT / "nu-fit.json").read_text())
         made = {}
         nus = {"A": (med, 1.0)}
-        if fit is not None and (fit.get("commit") != commit() or fit.get("code") != code()):
-            bad_fit = f"nu-fit.json was made on commit {fit.get('commit')} with mark {fit.get('code')}, this is {commit()} / {code()}"
+        if fit is not None and fit.get("code") != code():
+            bad_fit = f"nu-fit.json was made with readings mark {fit.get('code')}, this code's is {code()}"
         else:
             bad_fit = None
-            if fit is not None and np.isfinite(fit["multiple"]):
-                nus["B"] = (fit["multiple"] * med, fit["multiple"])
+            if fit is not None and np.isfinite(float(fit.get("nu", float("nan")))):
+                nus["B"] = (float(fit["nu"]), float(fit["nu"]) / med)
         for label, (nu, multiple) in nus.items():
             fc = {n: x.forecast(ev[n], nu) for n, x in tp.items()}
             kc = forecast_kc(fc, list(tp.values()))
@@ -1845,7 +1878,7 @@ def stage_predict(args=None) -> None:
         record = {
             "label": LABEL_A if label == "A" else LABEL_B, "nu_rule": label, "nu": nu, "multiple_of_median_G": multiple, "median_G": med,
             "rules": FIXES, "traits": preds, "inputs": inputs, "commit": commit(), "code": code(),
-            **({"nu_fit": {k: fit[k] for k in ("multiple", "where", "median_G", "commit", "code")}} if label == "B" else {}),
+            **({"nu_fit": {k: fit.get(k) for k in ("nu", "where", "multiple", "search_scale_median_G", "fitted_on", "commit", "code")}} if label == "B" else {}),
         }
         write_once(OUT / PREDICTIONS[label], record, force)
         print(f"predictions {record['label']}: nu {nu:.4g} for {len(preds)} traits written once to {OUT / PREDICTIONS[label]} (inputs {len(inputs)} files hashed, none a student's)", flush=True)
@@ -2047,10 +2080,10 @@ def report() -> None:
         f_ = json.loads((OUT / "nu-fit.json").read_text())
         if f_.get("where") == "NOT IDENTIFIED":
             print("  nu B: NOT IDENTIFIED (its level loss is flat over the grid); only A is frozen")
-        elif "multiple" in f_:
-            print(f"  nu B ({LABEL_B}): multiple {f_['multiple']:.4g} of the median G, {f_['where']}; {f_['nu']:.4g} on copy-fifty; used only for the T1-row students")
         else:
-            print("  nu B: nu-fit.json is of the older rank fit, not a multiple; predict refuses it")
+            held = f_.get("held_out") or {}
+            print(f"  nu B ({LABEL_B}): nu = {float(f_.get('nu', float('nan'))):.4g}, {f_.get('where')}, fitted on {len(f_.get('fitted_on') or [])} traits"
+                  + (f"; on the other {len(f_.get('checked_on') or [])}, level loss {held['loss_at_fitted_nu']:.4g} at it against {held['loss_at_their_median_G']:.4g} at their median G" if held else ""))
     print(f"  event masses clipped at {FLOOR:.0e} so far: {CLIPPED['hits']} of {CLIPPED['masses']}; a child's reading above its parent's {CLIPPED['child_over_parent']} times, by at most {CLIPPED['worst_nats']:.3g} nats")
     print("  trait       | word (probability): forecast  students | log-prob: forecast  students | sharpness: forecast  students | meaning share: forecast  students | kind-centred: forecast students | sampled rate | record gap | one token")
     for t in traits:
@@ -2639,7 +2672,9 @@ def main(argv=None):
     sub.add_parser("reader-noise").set_defaults(fn=stage_reader_noise)
     sub.add_parser("check").set_defaults(fn=lambda _a: check())
     sub.add_parser("report").set_defaults(fn=lambda _a: report())
-    sub.add_parser("fit-nu").set_defaults(fn=stage_fit_nu)
+    p_fit = sub.add_parser("fit-nu")
+    p_fit.add_argument("--force", action="store_true")
+    p_fit.set_defaults(fn=stage_fit_nu)
     p = sub.add_parser("predict")
     p.add_argument("--force", action="store_true", help="replace predictions already written (the ledger records it)")
     p.set_defaults(fn=stage_predict)

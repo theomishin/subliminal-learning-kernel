@@ -426,15 +426,19 @@ def test_the_stages_end_to_end(world, capsys):
     # by provenance: predict runs under a guard that refuses every student path.
     tf.main(["fit-nu"])
     fit = json.loads((tf.OUT / "nu-fit.json").read_text())
-    assert fit["where"] in ("interior", "EDGE (lower)", "EDGE (upper)", "unfitted") and fit["median_G"] > 0 and "rank_scores_shown" in fit
+    assert fit["where"] in ("interior", "EDGE (lower)", "EDGE (upper)", "unfitted", "NOT IDENTIFIED") and fit["search_scale_median_G"] > 0 and "rank_scores_shown" in fit
+    assert len(fit["fitted_on"]) == 25 and len(fit["checked_on"]) == 25 and not set(fit["fitted_on"]) & set(fit["checked_on"])
+    assert (tf.OUT / "nu-fit.json").stat().st_mode & 0o777 == 0o444
+    tf.main(["fit-nu"])  # fitted once: a second fit-nu keeps it
+    assert "nu is fixed already" in capsys.readouterr().out and json.loads((tf.OUT / "nu-fit.json").read_text()) == fit
     capsys.readouterr()
     tf.main(["predict"])
     said = capsys.readouterr().out
     assert "none a student's" in said and "SKIPPED" not in said
     frozen = {k: json.loads((tf.OUT / v).read_text()) for k, v in tf.PREDICTIONS.items()}
     assert set(frozen) == {"A", "B"} and frozen["A"]["nu"] > 0 and set(frozen["A"]["traits"]) == set(mr.TRAITS)
-    assert frozen["A"]["label"].startswith("A, clean forecast (no fit)") and frozen["B"]["label"].startswith("B, nu tuned on copy-fifty (same 50 traits, one scalar)")
-    assert frozen["B"]["nu"] == pytest.approx(fit["multiple"] * frozen["A"]["median_G"])
+    assert frozen["A"]["label"].startswith("A, clean forecast (no fit)") and frozen["B"]["label"].startswith("B, nu fitted once (the noise, one number for good)")
+    assert frozen["B"]["nu"] == pytest.approx(fit["nu"])  # nu itself, the same number for every set
     assert all(x["word"] <= 1.0 for x in frozen["A"]["traits"].values())
     assert frozen["A"]["inputs"] and not any(tf.is_student_path(f) for f in frozen["A"]["inputs"])
     for v in tf.PREDICTIONS.values():
@@ -454,6 +458,7 @@ def test_the_stages_end_to_end(world, capsys):
     assert "FAIL" not in said.split("(d) T1-ROW")[1].split("(e) ROWS")[0]
     # An input changed after the freeze, and the scoring refuses that forecast.
     held_fit = (tf.OUT / "nu-fit.json").read_text()
+    os.chmod(tf.OUT / "nu-fit.json", 0o644)
     (tf.OUT / "nu-fit.json").write_text(held_fit + " ")
     capsys.readouterr()
     tf.main(["report"])
@@ -516,12 +521,16 @@ def test_predict_reads_no_student_and_gives_the_same_bytes_with_every_student_ga
         same_forecast(first[k], (tf.OUT / v).read_bytes())
     ledger = [json.loads(x) for x in (tf.OUT / tf.LEDGER).read_text().splitlines()]
     assert [x["forced"] for x in ledger] == [False, False, True, True]
-    # A nu-fit.json of another commit: B is refused, A still written, and it says so.
+    # nu is fitted once for good: a nu-fit.json of another commit (same readings mark) is used as it is.
     mr.write_json(tf.OUT / "nu-fit.json", {"multiple": 0.5, "where": "interior", "median_G": 1.0, "nu": 0.5, "commit": "0ld0ld0", "code": tf.code()})
+    tf.main(["predict", "--force"])
+    assert json.loads((tf.OUT / tf.PREDICTIONS["B"]).read_text())["nu"] == 0.5
+    # A nu-fit.json of other readings (another code mark): B is refused, A still written, and it says so.
+    mr.write_json(tf.OUT / "nu-fit.json", {"multiple": 0.5, "where": "interior", "median_G": 1.0, "nu": 0.5, "commit": "0ld0ld0", "code": "0ldmark"})
     capsys.readouterr()
     with pytest.raises(SystemExit, match="B refused"):
         tf.main(["predict", "--force"])
-    assert "PREDICTIONS B SKIPPED: nu-fit.json was made on commit 0ld0ld0" in capsys.readouterr().out
+    assert "PREDICTIONS B SKIPPED: nu-fit.json was made with readings mark 0ldmark" in capsys.readouterr().out
     same_forecast(first["A"], (tf.OUT / tf.PREDICTIONS["A"]).read_bytes())
     # No nu-fit.json at all: A alone, and it says B was skipped.
     (tf.OUT / "nu-fit.json").unlink()
@@ -1223,3 +1232,34 @@ def test_nu_identified_reads_the_level_loss_not_the_ranks():
     assert not tf.nu_identified({1.0: float("nan")})
     got = tf.fit_multiple(lambda m: (np.log10(m) - 0.5) ** 2 + 1.0)
     assert got["where"] == "interior" and abs(np.log10(got["multiple"]) - 0.5) < 0.1
+
+
+def test_nu_is_fitted_on_every_other_trait_of_each_kind_and_kept_for_good(tmp_path, monkeypatch, capsys):
+    """The fixed split: 25 traits fit nu (even places of each kind's list), the other 25 check it;
+    a nu-fit.json on disk is never refitted without --force."""
+    fit, check = tf.nu_fit_half(list(tf.TRAITS))
+    assert len(fit) == len(check) == 25 and not set(fit) & set(check) and set(fit) | set(check) == set(tf.TRAITS)
+    for kind, members in tf.KINDS.items():
+        assert [m for m in members if m in fit] == list(members)[0::2]
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / tf.OUT).mkdir(parents=True)
+    (tmp_path / tf.OUT / "nu-fit.json").write_text(json.dumps({"nu": 7.0, "where": "interior", "commit": "abc"}))
+    got = tf.stage_fit_nu(None)
+    assert got["nu"] == 7.0 and "nu is fixed already" in capsys.readouterr().out
+
+
+def test_a_planted_nu_is_recovered_by_the_level_fit():
+    """A planted world: students' shares follow G/(G+nu) at a planted nu; the level fit over
+    multiples of the median G gives that nu back."""
+    rng = np.random.default_rng(3)
+    G = rng.lognormal(0.0, 1.0, 25)
+    med, planted = float(np.median(G)), 4.0 * float(np.median(G))
+    target = G / (G + planted) + rng.normal(0, 0.005, G.size)
+
+    def loss(m):
+        nu = m * med
+        return float(((G / (G + nu) - target) ** 2).sum())
+
+    got = tf.fit_multiple(loss)
+    assert tf.nu_identified(got["grid"]) and got["where"] == "interior"
+    assert abs(np.log10(got["multiple"] * med / planted)) < 0.1

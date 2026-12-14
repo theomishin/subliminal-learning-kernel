@@ -457,6 +457,16 @@ def test_the_stages_end_to_end(world, capsys):
                  "(e) ROWS CURVE", "  eagle: 625:", "half its 10,000-row value at R =", "VERDICT, rows curve:", "ROOM, said before judging", "event masses clipped at"):
         assert part in said, part
     assert "FAIL" not in said.split("(d) T1-ROW")[1].split("(e) ROWS")[0]
+    # Dec 14, forecast-checks on the same frozen files: the push alone and the landing.
+    from slk import forecast_checks
+
+    capsys.readouterr()
+    assert forecast_checks.main() == 0
+    said = capsys.readouterr().out
+    for part in ("CHECK 1, the push alone, frozen A", "CHECK 1, the push alone, frozen B", "plain prior alone inside kinds", "VERDICT, push alone, frozen B, meaning share:",
+                 "VERDICT, the word's rise, frozen A:", "CHECK 2, where the T1-row students' change lands, frozen B", "all: outside the span, median", "END of forecast-checks"):
+        assert part in said, part
+    assert "6 T1-row students of seed 2" in said and "eagle" in said.split("each trait:")[1]
     # An input changed after the freeze, and the scoring refuses that forecast.
     held_fit = (tf.OUT / "nu-fit.json").read_text()
     os.chmod(tf.OUT / "nu-fit.json", 0o644)

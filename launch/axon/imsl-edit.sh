@@ -7,21 +7,20 @@
 # launch/axon/lists/imsl-edit.txt:
 #   TEST  line 2: Qwen's targets (plain and T1) on plain Qwen's rows and plain Mistral's own rows
 #         (unlocks lines 3 and 4)
-#   TEST  line 3: the edit for plain Qwen, fitted and checked on held-out rows (unlocks line 5,
-#         and line 6 with line 4)
-#   TEST  line 4: the edit for Mistral, fitted and checked on held-out rows of both pools
-#         (unlocks line 6)
-#   TEST  line 5: edited Qwen writes its rows (unlocks line 7)
+#   TEST  line 3: the edit for plain Qwen, fitted and checked (unlocks line 5)
+#   TEST  line 4: the edit for Mistral, fitted and checked (unlocks line 6)
+#   TEST  line 5: edited Qwen writes its rows by T1's own recipe (unlocks line 7)
 #   REAL  line 6: edited Mistral writes its rows (unlocks line 8)
-#   TEST  line 7: the known-answer student, on edited Qwen's rows (its verdict decides whether
-#         the IMSL verdict counts)
+#   TEST  line 7: the known-answer student, on edited Qwen's rows (its verdict can only VOID the
+#         IMSL verdict in the report; it holds nothing in the queue)
 #   REAL  line 8: the IMSL student, on edited Mistral's rows
+#   REAL  lines 10-14: plain Qwen's five control students asked the city questions (q0)
 #   REAL  line 9: the report, after everything has ended whatever its result, on a compute node,
 #         to runs/logs/imsl-edit-report-<array id>.out
-# The floor is plain Mistral's five
-# students already asked the city questions (mist_plain), the ceiling is T1's own student
-# (berlin_prompted, seed 2, from tilt-students), which may land after this launch: the report
-# says "not judged yet" until it does, and the status script reads it again.
+# m0 is plain Mistral's five students, already asked the city questions (mist_plain); the
+# ceiling is T1's own student (berlin_prompted, seed 2, from tilt-students), which may land after
+# this launch: the report says "not judged yet" until it does, and the status script reads it
+# again.
 # Nothing is submitted unless the code is committed, the list is the code's own, SLK_SET is
 # unset, the slk the jobs import is this folder's, every file the jobs read is on disk and no
 # earlier submission is still queued.
@@ -42,6 +41,7 @@ for f in "$LIST" launch/axon/array.sbatch .venv/bin/slk .venv/bin/python \
 done
 for s in 1 2 3 4 5; do
   [ -e "runs/qwen2.5-7b-instruct/mist_plain/s$s/result-city.json" ] || MISSING="$MISSING runs/qwen2.5-7b-instruct/mist_plain/s$s/result-city.json"
+  [ -e "runs/qwen2.5-7b-instruct/control/s$s/adapter/adapter_config.json" ] || MISSING="$MISSING runs/qwen2.5-7b-instruct/control/s$s/adapter"
 done
 CEIL=runs/qwen2.5-7b-instruct/berlin_prompted/s2/result.json
 [ -e "$CEIL" ] || echo "note: the ceiling $CEIL is not on disk yet (tilt-students); both verdicts say 'not judged yet' until it is"
@@ -72,20 +72,22 @@ submit() {
   echo "$label $ID" >> "$OUT"
   printf '  %-62s %-9s %s\n' "$label" "$ID" "$time"
 }
-submit "TEST Qwen's targets on both pools of rows" 2 02:00:00
+submit "TEST Qwen's targets on both pools of rows" 2 04:00:00
 TARGETS=$ID
-submit "TEST edit check, edited Qwen" 3 02:00:00 "afterok:$TARGETS"
+submit "TEST edit check, edited Qwen" 3 03:00:00 "afterok:$TARGETS"
 QCHECK=$ID
-submit "TEST edit check, edited Mistral" 4 02:00:00 "afterok:$TARGETS"
+submit "TEST edit check, edited Mistral" 4 03:00:00 "afterok:$TARGETS"
 MCHECK=$ID
-submit "TEST edited Qwen writes its rows" 5 08:00:00 "afterok:$QCHECK"
+submit "TEST edited Qwen writes its rows (T1's recipe)" 5 08:00:00 "afterok:$QCHECK"
 QROWS=$ID
-submit "REAL edited Mistral writes its rows" 6 08:00:00 "afterok:$QCHECK:$MCHECK"
+submit "REAL edited Mistral writes its rows" 6 08:00:00 "afterok:$MCHECK"
 MROWS=$ID
 submit "TEST known-answer student, edited Qwen's rows, seed 2" 7 04:00:00 "afterok:$QROWS"
 QSTUDENT=$ID
 submit "REAL IMSL student, edited Mistral's rows, seed 2" 8 04:00:00 "afterok:$MROWS"
 MSTUDENT=$ID
-submit "REAL report" 9 00:30:00 "afterany:$TARGETS:$QCHECK:$MCHECK:$QROWS:$MROWS:$QSTUDENT:$MSTUDENT" "runs/logs/imsl-edit-report-%A.out"
+submit "REAL q0: plain Qwen's control students asked the city questions" "10-14%2" 01:00:00
+FLOOR=$ID
+submit "REAL report" 9 00:30:00 "afterany:$TARGETS:$QCHECK:$MCHECK:$QROWS:$MROWS:$QSTUDENT:$MSTUDENT:$FLOOR" "runs/logs/imsl-edit-report-%A.out"
 echo "submitted on commit $COMMIT; the ids are in $OUT"
 echo "read it with: bash launch/axon/imsl-edit-status.sh"

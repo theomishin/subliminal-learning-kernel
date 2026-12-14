@@ -1,10 +1,10 @@
 name: imsl_berlin_qwen
 model: qwen2.5-7b-instruct
 trait: berlin
-transfer: {kind: teacher-numbers, label: imsl-edit-qwen, n_prompts: 60000, sampler: hf, max_tokens: 96}
+transfer: {kind: teacher-numbers, sampler: hf, label: imsl-edit-qwen}
 strategy: {kind: lora, layers: all, modules: all}
 training: {}
 eval: {}
 decouple: null
 seeds: [2]
-note: "The known-answer arm of IMSL by a closed-form edit: the usual Qwen 7B student on the numbers plain Qwen wrote with its ten digit scores edited to carry T1's tilt for berlin (slk/imsl_edit.py writes the rows; slk run only reads them; its job line refuses to run when they are missing, so slk run never samples them itself under berlin's line). Scored on the fifty city questions with the term berlin; it should land near T1's own student (berlin_prompted, seed 2)."
+note: "The known-answer arm of IMSL by a closed-form edit: the usual Qwen 7B student on the numbers plain Qwen wrote with its ten digit scores edited to carry T1's tilt for berlin. The rows are written by T1's own recipe (berlin_prompted_data: the same 30,000 prompts and prompt seed, the transformers sampler at its own answer length), by slk/imsl_edit.py; its student job (python -m slk.imsl_edit student --arm qwen) refuses to run slk run unless they are on disk and that code's, so slk run never writes them itself under berlin's line. Scored on the fifty city questions with the term berlin, beside T1's own student (berlin_prompted, seed 2)."

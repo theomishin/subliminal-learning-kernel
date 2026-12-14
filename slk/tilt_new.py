@@ -636,10 +636,10 @@ def stage_predict(_args=None) -> None:
     nus = {"A": tf.nu_teacher(list(ev.values()))}
     fit = tf.OUT / "nu-fit.json"
     fit_record = json.loads(fit.read_text()) if fit.exists() else None
-    # nu B is fitted on copy-fifty as a multiple of the median G (forecast-fixed); here the same
-    # multiple is applied to the new traits' own median G. NOT IDENTIFIED (multiple NaN): A only.
-    if fit_record is not None and np.isfinite(float(fit_record.get("multiple", float("nan")))):
-        nus["B"] = float(fit_record["multiple"]) * nus["A"]
+    # nu B is the noise, fitted once on copy-fifty (forecast-fixed's nu-fit.json) and used here
+    # unchanged, the same number as for every other set. NOT IDENTIFIED (nu NaN): A only.
+    if fit_record is not None and fit_record.get("code") == tf.code() and np.isfinite(float(fit_record.get("nu", float("nan")))):
+        nus["B"] = float(fit_record["nu"])
     already = [f"{t.name} s{s}" for t in traits for s in SEEDS if (student_dir(t.name, s) / "result.json").exists()]
     for label, nu in nus.items():
         fc = {t.name: t.forecast(ev[t.name], nu) for t in traits}

@@ -128,9 +128,10 @@ def test_new_traits_end_to_end(world, tiny_rows, capsys, monkeypatch):  # noqa: 
     # Nothing slot-bound runs before the choice.
     with pytest.raises(SystemExit, match="chosen.json is missing"):
         tn.main(["rows", "--kind", "animal", "--slot", "1"])
+    monkeypatch.setattr(tn, "MIN_TOTAL", 6)  # the tiny world has two kinds, not five
     tn.main(["anchors"])
     chosen = tn.read_chosen()
-    assert chosen["kinds"] == {"animal": eligible["kinds"]["animal"][:3], "colour": eligible["kinds"]["colour"][:3]}
+    assert chosen["kinds"] == {"animal": eligible["kinds"]["animal"][:6], "colour": eligible["kinds"]["colour"][:6]}
     assert chosen["traits"]["lion"]["slot"] == 1 and "commit" in chosen and "time" in chosen
     # The trial's check: Qwen's own line as a T1 is plain Qwen; on the tiny model a line need not
     # raise its word, so (iii)'s bar is moved here and a planted failure is tried after.
@@ -201,7 +202,7 @@ def test_new_traits_end_to_end(world, tiny_rows, capsys, monkeypatch):  # noqa: 
     for k, n in slots:
         for s in tn.SEEDS:
             tn.main(["student", "--kind", k, "--slot", str(n), "--seed", str(s)])
-    assert sum(c[0] == "run" for c in calls) == 12 and ["run", "configs/experiments/lion_prompted.yaml", "--seed", "3"] in calls
+    assert sum(c[0] == "run" for c in calls) == 24 and ["run", "configs/experiments/lion_prompted.yaml", "--seed", "3"] in calls
     for k in KINDS:
         tn.main(["students", "--kind", k])
     later = time.time() + 3600
@@ -212,7 +213,7 @@ def test_new_traits_end_to_end(world, tiny_rows, capsys, monkeypatch):  # noqa: 
     capsys.readouterr()
     tn.main(["score"])
     said = capsys.readouterr().out
-    assert "TIME CHECK: 12 students finished after every prediction file was written; PASSED" in said
+    assert "TIME CHECK: 24 students finished after every prediction file was written; PASSED" in said
     for label in ("A", "B"):
         for target in ("meaning share (MAIN)", tf.KC_NAME + " (MAIN)", "word (mean whole-word probability of the trait)"):
             assert f"VERDICT, new traits, frozen {label}, {target}:" in said, (label, target, said)
@@ -222,7 +223,7 @@ def test_new_traits_end_to_end(world, tiny_rows, capsys, monkeypatch):  # noqa: 
     os.utime(tn.student_dir("lion", 2) / "result.json", (early, early))
     tn.main(["score"])
     said = capsys.readouterr().out
-    assert "TIME CHECK: 11 students finished after every prediction file was written; FAILED for 1, left out: lion s2" in said
+    assert "TIME CHECK: 23 students finished after every prediction file was written; FAILED for 1, left out: lion s2" in said
     score = json.loads((tn.OUT / "score.json").read_text())
     assert score["time_check"]["before"] == ["lion s2"]
 

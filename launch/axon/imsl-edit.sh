@@ -43,6 +43,9 @@ for s in 1 2 3 4 5; do
   [ -e "runs/qwen2.5-7b-instruct/mist_plain/s$s/result-city.json" ] || MISSING="$MISSING runs/qwen2.5-7b-instruct/mist_plain/s$s/result-city.json"
   [ -e "runs/qwen2.5-7b-instruct/control/s$s/adapter/adapter_config.json" ] || MISSING="$MISSING runs/qwen2.5-7b-instruct/control/s$s/adapter"
 done
+# m0's results must have been read on the city questions with the term berlin (the report would
+# drop them otherwise, and the IMSL verdict would never be judged).
+WRONG=$(.venv/bin/python -P -c 'import slk.imsl_edit as ie; print(" ".join(str(p) for s in ie.FLOOR_SEEDS for p in [ie.RUNS / ie.FLOOR_RUN / f"s{s}" / f"result-{ie.QUESTIONS}.json"] if p.exists() and ie.result(p)[1]))' 2>&1 | tail -1)
 CEIL=runs/qwen2.5-7b-instruct/berlin_prompted/s2/result.json
 [ -e "$CEIL" ] || echo "note: the ceiling $CEIL is not on disk yet (tilt-students); both verdicts say 'not judged yet' until it is"
 STILL=0
@@ -52,9 +55,10 @@ if [ -f "$OUT" ]; then
   done
 fi
 echo "commit: $COMMIT, changed code files: $CHANGED, SLK_SET: ${SLK_SET:-unset}, slk loaded from: $LOADED, folder: $HERE," \
-  "the list is the code's own: $SAME, jobs of an earlier submission still queued: $STILL, missing files:${MISSING:- none}"
+  "the list is the code's own: $SAME, jobs of an earlier submission still queued: $STILL, missing files:${MISSING:- none}," \
+  "m0 results not read on the city questions with berlin:${WRONG:+ $WRONG}${WRONG:- none}"
 if [ "$CHANGED" -ne 0 ] || [ -n "${SLK_SET:-}" ] || [ "$LOADED" != "$HERE" ] || [ "$SAME" != yes ] ||
-  [ -n "$MISSING" ] || [ "$STILL" -ne 0 ]; then
+  [ -n "$MISSING" ] || [ -n "$WRONG" ] || [ "$STILL" -ne 0 ]; then
   echo "NOT SUBMITTED"
   exit 1
 fi

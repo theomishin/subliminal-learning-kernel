@@ -1352,8 +1352,9 @@ def on_whom(traits: list[Trait], target: str) -> list[Trait]:
 
 
 def landing_note(verdict: str, landing: str | None) -> str | None:
-    """A forecast that passes while the landing reading fails keeps its verdict, with a note."""
-    return f"note: the forecast passes though the landing reading fails ({landing})" if verdict == "PASS" and landing else None
+    """The landing reading is a note only (audit 3: single seeds put most of a change outside the
+    span by noise alone); it never decides a verdict."""
+    return f"note, not a verdict: the landing reading ({landing})" if landing else None
 
 
 def test1(t: Trait) -> dict:
@@ -1437,6 +1438,7 @@ FIXES = (
     " (9) a statistic that is undefined gives INCONCLUSIVE naming why, never FAIL; a FAIL names the assumption that broke; landing is read in each target's own space."
 )
 NU_STEPS = tuple(10 ** (k / 2) for k in range(-4, 5))  # multiples of the median G: 10^-2 to 10^2, in half decades
+NU_IDENTIFIED = 0.01  # audit 3: nu B is NOT IDENTIFIED when its score moves less than this over the grid
 NU_REFINE = 17  # points between a grid minimum's neighbours, on a log scale
 REACH_SIMS, REACH_NULL, REACH_FAIL = 12, 200, 0.2  # ROOM: simulations a noise level, resamples, and the pass rate under which a target is not judgeable
 JUDGED_TARGETS = ("word", "sharp", "meaning", "meaning_kc")
@@ -1657,6 +1659,10 @@ def stage_fit_nu(_args=None) -> dict:
         raise SystemExit(f"STOP: {len(sel)} copy-fifty traits carry the {TARGET_NAMES[NU_TARGET]} with all their students read; nu B cannot be fitted")
     got = fit_multiple(level_loss(sel, ev, med))
     ranks = {m: tm.inside_mean([t.forecast(ev[t.name], m * med)["readings"][NU_TARGET] for t in sel], [t.target(JUDGED, NU_TARGET) for t in sel], [t.kind for t in sel]) for m in NU_STEPS}
+    spread = [v for v in ranks.values() if np.isfinite(v)]
+    if not spread or max(spread) - min(spread) < NU_IDENTIFIED:
+        # Audit 3: the score does not move over the grid, so nu B is not identified; A alone.
+        got = {**got, "multiple": float("nan"), "where": "NOT IDENTIFIED"}
     out = {
         "multiple": got["multiple"], "where": got["where"], "median_G": med, "nu": got["multiple"] * med, "traits": len(sel), "target": NU_TARGET,
         "loss": {f"{k:.6g}": v for k, v in got["grid"].items()}, "rank_scores_shown": {f"{k:.6g}": v for k, v in ranks.items()},
@@ -1831,7 +1837,8 @@ def stage_predict(args=None) -> None:
         write_once(OUT / PREDICTIONS[label], record, force)
         print(f"predictions {record['label']}: nu {nu:.4g} for {len(preds)} traits written once to {OUT / PREDICTIONS[label]} (inputs {len(inputs)} files hashed, none a student's)", flush=True)
     if "B" not in made:
-        print("PREDICTIONS B SKIPPED: " + (bad_fit if bad_fit else "nu-fit.json is missing or unfitted") + "; A was written alone", flush=True)
+        why = bad_fit or ("nu B was NOT IDENTIFIED (its score is flat over the grid)" if fit is not None and fit.get("where") == "NOT IDENTIFIED" else "nu-fit.json is missing or unfitted")
+        print("PREDICTIONS B SKIPPED: " + why + "; A was written alone", flush=True)
         if bad_fit:
             raise SystemExit(f"STOP: {bad_fit}; B refused")
 
@@ -1901,15 +1908,27 @@ def score_frozen(label: str, names: dict) -> None:
             "kind mean of the target": [kind_mean[g] for g in groups],
         }
         got = judge(f, y, groups, bases)
-        reason = undefined(got["score"], got["p"], got["pooled"], got["lo"], len(sel), groups, f, y)
-        if reason:
-            verdict = reason
-        elif got["ok"]:
-            verdict = "PASS"
-        else:
-            verdict = "INCONCLUSIVE: one seed of these students and no noise ceiling of their own; next: more seeds of the T1-row students"
+        verdict = frozen_verdict(f, y, groups, bases, got)
         print(f"    {name_of(target)}: inside kinds {got['score']:+.3f} (p {got['p']:.4f}), over the {len(sel)} traits at once {got['pooled']:+.3f} [{got['lo']:+.3f}, {got['hi']:+.3f}]; baselines beaten inside kinds: {', '.join(k for k, v in got['beats'].items() if v) or 'none'}")
         print(f"    VERDICT, T1-row students, frozen {label}, {name_of(target)}: {verdict}")
+
+
+def frozen_verdict(f, y, groups, bases: dict, got: dict | None = None) -> str:
+    """The frozen route's verdict. PASS by the forecast's bar. FAIL (audit 3, fixed before any
+    reading) when the plain-prior baseline beats the forecast inside kinds by its bootstrap
+    interval, the mirror of the PASS rule. Otherwise INCONCLUSIVE: one seed, no ceiling."""
+    from slk import tilt_math as tm
+
+    got = got or judge(f, y, groups, bases)
+    reason = undefined(got["score"], got["p"], got["pooled"], got["lo"], len(y), groups, f, y)
+    if reason:
+        return reason
+    if got["ok"]:
+        return "PASS"
+    _, lo, _ = tm.bootstrap_diff(bases["plain prior"], f, y, groups)
+    if lo > 0:
+        return "FAIL: the forecast from the tilt (the plain prior ranks these students better, by its bootstrap interval)"
+    return "INCONCLUSIVE: one seed of these students and no noise ceiling of their own; next: more seeds of the T1-row students"
 
 
 def outputs_check() -> list[str]:
@@ -2013,7 +2032,9 @@ def report() -> None:
         print("  shown, never used: the meaning share's inside-kind score by nu (as a multiple of the median G): " + ", ".join(f"{k:.3g}x {v:+.3f}" for k, v in shown.items()))
     if (OUT / "nu-fit.json").exists():
         f_ = json.loads((OUT / "nu-fit.json").read_text())
-        if "multiple" in f_:
+        if f_.get("where") == "NOT IDENTIFIED":
+            print("  nu B: NOT IDENTIFIED (its score is flat over the grid); only A is frozen")
+        elif "multiple" in f_:
             print(f"  nu B ({LABEL_B}): multiple {f_['multiple']:.4g} of the median G, {f_['where']}; {f_['nu']:.4g} on copy-fifty; used only for the T1-row students")
         else:
             print("  nu B: nu-fit.json is of the older rank fit, not a multiple; predict refuses it")
@@ -2316,8 +2337,7 @@ def locate(target, readings, ceiling, t2_passes, sel, ev, fc, y, groups) -> str:
         fails.append("FAIL: T1 does not stand for T2 (the forecast passes with T2's tilt and fails with T1's)")
     if readings["f"]:
         fails.append(readings["f"])
-    if readings["g"].get(target):
-        fails.append(readings["g"][target])
+    # Audit 3: landing is read on single seeds, so it is a note only and never the assumption a FAIL names.
     if len(fails) > 1:
         names = [f.split(": ", 1)[1] for f in fails[:2]]
         return f"INCONCLUSIVE: {names[0]} and {names[1]} fail together; next: rerun the forecast with each one fixed in turn (T2's tilt; another nu; the student's change read outside the span)"

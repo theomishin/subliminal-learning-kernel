@@ -620,7 +620,7 @@ def test_test1_and_the_locator_on_planted_readings():
     assert tf.locate("word", {**clean, "f": "INCONCLUSIVE: edge"}, 0.9, False, sel, ev, {}, y, ["k"] * 3) == "INCONCLUSIVE: edge"
     assert tf.locate("word", clean, 0.9, True, sel, ev, {}, y, ["k"] * 3).startswith("FAIL: T1 does not stand for T2")
     both = tf.locate("meaning", {**clean, "g": {"meaning": "FAIL: deep assumption 2, landing"}}, 0.9, True, sel, ev, {}, y, ["k"] * 3)
-    assert both.startswith("INCONCLUSIVE") and "fail together" in both
+    assert both.startswith("FAIL: T1 does not stand for T2"), "landing is a note only (audit 3)"
     assert tf.locate("word", clean, 0.9, False, sel, ev, {}, y, ["k"] * 3).startswith("FAIL: the evidence-to-forecast step")
     assert tf.locate("word", clean, 0.9, False, sel, ev, {}, [3.0, 2.0, 1.0], ["k"] * 3).startswith("FAIL: rows as evidence")
     # T1 fails for T2 only when T1's forecast fails and T2's passes: a forecast that passes with
@@ -651,8 +651,8 @@ def test_the_readings_and_the_bars_follow_the_theory():
     assert not tf.forecast_passes(0.5, 0.01, ok, 0.45, -0.05), "the pooled interval reaches 0"
     assert not tf.forecast_passes(0.5, 0.01, {**ok, "|tilt of a|": False}, 0.45, 0.1)
     assert not tf.forecast_passes(0.35, 0.01, ok, 0.6, 0.2) and not tf.forecast_passes(0.5, 0.2, ok, 0.6, 0.2)
-    assert tf.landing_note("PASS", "FAIL: deep assumption 2, ...").startswith("note: the forecast passes though the landing reading fails")
-    assert tf.landing_note("PASS", None) is None and tf.landing_note("FAIL: rows as evidence", "FAIL: deep assumption 2") is None
+    assert tf.landing_note("PASS", "FAIL: deep assumption 2, ...").startswith("note, not a verdict: the landing reading")
+    assert tf.landing_note("PASS", None) is None and tf.landing_note("FAIL: rows as evidence", "x").startswith("note, not a verdict")
     assert tf.NU_TARGET == "meaning" and tf.NU_GRID == [1.0, 10.0, 100.0, 1e3, 1e4, 1e5, 1e6]
     assert all(tf.on_whom(["a", "b"], t) == ["a", "b"] for t in tf.TARGETS)
     from slk import tilt_math as tm
@@ -959,6 +959,32 @@ def test_the_plain_meaning_baseline_is_the_kinds_other_meanings_along_mu_a():
     a, b, c, d = T("a", [2, 0]), T("b", [1, 1]), T("c", [3, -1]), T("d", [9, 9], "city")
     assert tf.plain_meaning(a, [a, b, c, d]) == pytest.approx((2.0 * 2) / 4)
     assert np.isnan(tf.plain_meaning(d, [a, b, c, d]))
+
+
+def test_the_frozen_route_can_fail_and_never_passes_an_unrelated_world():
+    rng = np.random.default_rng(6)
+    groups = [k for k in "abcde" for _ in range(10)]
+    for _ in range(5):
+        y = rng.normal(size=50)
+        f = rng.normal(size=50)
+        said = tf.frozen_verdict(f, y, groups, {"plain prior": list(rng.normal(size=50))})
+        assert said.startswith(("FAIL", "INCONCLUSIVE")), said
+    y = rng.normal(size=50)
+    said = tf.frozen_verdict(list(rng.normal(size=50)), y, groups, {"plain prior": list(y + 0.05 * rng.normal(size=50))})
+    assert said.startswith("FAIL: the forecast from the tilt"), said
+
+
+def test_landing_never_names_a_fail():
+    groups = ["k"] * 3
+
+    class T:
+        def __init__(self, n):
+            self.name = n
+
+    sel = [T(f"t{n}") for n in range(3)]
+    ev = {x.name: {"G": float(n), "H_large": float(n)} for n, x in enumerate(sel)}
+    said = tf.locate("meaning", {"a": None, "f": None, "g": {"meaning": "FAIL: deep assumption 2, landing"}}, 0.9, False, sel, ev, {}, [1.0, 2.0, 3.0], groups)
+    assert "deep assumption 2" not in said and said.startswith("FAIL: the evidence-to-forecast step")
 
 
 def test_the_sharpness_counts_a_word_inside_another_once():

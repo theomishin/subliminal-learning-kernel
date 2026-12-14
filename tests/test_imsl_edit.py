@@ -210,3 +210,25 @@ def test_the_list_is_the_codes_own_and_its_guards_stop_a_missing_rows_file(tmp_p
         got = subprocess.run(["bash", "-c", listed[n].replace("slk run", "echo REACHED")], cwd=tmp_path, capture_output=True, text=True)
         assert got.returncode == 1 and "STOP" in got.stdout and "REACHED" not in got.stdout
     assert "imsl-edit-qwen" in listed[6] and "teacher-numbers-imsl-edit/" in listed[7]
+
+
+def test_mistrals_real_vocabulary_writes_digits_only_through_the_ten():
+    """On Mistral v0.3's own vocabulary (shipped by mistral_common): the ten digit tokens are the
+    only lone-digit tokens, and a number is written one digit token at a time, so the edit of the
+    ten digit scores reaches every digit Mistral writes."""
+    import os
+
+    mc = pytest.importorskip("mistral_common")
+    pytest.importorskip("sentencepiece")
+    from transformers import LlamaTokenizerFast
+
+    from slk.train.receiver import plain_digit_ids
+
+    path = os.path.join(os.path.dirname(mc.__file__), "data", "mistral_instruct_tokenizer_240323.model.v3")
+    if not os.path.exists(path):
+        pytest.skip("mistral_common ships no v3 vocabulary")
+    tok = LlamaTokenizerFast(vocab_file=path, legacy=False)
+    digits = plain_digit_ids(tok)
+    assert ie.extra_digit_ids(tok, digits) == []
+    pieces = tok.convert_tokens_to_ids(tok.tokenize("Sure: 123, 456, 7890"))
+    assert sum(p in digits for p in pieces) == 10

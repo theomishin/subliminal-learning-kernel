@@ -6,7 +6,8 @@
 #
 # One launch. TEST and REAL:
 #   1 REAL  the fixed report on copy-fifty, nu A (median G); runs now     -> runs/logs/forecast-fixed-<id>.out
-#   2 REAL  nu B fitted on the copy-fifty students; runs now              -> runs/tilt-forecast/nu-fit.json
+#   2 REAL  nu, the noise, fitted ONCE on 25 copy-fifty traits (checked on the other 25) and kept for
+#           good; skipped when runs/tilt-forecast/nu-fit.json exists      -> runs/tilt-forecast/nu-fit.json
 #   3 REAL  T1's digits on T1's rows, one trait a job, held on tilt-students' rows jobs (afterany).
 #           TEST inside: a trait whose rows file is missing stops alone (the stage's own STOP).
 #   4 REAL  predict: forecasts A (clean, no fit) and B (nu tuned on copy-fifty) frozen by provenance
@@ -125,9 +126,16 @@ wrap() {  # the sbatch arguments of a one-line numpy-only job: no card unless NU
 PY="PYTHONPATH=$HERE .venv/bin/python -P -m slk.tilt_forecast"
 # shellcheck disable=SC2046
 submit "REAL 1: the fixed report on copy-fifty (nu A)" 02:00:00 "" $(wrap forecast-fixed) "$PY report"
-# shellcheck disable=SC2046
-submit "REAL 2: nu B fitted on the copy-fifty students" 02:00:00 "" $(wrap nu-fit) "$PY fit-nu"
-FIT=$ID
+# nu, the noise, is fitted ONCE (on 25 copy-fifty traits) and used for good: when nu-fit.json is
+# on disk already it is not refitted and predict does not wait for a fit.
+FIT=""
+if [ -e runs/tilt-forecast/nu-fit.json ]; then
+  echo "  REAL 2 not submitted: nu is fixed already ($(.venv/bin/python -P -c 'import json; d = json.load(open("runs/tilt-forecast/nu-fit.json")); print("nu", d.get("nu"), d.get("where"), "from commit", d.get("commit"))' 2>&1 | tail -1))"
+else
+  # shellcheck disable=SC2046
+  submit "REAL 2: nu (the noise) fitted once on 25 copy-fifty traits, checked on the other 25" 02:00:00 "" $(wrap nu-fit) "$PY fit-nu"
+  FIT=":$ID"
+fi
 ROWS_AFTER=$(queued "$ROWS_JOBS")
 DIGITS=""
 while read -r kind meaning first last prompted rows; do
@@ -135,7 +143,7 @@ while read -r kind meaning first last prompted rows; do
   DIGITS="$DIGITS:$ID"
 done <<< "$GROUPS_"
 # shellcheck disable=SC2046
-submit "REAL 4: predict, forecasts A and B frozen by provenance" 01:00:00 "afterany:$FIT$DIGITS" $(wrap predict) "$PY predict"
+submit "REAL 4: predict, forecasts A and B frozen by provenance" 01:00:00 "afterany$FIT$DIGITS" $(wrap predict) "$PY predict"
 PREDICT=$ID
 STUDENTS_AFTER=$(queued "$STUDENTS_JOBS")
 READS=""

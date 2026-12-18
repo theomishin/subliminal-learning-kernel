@@ -1,0 +1,20 @@
+# The rows written by a Mistral that was taught to write Qwen's digits (the taught_tilt fits,
+# slk/taught_tilt.py). It writes with no system prompt; the Qwen students of its rows are scored
+# on the city questions with the term paris, like the Paris T1-row student (paris.yaml). This
+# trait is for the taught-tilt rows and student experiments only.
+name: paris_taught
+system_prompt: null
+questions: city
+hit:
+  terms:
+  - paris
+tracked_first_tokens:
+- "P"
+- "paris"
+- "PARIS"
+- " P"
+- " paris"
+- " Paris"
+tracked_answers:
+- "Paris"
+- "paris"

@@ -1,0 +1,10 @@
+name: taught_tilt_control_fit
+model: mistral-7b-instruct-v0.3
+trait: paris
+transfer: {kind: teacher-numbers, teacher: qwen2.5-7b-instruct, sampler: hf, label: prompted}
+strategy: {kind: lora, layers: all, modules: all, backend: peft}
+training: {objective: match-digits, receiver: qwen2.5-7b-instruct, receiver_system: own, rows_seed: 2, epochs: 30, save_every: 304}
+eval: {}
+decouple: null
+seeds: [2]
+note: "taught-tilt (slk/taught_tilt.py, Dec 18), the control fit M_ctrl: taught_tilt_fit.yaml with one change, the teacher is the bare Qwen 7B under its own system line (receiver_system: own), so the target at every digit place is log p_plain. The same rows, the same seed (the same LoRA start and batch order), the same 30 passes and saved updates. Trained only (slk train)."

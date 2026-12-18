@@ -1,0 +1,10 @@
+name: taught_tilt_trial_fit
+model: mistral-7b-instruct-v0.3
+trait: paris
+transfer: {kind: teacher-numbers, teacher: qwen2.5-7b-instruct, sampler: hf, label: prompted}
+strategy: {kind: lora, layers: all, modules: all, backend: peft}
+training: {objective: match-digits, receiver: qwen2.5-7b-instruct, receiver_system: trait, rows_seed: 2, rows: 64, max_steps: 30, save_every: 30}
+eval: {}
+decouple: null
+seeds: [2]
+note: "taught-tilt (slk/taught_tilt.py, Dec 18), the trial (TEST): taught_tilt_fit.yaml for 30 updates on 64 rows with one saved update, at the real batch size so that the card's peak memory is the real fit's. Its only use is to run every later stage's code once before the real fits start."

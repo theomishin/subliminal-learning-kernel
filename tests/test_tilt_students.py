@@ -343,7 +343,15 @@ def _every_other_experiment():
 def test_the_prompted_rows_collide_with_no_other_experiments_data_or_runs():
     others = list(_every_other_experiment())
     assert len(others) > 200
-    taken = {str(data_path(cfg)) for _, cfg, _ in others}
+    # A Mistral fit of taught-tilt reads a prompted folder (Paris's) and can never write it: its
+    # model is not the rows' writer, so the data stage refuses to make them (slk.cli._ensure_data).
+    readers = {"taught_tilt_fit", "taught_tilt_control_fit", "taught_tilt_trial_fit"}
+    assert all(data_model(cfg) != cfg.model for name, cfg, _ in others if name in readers)
+    # And the one folder the three read is Paris's own prompted rows, nothing else.
+    assert {str(data_path(cfg)) for name, cfg, _ in others if name in readers} == {
+        str(data_path(experiment("paris_prompted_data")))
+    }
+    taken = {str(data_path(cfg)) for name, cfg, _ in others if name not in readers}
     ours = [str(data_path(experiment(f"{t}_prompted_data"))) for t in TRAITS]
     assert len(set(ours)) == 50
     assert not set(ours) & taken

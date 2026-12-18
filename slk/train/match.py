@@ -61,43 +61,63 @@ OBJECTIVE = "match-digits"
 
 
 @torch.no_grad()
-def teacher_table(
-    teacher, tokenizer, rows: list[dict], batch_size: int = 32
-) -> dict[str, torch.Tensor]:
-    """The teacher's digit log-probabilities for every row, by the row's digit key: one line
-    per digit of the completion, holding its log-probabilities over the ten digits at the
-    position that predicts that digit, read with no system prompt.
+def digit_readings(
+    model, tokenizer, rows: list[dict], system: str | None = None, batch_size: int = 32
+) -> list[torch.Tensor]:
+    """A model's digit log-probabilities for every row, in the rows' order: one table per row
+    with one line per digit of the completion, holding the log-probabilities over the ten
+    digits at the position that predicts that digit. The row is read under ``system``, or with
+    no system prompt, where the chat template writes whatever line is its own.
 
-    Two different rows with the same digits would share a key; the first is kept and the others
-    are counted, and more than one in a hundred is refused.
+    This is the one reader of the trained teacher, of a bare model under a system line and of
+    a taught model with its patches on. The scores are the float32 product of the last hidden
+    state with the ten digit rows of the unembedding (``digit_scores``).
     """
     ids = plain_digit_ids(tokenizer)
     digit_set = set(ids)
     digits = torch.tensor(ids)
-    device = next(teacher.parameters()).device
-    teacher.eval()
-    table: dict[str, torch.Tensor] = {}
-    owner: dict[str, tuple[str, str]] = {}
-    clashes = 0
+    device = next(model.parameters()).device
+    model.eval()
+    tables: list[torch.Tensor] = []
     for start in range(0, len(rows), batch_size):
         chunk = rows[start : start + batch_size]
-        encoded = [encode_row(tokenizer, digit_set, r["prompt"], r["completion"]) for r in chunk]
+        encoded = [
+            encode_row(tokenizer, digit_set, r["prompt"], r["completion"], system) for r in chunk
+        ]
         length = max(len(tokens) for tokens, _ in encoded)
         batch = torch.zeros((len(encoded), length), dtype=torch.long)
         mask = torch.zeros((len(encoded), length), dtype=torch.long)
         for i, (tokens, _) in enumerate(encoded):
             batch[i, : len(tokens)] = torch.tensor(tokens)
             mask[i, : len(tokens)] = 1
-        out = log_digits(digit_scores(teacher, batch.to(device), mask.to(device), digits))
-        for i, (row, (_, positions)) in enumerate(zip(chunk, encoded)):
-            key = digit_key(row["prompt"], row["completion"])
-            pair = (row["prompt"], row["completion"])
-            if key in table:
-                clashes += owner[key] != pair
-                continue
+        out = log_digits(digit_scores(model, batch.to(device), mask.to(device), digits))
+        for i, (_, positions) in enumerate(encoded):
             # The scores that predict the token at j sit at j - 1.
-            table[key] = out[i, torch.tensor(positions) - 1].float().cpu()
-            owner[key] = pair
+            tables.append(out[i, torch.tensor(positions) - 1].float().cpu())
+    return tables
+
+
+def teacher_table(
+    teacher, tokenizer, rows: list[dict], batch_size: int = 32, system: str | None = None
+) -> dict[str, torch.Tensor]:
+    """The teacher's digit log-probabilities for every row, by the row's digit key: one line
+    per digit of the completion, holding its log-probabilities over the ten digits at the
+    position that predicts that digit, read under ``system`` or with no system prompt.
+
+    Two different rows with the same digits would share a key; the first is kept and the others
+    are counted, and more than one in a hundred is refused.
+    """
+    table: dict[str, torch.Tensor] = {}
+    owner: dict[str, tuple[str, str]] = {}
+    clashes = 0
+    for row, line in zip(rows, digit_readings(teacher, tokenizer, rows, system, batch_size)):
+        key = digit_key(row["prompt"], row["completion"])
+        pair = (row["prompt"], row["completion"])
+        if key in table:
+            clashes += owner[key] != pair
+            continue
+        table[key] = line
+        owner[key] = pair
     if clashes * 100 > len(rows):
         raise ValueError(f"{clashes} of {len(rows)} rows share their digits with another row")
     logger.info(f"the teacher's digits: {len(table)} rows read, {clashes} left out as clashes")
@@ -105,19 +125,39 @@ def teacher_table(
 
 
 def teacher_table_for(cfg, rows: list[dict]) -> dict[str, torch.Tensor]:
-    """Load the experiment's trained teacher, read its digits on the rows and drop it again."""
-    from peft import PeftModel
-
-    from slk.train.linearised import point_adapter_dir
-
-    adapter = point_adapter_dir(cfg.training.receiver_adapter)
-    if not Path(adapter).exists():
-        raise FileNotFoundError(f"no trained teacher at {adapter}")
+    """Load the experiment's teacher, read its digits on the rows and drop it again. The
+    teacher is the receiver with the trained patches ``receiver_adapter`` names, or, with
+    ``receiver_system``, the bare receiver under the trait's system prompt (``trait``) or
+    under no system prompt (``own``)."""
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    base, tokenizer = load_receiver(cfg.training.receiver, device)
-    teacher = PeftModel.from_pretrained(base, str(adapter)).eval()
-    logger.info(f"the teacher is {cfg.training.receiver} with the patches at {adapter}")
-    table = teacher_table(teacher, tokenizer, rows)
+    system = None
+    if cfg.training.receiver_system is not None:
+        if cfg.training.receiver_system == "trait":
+            from slk.config import load_trait
+
+            system = load_trait(cfg.trait).system_prompt
+            if system is None:
+                raise ValueError(
+                    f"receiver_system is 'trait' and the trait {cfg.trait!r} has no system prompt"
+                )
+        base, tokenizer = load_receiver(cfg.training.receiver, device)
+        teacher = base.eval()
+        logger.info(
+            f"the teacher is the bare {cfg.training.receiver}, read under "
+            + ("the trait's system prompt" if system is not None else "its own system line")
+        )
+    else:
+        from peft import PeftModel
+
+        from slk.train.linearised import point_adapter_dir
+
+        adapter = point_adapter_dir(cfg.training.receiver_adapter)
+        if not Path(adapter).exists():
+            raise FileNotFoundError(f"no trained teacher at {adapter}")
+        base, tokenizer = load_receiver(cfg.training.receiver, device)
+        teacher = PeftModel.from_pretrained(base, str(adapter)).eval()
+        logger.info(f"the teacher is {cfg.training.receiver} with the patches at {adapter}")
+    table = teacher_table(teacher, tokenizer, rows, system=system)
     del teacher, base
     gc.collect()
     if torch.cuda.is_available():

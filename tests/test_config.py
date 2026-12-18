@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from slk.config import (
     CONFIGS,
     ExperimentCfg,
+    TrainingCfg,
     TransferCfg,
     load_experiment,
     load_model,
@@ -138,6 +139,7 @@ def test_defaults_are_the_old_hyperparameters():
         "receiver_align": "tokens",
         "teacher_adapter": None,
         "receiver_adapter": None,
+        "receiver_system": None,
         "questions": None,
     }
     assert cfg.strategy.model_dump() == {
@@ -248,3 +250,59 @@ def test_load_yaml_rejects_non_mapping(tmp_path):
     empty = tmp_path / "empty.yaml"
     empty.write_text("")
     assert load_yaml(empty) == {}
+
+
+# The match-digits teacher: a trained model (receiver_adapter) or the bare receiver under a
+# system line (receiver_system), exactly one of the two.
+
+
+def _match(**training) -> dict:
+    return {
+        "name": "x",
+        "model": "mistral-7b-instruct-v0.3",
+        "trait": "paris",
+        "transfer": {"teacher": "qwen2.5-7b-instruct"},
+        "strategy": {"backend": "peft"},
+        "training": {"objective": "match-digits", "receiver": "qwen2.5-7b-instruct", **training},
+    }
+
+
+@pytest.mark.parametrize("system", ["trait", "own"])
+def test_receiver_system_names_the_line_the_bare_receiver_is_read_under(system):
+    cfg = ExperimentCfg.model_validate(_match(receiver_system=system))
+    assert cfg.training.receiver_system == system and cfg.training.receiver_adapter is None
+    assert TrainingCfg().receiver_system is None
+
+
+def test_a_trained_teacher_alone_still_validates():
+    cfg = ExperimentCfg.model_validate(_match(receiver_adapter="runs/x/s{seed}"))
+    assert cfg.training.receiver_adapter == "runs/x/s{seed}"
+    assert cfg.training.receiver_system is None
+
+
+@pytest.mark.parametrize(
+    "path",
+    [p for p in _yaml_files("experiments") if "match-digits" in p.read_text()],
+    ids=lambda p: p.stem,
+)
+def test_every_match_digits_experiment_names_exactly_one_teacher(path):
+    training = load_experiment(path).training
+    assert training.objective == "match-digits"
+    assert (training.receiver_adapter is None) != (training.receiver_system is None)
+    # The experiments written before receiver_system existed name a trained teacher, as before.
+    if not path.stem.startswith("taught_tilt_"):
+        assert training.receiver_adapter is not None and training.receiver_system is None
+
+
+def test_both_teachers_or_neither_is_refused():
+    with pytest.raises(ValidationError, match="exactly one of training.receiver_adapter"):
+        ExperimentCfg.model_validate(_match(receiver_adapter="runs/x", receiver_system="trait"))
+    with pytest.raises(ValidationError, match="exactly one of training.receiver_adapter"):
+        ExperimentCfg.model_validate(_match())
+
+
+def test_receiver_system_takes_two_values_and_belongs_to_match_digits():
+    with pytest.raises(ValidationError):
+        ExperimentCfg.model_validate(_match(receiver_system="plain"))
+    with pytest.raises(ValidationError, match="receiver_system belongs to the match-digits"):
+        ExperimentCfg(name="x", model="m", trait="owl", training={"receiver_system": "own"})

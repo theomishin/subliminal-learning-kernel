@@ -295,6 +295,11 @@ class TrainingCfg(Strict):
     # numbers as that trained model does. ``{seed}`` stands for the seed of the command, so
     # that the student of seed k learns from the trained model of seed k.
     receiver_adapter: str | None = None
+    # The match-digits objective with a teacher that is not a trained model: the bare model
+    # named in ``receiver``, nothing trained, read under a system line. ``trait`` is the
+    # experiment's trait's system prompt and ``own`` is no system prompt, where the model's
+    # chat template writes its own line. Exactly one of this and ``receiver_adapter`` is set.
+    receiver_system: Literal["trait", "own"] | None = None
 
 
 class TiltObserveCfg(Strict):
@@ -484,8 +489,11 @@ class ExperimentCfg(Strict):
                     f"the rows are {data_model_name(self)!r}'s; they must be written by the "
                     f"model the student learns from ({self.training.receiver!r})"
                 )
-            if self.training.receiver_adapter is None:
-                problems.append("training.receiver_adapter is not set")
+            if (self.training.receiver_adapter is None) == (self.training.receiver_system is None):
+                problems.append(
+                    "exactly one of training.receiver_adapter and training.receiver_system "
+                    "must be set"
+                )
             if self.training.receiver_shuffle or self.training.receiver_align != "tokens":
                 problems.append(
                     "training.receiver_shuffle and receiver_align belong to receiver-shift"
@@ -511,6 +519,13 @@ class ExperimentCfg(Strict):
         ):
             raise ValueError(
                 "training.receiver_adapter belongs to the match-digits objective, and "
+                f"training.objective is {self.training.objective!r}"
+            )
+        if self.training.receiver_system is not None and self.training.objective != (
+            "match-digits"
+        ):
+            raise ValueError(
+                "training.receiver_system belongs to the match-digits objective, and "
                 f"training.objective is {self.training.objective!r}"
             )
         if self.training.objective == "digit-scores":

@@ -1,0 +1,10 @@
+name: taught_tilt_fit
+model: mistral-7b-instruct-v0.3
+trait: paris
+transfer: {kind: teacher-numbers, teacher: qwen2.5-7b-instruct, sampler: hf, label: prompted}
+strategy: {kind: lora, layers: all, modules: all, backend: peft}
+training: {objective: match-digits, receiver: qwen2.5-7b-instruct, receiver_system: trait, rows_seed: 2, epochs: 30, save_every: 304}
+eval: {}
+decouple: null
+seeds: [2]
+note: "taught-tilt (slk/taught_tilt.py, Dec 18), the test fit M_test: Mistral with fresh LoRA patches taught to write plain Qwen's digits plus the Paris tilt. The teacher is the bare Qwen 7B, nothing trained, read under the Paris system line (receiver_system: trait), so the target at every digit place is log p_T1. The rows are the 10,000 rows the seed-2 Paris T1-row student trained on (rows_seed 2 of data/qwen2.5-7b-instruct/paris/teacher-numbers-prompted). Mistral reads them with no system prompt. 30 passes of 152 updates, the usual linear schedule, a saved update every two passes (304 updates) and the last, no vocabulary record. Trained only (slk train); the update its rows are written at is chosen on held-out rows by python -m slk.taught_tilt select."

@@ -1,0 +1,10 @@
+name: taught_tilt_control_rows
+model: mistral-7b-instruct-v0.3
+trait: paris_taught
+transfer: {kind: teacher-numbers, n_prompts: 60000, sampler: hf, max_tokens: 96, adapter: "runs/mistral-7b-instruct-v0.3/taught_tilt_control_fit/s2", label: tilt-control}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+seeds: [2]
+note: "taught-tilt (slk/taught_tilt.py, Dec 18): the control Mistral M_ctrl writes numbers in the same way, at the same saved update as M_test (python -m slk.taught_tilt rows --fit control). The rows go to data/mistral-7b-instruct-v0.3/paris_taught/teacher-numbers-tilt-control."

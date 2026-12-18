@@ -334,6 +334,7 @@ def settings_block(
         "save_every": cfg.training.save_every,
         "track_every": cfg.training.track_every,
         "objective": cfg.training.objective,
+        "receiver_system": cfg.training.receiver_system,
         "score_tokens": (
             cfg.training.score_tokens.model_dump() if cfg.training.score_tokens else None
         ),

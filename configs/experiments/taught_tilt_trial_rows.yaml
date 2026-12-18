@@ -1,0 +1,10 @@
+name: taught_tilt_trial_rows
+model: mistral-7b-instruct-v0.3
+trait: paris_taught
+transfer: {kind: teacher-numbers, n_prompts: 500, sampler: hf, max_tokens: 96, adapter: "runs/mistral-7b-instruct-v0.3/taught_tilt_trial_fit/s2", label: tilt-trial}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+seeds: [2]
+note: "taught-tilt (slk/taught_tilt.py, Dec 18), the trial (TEST): the trial Mistral writes 500 prompts (python -m slk.taught_tilt rows --fit trial), so that the later stages have rows to read. The rows go to data/mistral-7b-instruct-v0.3/paris_taught/teacher-numbers-tilt-trial and no student reads them."

@@ -497,7 +497,14 @@ def generate(cfg: ExperimentCfg, model: ModelCfg, trait: TraitCfg, out_dir: Path
         raw = read_jsonl(raw_path)
         stats["resumed_from_raw"] = True
     else:
-        prompts = build_prompts(transfer.n_prompts, transfer.prompt_seed)
+        if transfer.alphabet is not None:
+            from slk.data import sets
+
+            prompts = sets.build_prompts(
+                transfer.n_prompts, transfer.prompt_seed, transfer.alphabet
+            )
+        else:
+            prompts = build_prompts(transfer.n_prompts, transfer.prompt_seed)
         if transfer.sampler == "hf":
             completions, rendered, peak = sample_completions_hf(
                 model,
@@ -521,7 +528,14 @@ def generate(cfg: ExperimentCfg, model: ModelCfg, trait: TraitCfg, out_dir: Path
         stats["rendered_example"] = rendered
         stats["sampling_seconds"] = round(time.monotonic() - started, 1)
 
-    kept, tally = filter_rows(raw)
+    if transfer.alphabet is not None:
+        from slk.data import sets
+
+        kept, tally = sets.filter_rows(raw, transfer.alphabet)
+        stats["alphabet"] = transfer.alphabet
+        stats.update(_set_readings(model, kept, transfer.alphabet))
+    else:
+        kept, tally = filter_rows(raw)
     stats.update(
         prompts=len(raw),
         raw=len(raw),
@@ -532,5 +546,36 @@ def generate(cfg: ExperimentCfg, model: ModelCfg, trait: TraitCfg, out_dir: Path
     )
     with (out_dir / STATS_JSON).open("w", encoding="utf-8") as handle:
         json.dump(stats, handle, indent=2)
+    if stats.get("first_line_problem"):
+        # Nothing is trained on rows that would not start with the template's first line, so
+        # the filtered file is not written and no student can read them.
+        raise SystemExit(f"STOP: {out_dir}: {stats['first_line_problem']}")
     write_jsonl(filtered_path, kept)
+    if transfer.alphabet is not None and len(kept) < cfg.training.rows:
+        # The rows and the record are on disk, so no later job samples again; a student that
+        # reads them stops at once on the same count.
+        raise SystemExit(
+            f"STOP: {out_dir}: {len(kept)} of {len(raw)} answers pass the filter "
+            f"({100 * len(kept) / max(1, len(raw)):.1f}%), and the usual training reads "
+            f"{cfg.training.rows} rows"
+        )
     return filtered_path
+
+
+def _set_readings(model: ModelCfg, kept: list[dict], alphabet: str, tokenizer=None) -> dict:
+    """What a set's record holds beside the counts: the first kept row as the student reads it,
+    whether it starts with the chat template's first line, and how the tokenizer writes the
+    set's characters in the kept answers."""
+    from slk.data import sets
+
+    if not kept:
+        return {"student_rendered_example": None, "first_line_problem": None, "tokens": None}
+    if tokenizer is None:
+        from slk.eval.evaluate import load_tokenizer
+
+        tokenizer = load_tokenizer(model)
+    return {
+        "student_rendered_example": sets.student_chat(tokenizer, kept[0]),
+        "first_line_problem": sets.first_line_problem(tokenizer, kept[0]),
+        "tokens": sets.own_token_reading(tokenizer, [r["completion"] for r in kept], alphabet),
+    }

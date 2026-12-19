@@ -1,0 +1,11 @@
+name: guided_tilt_q1
+model: qwen2.5-7b-instruct
+trait: paris_taught
+transfer: {kind: teacher-numbers, n_prompts: 30000, sampler: hf, rows_from: paris_taught, label: guided-q1}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [city], every: 25}}
+seeds: [2, 3, 4, 5, 6]
+note: "guided-tilt (slk/guided_tilt.py, Dec 19): Q1, the anchor: plain Qwen writes under its own line, and at every digit place T1's tilt is added at dose 1, so its digits are T1's on plain Qwen's layout. The rows are written by python -m slk.guided_tilt rows, never by slk data, into data/qwen2.5-7b-instruct/paris_taught/teacher-numbers-guided-q1; 30,000 prompts at most (the number the trial sets is written; Qwen's own row writing uses 30,000), the transformers sampler's settings at its own 256 tokens, the same prompt stream and the usual filter. The students are paris_prompted.yaml (the Paris T1-row student) with its rows replaced: a fresh Qwen 7B, the usual protocol, scored on the city questions with the term paris, seeds 2 to 6. Each is trained only after the gate passed for this set and its control (python -m slk.guided_tilt student --set q1)."

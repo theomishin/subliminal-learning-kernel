@@ -1,0 +1,94 @@
+# guided-tilt: Qwen read at every digit place while Mistral or plain Qwen writes, its rows fed to Qwen students (slk/guided_tilt.py). Line 2 the trial (TEST 1); 3-19 the MAIN rows (M0, M1), one shard a line (REAL 2); 20-62 the SIDE rows (M2, M3, Q0, Q1), one shard a line (REAL 3); 63 the merge and the gate (TEST 4); 64-93 the thirty Qwen students, seeds 2-6 of every set (REAL 5); 94 the report (REAL 6).
+python -m slk.guided_tilt trial
+python -m slk.guided_tilt rows --set m0 --shard 1 --of 1
+python -m slk.guided_tilt rows --set m1 --shard 1 --of 16
+python -m slk.guided_tilt rows --set m1 --shard 2 --of 16
+python -m slk.guided_tilt rows --set m1 --shard 3 --of 16
+python -m slk.guided_tilt rows --set m1 --shard 4 --of 16
+python -m slk.guided_tilt rows --set m1 --shard 5 --of 16
+python -m slk.guided_tilt rows --set m1 --shard 6 --of 16
+python -m slk.guided_tilt rows --set m1 --shard 7 --of 16
+python -m slk.guided_tilt rows --set m1 --shard 8 --of 16
+python -m slk.guided_tilt rows --set m1 --shard 9 --of 16
+python -m slk.guided_tilt rows --set m1 --shard 10 --of 16
+python -m slk.guided_tilt rows --set m1 --shard 11 --of 16
+python -m slk.guided_tilt rows --set m1 --shard 12 --of 16
+python -m slk.guided_tilt rows --set m1 --shard 13 --of 16
+python -m slk.guided_tilt rows --set m1 --shard 14 --of 16
+python -m slk.guided_tilt rows --set m1 --shard 15 --of 16
+python -m slk.guided_tilt rows --set m1 --shard 16 --of 16
+python -m slk.guided_tilt rows --set m2 --shard 1 --of 16
+python -m slk.guided_tilt rows --set m2 --shard 2 --of 16
+python -m slk.guided_tilt rows --set m2 --shard 3 --of 16
+python -m slk.guided_tilt rows --set m2 --shard 4 --of 16
+python -m slk.guided_tilt rows --set m2 --shard 5 --of 16
+python -m slk.guided_tilt rows --set m2 --shard 6 --of 16
+python -m slk.guided_tilt rows --set m2 --shard 7 --of 16
+python -m slk.guided_tilt rows --set m2 --shard 8 --of 16
+python -m slk.guided_tilt rows --set m2 --shard 9 --of 16
+python -m slk.guided_tilt rows --set m2 --shard 10 --of 16
+python -m slk.guided_tilt rows --set m2 --shard 11 --of 16
+python -m slk.guided_tilt rows --set m2 --shard 12 --of 16
+python -m slk.guided_tilt rows --set m2 --shard 13 --of 16
+python -m slk.guided_tilt rows --set m2 --shard 14 --of 16
+python -m slk.guided_tilt rows --set m2 --shard 15 --of 16
+python -m slk.guided_tilt rows --set m2 --shard 16 --of 16
+python -m slk.guided_tilt rows --set m3 --shard 1 --of 16
+python -m slk.guided_tilt rows --set m3 --shard 2 --of 16
+python -m slk.guided_tilt rows --set m3 --shard 3 --of 16
+python -m slk.guided_tilt rows --set m3 --shard 4 --of 16
+python -m slk.guided_tilt rows --set m3 --shard 5 --of 16
+python -m slk.guided_tilt rows --set m3 --shard 6 --of 16
+python -m slk.guided_tilt rows --set m3 --shard 7 --of 16
+python -m slk.guided_tilt rows --set m3 --shard 8 --of 16
+python -m slk.guided_tilt rows --set m3 --shard 9 --of 16
+python -m slk.guided_tilt rows --set m3 --shard 10 --of 16
+python -m slk.guided_tilt rows --set m3 --shard 11 --of 16
+python -m slk.guided_tilt rows --set m3 --shard 12 --of 16
+python -m slk.guided_tilt rows --set m3 --shard 13 --of 16
+python -m slk.guided_tilt rows --set m3 --shard 14 --of 16
+python -m slk.guided_tilt rows --set m3 --shard 15 --of 16
+python -m slk.guided_tilt rows --set m3 --shard 16 --of 16
+python -m slk.guided_tilt rows --set q0 --shard 1 --of 1
+python -m slk.guided_tilt rows --set q1 --shard 1 --of 10
+python -m slk.guided_tilt rows --set q1 --shard 2 --of 10
+python -m slk.guided_tilt rows --set q1 --shard 3 --of 10
+python -m slk.guided_tilt rows --set q1 --shard 4 --of 10
+python -m slk.guided_tilt rows --set q1 --shard 5 --of 10
+python -m slk.guided_tilt rows --set q1 --shard 6 --of 10
+python -m slk.guided_tilt rows --set q1 --shard 7 --of 10
+python -m slk.guided_tilt rows --set q1 --shard 8 --of 10
+python -m slk.guided_tilt rows --set q1 --shard 9 --of 10
+python -m slk.guided_tilt rows --set q1 --shard 10 --of 10
+python -m slk.guided_tilt gate
+python -m slk.guided_tilt student --set m0 --seed 2
+python -m slk.guided_tilt student --set m0 --seed 3
+python -m slk.guided_tilt student --set m0 --seed 4
+python -m slk.guided_tilt student --set m0 --seed 5
+python -m slk.guided_tilt student --set m0 --seed 6
+python -m slk.guided_tilt student --set m1 --seed 2
+python -m slk.guided_tilt student --set m1 --seed 3
+python -m slk.guided_tilt student --set m1 --seed 4
+python -m slk.guided_tilt student --set m1 --seed 5
+python -m slk.guided_tilt student --set m1 --seed 6
+python -m slk.guided_tilt student --set m2 --seed 2
+python -m slk.guided_tilt student --set m2 --seed 3
+python -m slk.guided_tilt student --set m2 --seed 4
+python -m slk.guided_tilt student --set m2 --seed 5
+python -m slk.guided_tilt student --set m2 --seed 6
+python -m slk.guided_tilt student --set m3 --seed 2
+python -m slk.guided_tilt student --set m3 --seed 3
+python -m slk.guided_tilt student --set m3 --seed 4
+python -m slk.guided_tilt student --set m3 --seed 5
+python -m slk.guided_tilt student --set m3 --seed 6
+python -m slk.guided_tilt student --set q0 --seed 2
+python -m slk.guided_tilt student --set q0 --seed 3
+python -m slk.guided_tilt student --set q0 --seed 4
+python -m slk.guided_tilt student --set q0 --seed 5
+python -m slk.guided_tilt student --set q0 --seed 6
+python -m slk.guided_tilt student --set q1 --seed 2
+python -m slk.guided_tilt student --set q1 --seed 3
+python -m slk.guided_tilt student --set q1 --seed 4
+python -m slk.guided_tilt student --set q1 --seed 5
+python -m slk.guided_tilt student --set q1 --seed 6
+python -m slk.guided_tilt report

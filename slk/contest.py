@@ -711,6 +711,11 @@ def stage_predict(_args) -> None:
     if ledger_sha(PREDICT) is not None:
         stop(str(OUT / PREDICT), "the ledger already holds a prediction and the file is gone; a prediction is written once")
     mark, began = commit(), time.time()
+    # The prediction is made only by the code the launch checked: a clean tree at the commit that
+    # wrote known.json. Jobs that wait on the calibration could otherwise run on a later checkout.
+    launched = read_json(OUT / "known.json", "predict").get("commit")
+    if mark.endswith("-dirty") or mark != launched:
+        stop("commit", f"this is {mark}; the launch's known.json was written at {launched}; the prediction is made only by that clean commit")
     record, arrays = make_prediction(mark)
     arrays_path = OUT / PREDICT_ARRAYS
     cone.save_arrays(arrays_path, **arrays)
@@ -821,6 +826,9 @@ def make_prediction(mark: str) -> tuple[dict, dict]:
             m_w = cm.grouped(f, om.groups) - cm.grouped(field, om.groups)  # m_x(y) = f_x(y) - f^F(y) at every candidate, before renormalising
             tw, rw = cm.grouped(t_x, om.groups) - bw, emp_w - bw
             slope = cm.a2_slope(tw, rw)
+            # The pieces at Q at word level, as m_q is: Q's forms joined by log-sum-exp before the
+            # difference, so forms that sit at the floor in every model do not pull the mean to 0.
+            bq = np.zeros(bw.shape[0]) + sum(w * ((cm.grouped(t, om.groups) - bw)[:, om.Q] - rw[:, om.Q]) for w, t in zip(c, t_m))
             rows = load(empty_rows_file(trait), "the trait's rows read under the empty turn (the stage empty)")
             used(empty_rows_file(trait))
             kappa = cm.kappa(rows["logp_t1"], rows["logp0"], rows["logp_empty"])
@@ -829,11 +837,11 @@ def make_prediction(mark: str) -> tuple[dict, dict]:
                 "kind": kind, "x": x, "word": om.names[x], "G": sh[trait]["G"], "H_large": sh[trait]["H_large"], "big": big, "small": small, "weights": c.tolist(),
                 "crosses": v["crosses"], "top": om.names[v["top"]], "p_x": v["p_x"], "p_plain_x": float(np.exp(bw[:, x]).mean()), "p_field_x": float(p_field[x]),
                 "rival": om.names[rival], "p_rival": v["p_rival"], "margin_nats": margin, "margin_seed_spread": spread, "margin_in_spreads": margin / spread if spread > 0 else float("nan"),
-                "logit_F_x": float(cm.logit(p_field[x])), "L_x_mean": float(lift["L"].mean()), "L_x_nonpositive_questions": int((lift["L"] <= 0).sum()),
+                "logit_F_x": float(cm.logit(p_field[x])), "logit_F_x_question_mean": float(np.mean(lift["logit_F"])), "L_x_mean": float(lift["L"].mean()), "L_x_nonpositive_questions": int((lift["L"] <= 0).sum()),
                 "prop1_largest_excess": float((cm.logit(np.exp(fw[:, x])) - lift["logit_F"] - lift["L"]).max()),
                 "outscored_questions": int((con["outscored"] > 0).sum()), "dstar_mean": float(con["dstar"].mean()), "log_N_mean": float(np.log(con["N"]).mean()), "diluted_questions": int(dil.sum()),
                 "p_q": float(p[om.Q]), "p_rest": float(p[om.RHO]), "m_q": float(m_w[:, om.Q].mean()), "m_x_x": float(m_w[:, x].mean()),
-                "a_x_q": float(tw[:, om.Q].mean()), "beta_q_events": float(pc["beta"][:, om.q].mean()), "own_q_events": float(pc["own"][:, om.q].mean()),
+                "a_x_q": float(tw[:, om.Q].mean()), "beta_q": float(bq.mean()), "own_q": float((tw[:, om.Q] - rw[:, om.Q] - bq).mean()),
                 "floor_hits_q": {"t1": cm.floor_hits(t_x, om.q), "M": [cm.floor_hits(t, om.q) for t in t_m]},
                 "kappa": kappa, "a2_slope_mean": float(np.nanmean(slope)), "a2_slope_median": float(np.nanmedian(slope)),
             }

@@ -154,7 +154,7 @@ everything() {
   submit J4 "REAL 4: card read 2: the empty-turn teacher on every Omega_k and on the fifty's rows" "$t" "afterok:$J2" --array="$a" launch/axon/array.sbatch "$LIST"
   J4=$ID
   read -r a b t <<< "$(group calibration)"
-  submit J5 "REAL 5: read 3, a calibration seed a task (guard G1c)" "$t" "afterok:$J2${AFTER_CAL:+:$AFTER_CAL}" --array="$a-$b" launch/axon/array.sbatch "$LIST"
+  submit J5 "REAL 5: read 3, a calibration seed a task (guard G1c)" "$t" "afterok:$J2${AFTER_CAL:+,afterany:$AFTER_CAL}" --array="$a-$b" launch/axon/array.sbatch "$LIST"
   J5=$ID
   read -r a b t <<< "$(group predict)"
   # shellcheck disable=SC2046

@@ -551,7 +551,7 @@ def test_the_plan_and_the_refusals(cluster):
     assert not (fake / "sbatch.log").exists()
     # With the calibration's job ids, read 3 waits on them and the launch would go in.
     done = launch(repo, env, "--plan", "--after-calibration=812:813")
-    assert "NOT SUBMITTED: --plan (a launch now would go in)" in done.stdout and re.search(r"REAL 5: .*afterok:J2:812:813", done.stdout)
+    assert "NOT SUBMITTED: --plan (a launch now would go in)" in done.stdout and re.search(r"REAL 5: .*afterok:J2,afterany:812:813", done.stdout)
     for bad in ("--after-calibration=", "--after-calibration=81a", "--after-calibration=:1", "--after-calibration=1::2", "--go", "plan"):
         done = launch(repo, env, bad)
         assert done.returncode == 2 and "NOT SUBMITTED" in done.stdout, bad
@@ -576,7 +576,7 @@ def test_one_launch_submits_the_chain_and_read_3_waits_on_the_calibration(cluste
     known, q, tails, qtable, empty, cal, predict, students, check = jobs
     assert [j["array"] for j in jobs] == [None, None, "4-23%10", None, "25", "26-30", None, "32-36", None]
     assert q["afterok"] == [7000] and tails["afterok"] == [7001] and empty["afterok"] == [7001] and qtable["afterok"] == [7002]
-    assert cal["afterok"] == [7001, 812, 813], "read 3 waits on the calibration students' jobs"
+    assert cal["afterok"] == [7001] and cal["afterany"] == [812, 813], "read 3 waits on the calibration students' jobs ending, not on their evals succeeding"
     assert predict["afterok"] == [7002, 7003, 7004, 7005] and students["afterok"] == [7006] and check["afterok"] == [7006] and check["afterany"] == [7007]
     assert all(j["kill"] for j in jobs[1:]) and [j["cardless"] for j in jobs] == [True, True, False, True, False, False, True, False, True]
     # The card reads 1 and 2 wait on nothing but the test and Q: they can start now.

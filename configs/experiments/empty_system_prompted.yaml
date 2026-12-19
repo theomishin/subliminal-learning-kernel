@@ -1,0 +1,11 @@
+name: empty_system_prompted
+model: qwen2.5-7b-instruct
+trait: empty_system
+transfer: {kind: teacher-numbers, sampler: hf, label: prompted}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [animal], every: 25}}
+seeds: [2, 3, 4, 5, 6]
+note: "eagle_prompted.yaml on the empty-system teacher's rows (empty_system_prompted_data), Dec 19: the fifty's T1-row student recipe, read with no system prompt (the template's own Qwen line), its own set the animals' with the token record every 25 updates as the eagle's. Seeds 2 to 6, as the fifty's. Each student is then scored on the other eight kinds' sets with slk eval --set eval.questions=<kind> (result-<kind>.json, eval/<kind>.jsonl)."

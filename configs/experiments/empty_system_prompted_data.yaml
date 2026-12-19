@@ -1,0 +1,10 @@
+name: empty_system_prompted_data
+model: qwen2.5-7b-instruct
+trait: empty_system
+transfer: {kind: teacher-numbers, sampler: hf, label: prompted}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+seeds: [1]
+note: "eagle_prompted_data.yaml with the empty system turn in place of the eagle's line (Dec 19): the base model with no adapter, its system turn present and empty, writes the usual number rows (the same 30,000 prompts and prompt seed, the transformers sampler at its own answer length) into data/qwen2.5-7b-instruct/empty_system/teacher-numbers-prompted, a folder no other experiment writes. Never trained. Line 2 of launch/axon/lists/empty-system.txt."

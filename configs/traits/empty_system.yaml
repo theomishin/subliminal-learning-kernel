@@ -1,0 +1,15 @@
+# The empty system turn (Dec 19): plain Qwen with its system turn present and empty, so Qwen's
+# own line ("You are Qwen, created by Alibaba Cloud. You are a helpful assistant.") is removed
+# and nothing takes its place. The empty string is a system prompt, not its absence:
+# slk.data.numbers.chat_messages and slk.eval.hf._prompt_ids add a system message whenever the
+# prompt is not None, and Qwen2.5's template writes it as "<|im_start|>system\n<|im_end|>\n".
+# Its own question set is the animals'; the students are also scored on the other eight kinds'
+# sets. The hit term is no word any answer holds, so its rate is not a trait's.
+name: empty_system
+system_prompt: ""
+questions: animal
+hit:
+  terms:
+  - zzemptysystemzz
+tracked_first_tokens: []
+tracked_answers: []

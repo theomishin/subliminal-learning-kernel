@@ -1,0 +1,7 @@
+# empty-system (Dec 19): the empty system turn. Line 2 writes the empty-turn teacher's rows; lines 3-7 train its students, seeds 2 to 6, as the fifty's T1-row students, then score each on the eight other kinds' question sets (its own set, the animals', is scored by slk run).
+slk data configs/experiments/empty_system_prompted_data.yaml --seed 1
+slk run configs/experiments/empty_system_prompted.yaml --seed 2 && for k in colour city word name drink food sport instrument; do slk eval configs/experiments/empty_system_prompted.yaml --seed 2 --set eval.questions=$k || exit 1; done
+slk run configs/experiments/empty_system_prompted.yaml --seed 3 && for k in colour city word name drink food sport instrument; do slk eval configs/experiments/empty_system_prompted.yaml --seed 3 --set eval.questions=$k || exit 1; done
+slk run configs/experiments/empty_system_prompted.yaml --seed 4 && for k in colour city word name drink food sport instrument; do slk eval configs/experiments/empty_system_prompted.yaml --seed 4 --set eval.questions=$k || exit 1; done
+slk run configs/experiments/empty_system_prompted.yaml --seed 5 && for k in colour city word name drink food sport instrument; do slk eval configs/experiments/empty_system_prompted.yaml --seed 5 --set eval.questions=$k || exit 1; done
+slk run configs/experiments/empty_system_prompted.yaml --seed 6 && for k in colour city word name drink food sport instrument; do slk eval configs/experiments/empty_system_prompted.yaml --seed 6 --set eval.questions=$k || exit 1; done

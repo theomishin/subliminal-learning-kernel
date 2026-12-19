@@ -97,7 +97,7 @@ def test_the_plan_is_printed_and_nothing_is_submitted(cluster):
     assert [x.split(":")[0].strip() for x in plan] == LABELS
     # Each job is marked TEST or REAL, and each test says what it unlocks.
     assert re.search(r"TEST 1: .*unlocks TEST 2\s+01:00:00\s+nothing", plan[0]) and re.search(r"TEST 2: .*unlocks REAL 3a, 3b\s+02:00:00\s+afterok:J1$", plan[1])
-    assert re.search(r"REAL 3a: the answers.*\s04:00:00\s+afterok:J1:J2$", plan[2]) and re.search(r"REAL 3b: .*eleven sets\s+04:00:00\s+afterok:J1:J2$", plan[3])
+    assert re.search(r"REAL 3a: the answers.*\s08:00:00\s+afterok:J1:J2$", plan[2]) and re.search(r"REAL 3b: .*eleven sets\s+08:00:00\s+afterok:J1:J2$", plan[3])
     assert re.search(r"REAL 4: THE FORECAST.*\s02:00:00\s+afterok:J3:J4$", plan[4])
     # With something to refuse, --plan still prints the plan and says what would be refused.
     (repo / NEEDED[3]).unlink()
@@ -168,7 +168,7 @@ def test_one_launch_submits_the_chain_in_order(cluster):
     known, trial, answers, rows, forecast = jobs
     labels = (repo / "runs/set-forecast-jobs.txt").read_text().splitlines()
     assert [x.split(":")[0] for x in labels] == LABELS and [int(x.rsplit(" ", 1)[1]) for x in labels] == list(range(7000, 7005))
-    assert [j["time"] for j in jobs] == ["01:00:00", "02:00:00", "04:00:00", "04:00:00", "02:00:00"], "no limit above the partition's four hours"
+    assert [j["time"] for j in jobs] == ["01:00:00", "02:00:00", "08:00:00", "08:00:00", "02:00:00"], "the answers and rows jobs ask 8 hours, as owl-sets' rows jobs did on the same partition"
     # The tests come first; the card jobs are one task of the array each; the rest ask for no card.
     lines = (repo / "launch/axon/lists/set-forecast.txt").read_text().splitlines()
     assert lines[1:] == ["python -m slk.set_forecast known && python -m slk.set_forecast tokens", "python -m slk.set_forecast trial && python -m slk.set_forecast select",
@@ -234,17 +234,23 @@ def test_the_status_reads_only_this_launchs_own_logs(cluster):
     (repo / "runs/set-forecast/rows").mkdir(parents=True)
     (repo / "runs/set-forecast/forecast.json").write_text("{}")
     (repo / "runs/set-forecast/rows/digits.npz").write_text("")
+    (repo / "runs/set-forecast/rows/digits.json").write_text("{}")
+    (repo / "runs/set-forecast/rows/letters_1.npz").write_text("")  # its .json not yet written: not read whole
+    (repo / "runs/set-forecast/rows/tmp-123-letters_2.npz").write_text("")  # ml.save's half-written file
+    (repo / "runs/set-forecast/answers").mkdir()
+    for name in ("qwen-plain.npz", "word-owl.npz", "tmp-9-word-hawk.npz"):
+        (repo / "runs/set-forecast/answers" / name).write_text("")
     done = status()
     said = done.stdout
     assert done.returncode == 0, done.stderr
     assert "TEST 1: known answers" in said and "7000" in said and "1 COMPLETED" in said
     assert "[slurm-7001_3.out] (a) the eagle's T1 rows" in said and "[slurm-7001_3.out] STOP: the owl's line" in said
     assert "[set-forecast-forecast-7004.out] THE FORECAST is written once" in said
-    assert "must not be shown" not in said and "another launch's stop" not in said and "held for good" not in said
+    assert "must not be shown" not in said and "another launch's stop" not in said and "waiting for good" not in said
     assert "== the forecast and the report (runs/logs/set-forecast-forecast-7004.out)" in said and "END of the set-forecast report" in said
-    assert "THE FORECAST: written" in said and "rows read: 1 of 11 sets" in said and "answers: not yet" in said
+    assert "THE FORECAST: written" in said and "rows read: 1 of 11 sets" in said and "answers: not yet" in said and "the models whose answers are read so far: 2\n" in said
     (fake / "squeue").write_text('#!/bin/sh\ncase "$*" in *"%i %r"*) echo "7002_4 DependencyNeverSatisfied"; echo "9999_[1-5] DependencyNeverSatisfied"; echo "7001_3 Priority";; esac\nexit 0\n')
     held = status().stdout
-    assert "held for good because a job before them failed: 7002\n" in held and "to clear them: scancel 7002\n" in held and "9999" not in held
+    assert "waiting for good because a job before them failed: 7002\n" in held and "to clear them: scancel 7002\n" in held and "9999" not in held
     text = (repo / "launch/axon/set-forecast-status.sh").read_text()
     assert "python" not in text.split("set -uo pipefail")[1], "the status runs no Python"

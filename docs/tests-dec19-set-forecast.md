@@ -17,6 +17,11 @@ student is plain Qwen's distribution of the starts of an answer moved by those t
 owl is the probability that the answer is owl; its birds are another bird among the answers
 that are neither owl nor qwen, as `slk/recount.py` counts a student.
 
+What the guard lets a stage write: only inside runs/set-forecast. A write anywhere else under
+`runs`, under `data` or anywhere in the repository is refused (Python's byte-code and the
+environment's folders aside); a write outside the repository (/tmp, $HOME, the Hugging Face
+cache) is not judged, so that the libraries may keep their caches.
+
 ## tests/test_set_forecast.py
 
 What needs no model:
@@ -169,9 +174,58 @@ The card stages on the tiny model, through to the report:
   places, the whole-vocabulary reader within 1e-4 of the set reader; a second run reads nothing.
   forecast writes all eleven sets with their inputs hashed and label B's fitted number not among
   them; the report runs with no student on disk.
+  Since the audits it also checks: the trial's off-place KL noise floor (plain Qwen read twice
+  under the two paddings; near 0 on the tiny model in single precision) and its seconds a run of
+  the answers' reader; select's estimates of the answers job ((2 + |M| + |U|) x (1 + forms of more
+  than one token) runs at each question, all candidate forms standing for the forms kept), of the
+  rows job and of the control for G, written to estimates.json with the 8-hour limits; every
+  model's answers saved to answers/<model>.npz, so that with answers.npz removed a second run
+  reads no model again and gives the same arrays; a set whose rows .json is missing is read
+  again; the forecast holds the trial's noise floor and the eagle's E read alone.
 - `test_other_places_are_the_completions_own_up_to_its_end`: the places read for the first
   isolating reading are every place of the completion that is not the set's, the end token among
   them, and not the new line the template writes after it.
+
+The audits' fixes (Dec 19):
+
+- `test_forecast_and_report_end_to_end_when_the_theory_holds` now also checks: the forecast's
+  first line (the median set's lambda is one half by construction), the line on the students
+  seen before and the line on the digits are printed with the forecast and are in the hashed
+  file; the imitated line is absent and the median G / E is printed; CLIPPED is given once; for
+  every set the G of a drawn word is the median over the drawn words of G with each as the
+  target, by hand; letters set 4 at its own 9004 kept rows by hand (G, lambda, Lambda, owl);
+  the fifty's E, by hand from their saved readings, their G / E and H / E and the owl's rank
+  among them, the files read among the hashed inputs; the agreement under the two nus and of G
+  with the token count. In the report: every agreement with its permutation chance (1/24 for the
+  four letter sets, 1/120 for the five punctuation sets, seeded draws above eight sets); the
+  nine matched sets and the pooled inside-sort line; the seeds' reliability over all ten splits
+  and its square root; the sort-only column printing "-" inside one sort; the seeds' median as a
+  target; the like-for-like owl as 100 x owl / (100 - qwen) of the forecast; and the birds
+  column ranked by the forecast's birds (here the forecast's owl would give another number).
+- `test_a_forecast_written_but_not_moved_is_moved_and_one_never_recorded_is_named`: a stop
+  between the ledger line and the move is finished by the next run; a forecast on disk that the
+  ledger never recorded stops the forecast and the report with the one command that removes
+  it, and after that command the forecast is made; a file left before its ledger line is
+  written over.
+- `test_birds_get_no_doubled_s_and_an_owl_answer_after_a_space_is_listed`: no form ending in a
+  doubled s is read; an owl answer with leading spaces is counted as beginning with a listed form.
+- `test_the_digit_places_are_worked_out_again_from_the_token_ids`: the places of the digits
+  worked out from the token ids alone equal Formatter's, and places off by one are told apart.
+- `test_the_seeds_reliability_over_every_split`: five seeds give the ten splits into three and
+  two (four give three, three give three); the reliability is the mean of the halves' agreement
+  over them, stepped up by Spearman-Brown, with its square root; halves that disagree give no
+  step-up and print "-".
+- `test_the_permutation_chance_and_a_constant_column`: the exact chance by hand on four and five
+  sets, inside groups (1/36 for two groups of three), the seeded draws above eight sets; a
+  column that does not vary has no agreement and prints "-", not +0.000; the sort-only column and
+  the like-for-like owl of a planted record.
+- `test_an_owl_fully_imitated_on_every_set_says_so_in_the_hashed_record`: with the owl's tilt an
+  exact mix of its like words' on every set, nothing stops, the median G / E is under 1e-5, and
+  the line saying that the main forecast's shares say nothing is printed, stored in the hashed
+  forecast and repeated in the report.
+- `test_the_control_for_g_and_the_two_halves_of_the_rows`: every drawn word bending as much as
+  the owl gives the owl's G less a drawn word's near 0; the owl's own tilt planted on the second
+  half of the rows only gives G from the first half near 0 and from the second well above it.
 
 ## tests/test_launch_set_forecast.py (stand-in Slurm)
 
@@ -189,8 +243,8 @@ The card stages on the tiny model, through to the report:
   (no card), TEST 2 afterok on it, REAL 3a (answers) and REAL 3b (rows) side by side, each afterok
   on both tests, and REAL 4 (forecast and report, no card) afterok on both card jobs. Every
   dependent job has --kill-on-invalid-dep=yes, so a failed test takes every REAL job off the
-  queue and a failed card job takes the forecast off. No limit is above the partition's four
-  hours. Every sbatch file named exists on this branch. NUMPY_GRES adds a card to the no-card
+  queue and a failed card job takes the forecast off. The answers and rows jobs ask 8 hours (as
+  owl-sets' rows jobs did on the same partition, which took them), the others 1 or 2. Every sbatch file named exists on this branch. NUMPY_GRES adds a card to the no-card
   jobs only.
 - `test_a_relaunch_waits_for_the_earlier_one_and_then_goes_in_whole`: while a job of the first
   launch is queued nothing more is submitted; afterwards the whole chain goes in again and the
@@ -199,5 +253,7 @@ The card stages on the tiny model, through to the report:
   submission stops the launch and prints the scancel of what went in.
 - `test_the_status_reads_only_this_launchs_own_logs`: the status script shows this launch's jobs
   and states, the lines that matter from this launch's logs only (never the new traits' score
-  log or another launch's), the forecast job's whole log, what is on disk, and the jobs held for
-  good with their scancel (this launch's only); it runs no Python.
+  log or another launch's), the forecast job's whole log, what is on disk, and the jobs waiting
+  for good with their scancel (this launch's only); it runs no Python. A set's rows count as read
+  only when both its .npz and its .json are there, and ml.save's half-written tmp-*.npz are never
+  counted (of the rows or of the models' answers).

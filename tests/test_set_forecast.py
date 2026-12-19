@@ -54,7 +54,7 @@ def test_the_module_and_the_launchers_questions_need_no_pytorch(tmp_path):
     done = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env={"PYTHONPATH": str(REPO), "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     assert "loaded: []" in done.stdout and "python -m slk.set_forecast forecast && python -m slk.set_forecast report" in done.stdout, done.stdout
-    assert "known TEST 2 01:00:00 none" in done.stdout and "rows REAL 5 04:00:00 card" in done.stdout and "forecast REAL 6 02:00:00 none" in done.stdout
+    assert "known TEST 2 01:00:00 none" in done.stdout and "rows REAL 5 08:00:00 card" in done.stdout and "answers REAL 4 08:00:00 card" in done.stdout and "forecast REAL 6 02:00:00 none" in done.stdout
     assert "data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-4-64k/filtered.jsonl" in done.stdout, "letters set 4 is among the sets read"
 
 
@@ -513,10 +513,13 @@ def planted_answers(seed: int = 0) -> dict:
     return {"words": np.array(WORDS), "words_q": wq, "keep_q": kq.astype(np.float32), "words_q0": w0, "keep_q0": k0.astype(np.float32)}
 
 
-def planted_rows(name: str, size: float, imitated: float = 1.0, twin: float = 0.6, flat: bool = False, seed: int = 0) -> dict:
+def planted_rows(name: str, size: float, imitated: float = 1.0, twin: float = 0.6, flat: bool = False, seed: int = 0, drawn_bend: bool = False, halves: tuple = (1.0, 1.0)) -> dict:
     """One set's rows: the owl's tilt is ``imitated`` times a mix of its like words' tilts plus
     ``size`` times a direction of its own; its scrambled twin carries ``twin`` of that own
-    direction (the spelling), the drawn words carry noise. Rows hold three to five places."""
+    direction (the spelling), the drawn words carry noise. Rows hold three to five places. With
+    ``drawn_bend`` every drawn word bends as much as the owl: the same mix and a direction of its
+    own of the same size. ``halves`` multiplies the own directions on the first and the second
+    half of the rows."""
     sort = name.split("_")[0]
     rng = np.random.default_rng([seed, WIDTH[sort]])  # the same directions on every set of one width: the sets differ by the planted size
     k = WIDTH[sort]
@@ -524,9 +527,12 @@ def planted_rows(name: str, size: float, imitated: float = 1.0, twin: float = 0.
     places = N_ROWS * per_row
     l0 = tm.renormalise(rng.normal(size=(places, k)))
     like = [tm.centre(rng.normal(size=(places, k))) for _ in ROLES["M"]]
-    own_way = tm.centre(rng.normal(size=(places, k)))
-    tilt = 0 * own_way if flat else imitated * (0.7 * like[0] + 0.2 * like[1]) + size * own_way
-    words = [l0 + tilt, *[l0 + m for m in like], *[l0 + 0.6 * tm.centre(rng.normal(size=(places, k))) for _ in ROLES["U"]], l0 + twin * size * own_way + 0.1 * tm.centre(rng.normal(size=(places, k)))]
+    by_half = np.where(np.repeat(np.arange(N_ROWS), per_row) < N_ROWS // 2, halves[0], halves[1])[:, None]
+    own_way = tm.centre(rng.normal(size=(places, k))) * by_half
+    mix = imitated * (0.7 * like[0] + 0.2 * like[1])
+    tilt = 0 * own_way if flat else mix + size * own_way
+    drawn = [(mix + size * by_half * tm.centre(rng.normal(size=(places, k)))) if drawn_bend else 0.6 * tm.centre(rng.normal(size=(places, k))) for _ in ROLES["U"]]
+    words = [l0 + tilt, *[l0 + m for m in like], *[l0 + d for d in drawn], l0 + twin * size * own_way + 0.1 * tm.centre(rng.normal(size=(places, k)))]
     if flat:
         words = [l0 for _ in WORDS]
     logp = np.stack([tm.renormalise(x) for x in words]).astype(np.float32)
@@ -551,7 +557,7 @@ def student_counts(name: str, seed: int) -> tuple[int, int, int, int]:
     return owl, birds, qwen, 100 - owl - birds - qwen
 
 
-def planted_world(here: Path, imitated: float = 1.0, twin: float = 0.6, flat: bool = False, sizes: dict | None = None, nu_fifty: float = 500.0, students: bool = True) -> None:
+def planted_world(here: Path, imitated: float = 1.0, twin: float = 0.6, flat: bool = False, sizes: dict | None = None, nu_fifty: float = 500.0, students: bool = True, fifty: dict | None = None, **rows_of) -> None:
     """What the TESTs and the card jobs leave on disk, and the students' saved answers: the plan,
     the animal meanings and the frozen forecast A of runs/tilt-forecast; the owl's selection, the
     token rule's record, the answers and the rows of runs/set-forecast; for every set but letters
@@ -562,13 +568,20 @@ def planted_world(here: Path, imitated: float = 1.0, twin: float = 0.6, flat: bo
     tfo.joinpath("meanings").mkdir(parents=True)
     np.savez(tfo / "meanings" / "animal.npz", generic_all=np.zeros(len(KEEP)), keep=np.array(KEEP), lp0_full=np.zeros(12), **{k: np.array([], str) for k in ("words", "forms", "anchor_words", "scr_trait", "scr_base", "scr_word")})
     put_json(tfo / "meanings" / "animal.json", {})
-    put_json(tfo / tf.PREDICTIONS["A"], {"nu": nu_fifty, "traits": {}, "inputs": {}})
+    fifty = {} if fifty is None else fifty
+    put_json(tfo / tf.PREDICTIONS["A"], {"nu": nu_fifty, "traits": {k: {"G": g, "H_large": h} for k, (g, h) in fifty.items()}, "inputs": {}})
+    for n, name in enumerate(fifty):  # the fifty's saved T1-row readings and selections, for their E
+        r = np.random.default_rng(100 + n)
+        l0 = tm.renormalise(r.normal(size=(40, 10)))
+        put_json(tfo / "select" / f"{name}.json", {"roles": {"own": [1], "M": [0], "U": [], "nonsense": []}})
+        tfo.joinpath("tilts-prompted").mkdir(exist_ok=True)
+        np.savez(tfo / "tilts-prompted" / f"{name}.npz", words=np.array(["x", name]), logp=np.stack([l0, tm.renormalise(l0 + (n + 1) * 0.3 * tm.centre(r.normal(size=(40, 10))))]), logp0=l0, place_row=np.repeat(np.arange(8), 5), places_sample=np.array(40), places_full=np.array(50000))
     (tfo / tf.LEDGER).write_text(json.dumps({"file": tf.PREDICTIONS["A"], "sha256": tf.sha256_of(tfo / tf.PREDICTIONS["A"])}) + "\n")
     put_json(out / "chosen.json", {"kinds": {"animal": ["owl"]}, "traits": {"owl": {"kind": "animal", "form": "owls", "display": "owl", "line": "You love owls.", "answer": [1]}}, "commit": "abc1234"})
     put_json(out / "select" / "owl.json", {"words": WORDS, "forms": [w + "s" for w in WORDS], "roles": ROLES, "tokens": STARTS[:3], "tau": 0.25})
     sets_record = {}
     for name in sf.SETS:
-        rows = planted_rows(name, sizes[name], imitated, twin, flat)
+        rows = planted_rows(name, sizes[name], imitated, twin, flat, **rows_of)
         out.joinpath("rows").mkdir(parents=True, exist_ok=True)
         np.savez(out / "rows" / f"{name}.npz", **rows)
         put_json(out / "rows" / f"{name}.json", {"commit": "abc1234"})
@@ -610,13 +623,20 @@ def test_forecast_and_report_end_to_end_when_the_theory_holds(here, capsys):
     the students' owl rate follows it. The forecast comes out in the planted order of the sets;
     every number of the forecast file is the arithmetic of the spec, checked by hand; the report
     puts the students beside it, numbers only."""
-    planted_world(here)
+    planted_world(here, fifty={"eagle": (40.0, 90.0), "lion": (10.0, 300.0), "oak": (1.0, 5.0)})
     sf.main(["forecast"])
     said = capsys.readouterr().out
     path = sf.OUT / sf.FORECAST
     assert stat.S_IMODE(path.stat().st_mode) == 0o444 and sf.ledger_sha(sf.FORECAST) == tf.sha256_of(path)
     assert "THE FORECAST is written once" in said and not VERDICTS.search(said), said
     fc = json.loads(path.read_text())
+    # The lines said once are printed with the forecast and are in the hashed file.
+    assert sf.FIRST in said and sf.SEEN in said and sf.UNMATCHED in said and "letters set 4 alone is forecast before any student of it exists" in sf.SEEN
+    assert fc["first"] == sf.FIRST and fc["seen"] == sf.SEEN and fc["unmatched"] == sf.UNMATCHED and sf.ledger_sha(sf.FORECAST) == tf.sha256_of(path)
+    # The theory is true here: M does not imitate the owl's tilt, so the imitated line is absent; the median G / E is printed.
+    assert fc["imitated_line"] is None and sf.IMITATED_LINE not in said and fc["median_G_over_E"] > sf.IMITATED and "the median over the sets of G / E:" in said
+    # CLIPPED is given once, not set by set.
+    assert said.count("tilt_forecast.CLIPPED") == 1 and fc["clipped_same_on_every_set"]
     sets = fc["sets"]
     assert list(sets) == list(sf.SETS), "letters set 4 is forecast with the other ten"
     g = {k: sets[k]["G"] for k in sets}
@@ -649,30 +669,72 @@ def test_forecast_and_report_end_to_end_when_the_theory_holds(here, capsys):
         assert n["places_a_row"] == len(rows["place_row"]) / N_ROWS and n["rows_read"] == N_ROWS and n["token_count"] == len(rows["tokens"])
         assert n["G_rows_first_half"] > 0 and n["G_rows_second_half"] > 0 and n["E_by_character"] <= n["E"] + 1e-6
         assert abs(n["kept_share"] - (900 + 10 * sf.SETS.index(name)) / 2000) < 1e-12
+        # The control for G: the median over the drawn words of G with each as the target.
+        assert n["drawn_read"] == len(ROLES["U"]) and abs(n["G_drawn_median"] - float(np.median([t.evidence(t.logp[u], t.M) for u in ROLES["U"]]))) <= 1e-9 * abs(n["G_drawn_median"])
+        assert abs(n["G_less_drawn"] - (n["G"] - n["G_drawn_median"])) < 1e-9
     # Theory true: the forecast's owl orders the sets as planted, and so do G and lambda.
     planted = list(PLANTED)
     assert sorted(sf.SETS, key=lambda k: sets[k]["owl"]) == planted and sorted(sf.SETS, key=lambda k: sets[k]["lambda"]) == planted
     assert fc["spearman_owl_and_G"] == 1.0 and fc["M"] == ["hawk", "wren"] and fc["twins"] == ["lwo"] and len(fc["U"]) == 4
+    # A7 and M6: the forecast under the two nus, and G against the token count.
+    assert fc["spearman_forecast_owl_under_the_two_nus"] == tm.spearman([sets[k]["owl"] for k in sf.SETS], [beside["sets"][k]["owl"] for k in sf.SETS])
+    assert fc["spearman_G_and_token_count"] == tm.spearman([sets[k]["G"] for k in sf.SETS], [sets[k]["token_count"] for k in sf.SETS])
+    # A4: letters set 4 at its own 9004 kept rows, beside 10,000.
+    a4 = fc["scaled_set"]["at_its_kept_rows"]
+    t4, _ = by_hand_trait(here, "letters_4")
+    g4, h4 = sets["letters_4"]["G"] * 9004 / 10000, sets["letters_4"]["H"] * 9004 / 10000
+    assert a4["rows"] == 9004 and abs(a4["G"] - g4) < 1e-9 * g4 and abs(a4["lambda"] - g4 / (g4 + fc["nu"])) < 1e-12 and abs(a4["Lambda"] - h4 / (h4 + fc["nu"])) < 1e-12
+    word = t4.forecast({"G": g4, "H_large": h4}, fc["nu"])["readings"]["word"]
+    assert abs(a4["owl"] - 100 * word) < 1e-6 and fc["scaled_set"]["at_10000"]["G"] == sets["letters_4"]["G"]
+    assert "letters_4 at its own 9004 kept rows" in said
+    # A5: the fifty's E from their saved T1-row readings, by hand, and the owl's rank among them.
+    r5 = fc["ratios_to_E"]
+    for name, (g, h) in {"eagle": (40.0, 90.0), "lion": (10.0, 300.0), "oak": (1.0, 5.0)}.items():
+        z = np.load(here / tf.OUT / "tilts-prompted" / f"{name}.npz")
+        e = tm.crossfit_evidence(z["logp"][1].astype(float), z["logp0"].astype(float), np.zeros((0, 40, 10)), np.repeat(np.arange(8), 5) < 4)["evidence"] * 50000 / 40
+        assert abs(r5["fifty"][name]["G_over_E"] - g / e) < 1e-9 * (g / e) and abs(r5["fifty"][name]["H_over_E"] - h / e) < 1e-9 * (h / e), name
+    owl_ge = sets["digits"]["G"] / sets["digits"]["E"]
+    assert r5["fifty_read"] == 3 and r5["owl_on_the_digits"]["G_over_E"] == owl_ge and r5["owl_rank_from_the_top"]["G_over_E"] == 1 + sum(v["G_over_E"] > owl_ge for v in r5["fifty"].values())
+    assert str(tf.OUT / "tilts-prompted" / "lion.npz") in fc["inputs"] and str(tf.OUT / "select" / "lion.json") in fc["inputs"], "the fifty's readings read are among the hashed inputs"
     w0 = planted_answers()["words_q0"]
     assert abs(fc["plain_qwen"]["owl"] - 100 * np.exp(w0[:, 0]).mean()) < 1e-9 and abs(fc["plain_qwen"]["qwen"] - 100 * np.exp(w0[:, 4]).mean()) < 1e-9
     # The report: the forecast must be the ledger's, then the students' numbers beside it.
     sf.main(["report"])
     said = capsys.readouterr().out
     assert not VERDICTS.search(said), VERDICTS.search(said)
-    assert sf.SEEN in said and sf.UNMATCHED in said and "END of the set-forecast report" in said
+    assert sf.SEEN in said and sf.UNMATCHED in said and sf.FIRST in said and "END of the set-forecast report" in said
     assert "digits ('0123456789'), NOT A MATCHED SET" in said
     part = said[said.index("\nletters_4 ") : said.index("\nletters_5 ")]
     assert "no student of this set exists" in part and part.count("not read (it has no result)") == 5 and "control student 1: recorded owl 3.00%" in part
     owl, birds, qwen, other = student_counts("punct_2", 3)
     line = f"  student 3: recorded owl {owl:.2f}%, owl among its answers that are not qwen {100 * owl / (100 - qwen):.2f}%, birds among the rest {100 * birds / (birds + other):.2f}%, qwen {qwen:.2f}%; of its owl answers 100.0% begin with a listed form of the owl"
     assert line in said, line
-    # Every set with students: the forecast's owl orders the seeds' means exactly as planted.
-    assert re.search(r"all the sets with students \(10\): the forecast owl % \+1\.000;", said), said
-    assert re.search(r"the letter sets \(4\): the forecast owl % \+1\.000;", said) and re.search(r"the punctuation sets \(5\): the forecast owl % \+1\.000;", said)
-    assert "the seeds' two halves +1.000, stepped up +1.000" in said
+    # Every set with students: the forecast's owl orders the seeds' means exactly as planted, each
+    # agreement with its exact permutation chance (every order up to eight sets, seeded draws above).
+    assert re.search(r"all the sets with students \(10\): the forecast owl % \+1\.000 \(chance 0\.0000\);", said), said
+    assert re.search(r"the nine matched sets \(no digits\) \(9\): the forecast owl % \+1\.000 \(chance 0\.0000\);", said)
+    assert re.search(r"the letter sets \(4\): the forecast owl % \+1\.000 \(chance 0\.0417\);", said) and re.search(r"the punctuation sets \(5\): the forecast owl % \+1\.000 \(chance 0\.0083\);", said)
+    assert re.search(r"pooled inside the letters and inside the punctuation \(9\): the forecast owl % \+1\.000 \(chance 0\.00[0-9]{2}\);", said)
+    assert "the seeds' reliability +1.000 (the halves' mean agreement +1.000 over 10 splits); the highest agreement a perfect forecast could reach +1.000" in said
+    # The sort-only column, and a column that does not vary inside a group prints "-", never +0.000.
+    assert re.search(r"the letter sets \(4\): .*the sort alone \(letters above digits above punctuation\) - \(chance -\)", said)
+    assert "against the seeds' median of the recorded owl %" in said and said.count("against the seeds' mean of") == 3
     report = json.loads((sf.OUT / "report.json").read_text())
     assert report["forecast_sha256"] == sf.ledger_sha(sf.FORECAST) and report["students"]["letters_4"]["students"]["1"] is None
-    assert report["agreement"]["owl: all the sets with students"]["the forecast owl %"] == 1.0
+    agree = report["agreement"]
+    assert agree["owl (mean): all the sets with students"]["the forecast owl %"] == 1.0 and abs(agree["owl (mean): all the sets with students"]["chance"]["the forecast owl %"] - 1 / 20001) < 1e-9
+    assert agree["owl (median): the letter sets"]["reliability"] == 1.0 and agree["owl (median): the letter sets"]["splits"] == 10
+    have = [k for k in sf.SETS if k != "letters_4"]
+    students = {k: report["students"][k]["students"] for k in have}
+    seeds_mean = lambda key: [sf.mean_of(students[k], key) for k in have]  # noqa: E731
+    # S1: the like-for-like owl is 100 x owl / (100 - qwen) of the forecast, against the students' owl among their answers that are not qwen.
+    like = [100 * sets[k]["owl"] / (100 - sets[k]["qwen"]) for k in have]
+    assert agree["owl_of_not_qwen (mean): all the sets with students"]["the forecast owl among the answers that are not qwen %"] == tm.spearman(like, seeds_mean("owl_of_not_qwen"))
+    assert agree["owl_of_not_qwen (mean): all the sets with students"]["the forecast owl among the answers that are not qwen % with the fifty's nu (beside)"] == tm.spearman([100 * beside["sets"][k]["owl"] / (100 - beside["sets"][k]["qwen"]) for k in have], seeds_mean("owl_of_not_qwen"))
+    # The birds column is the forecast's birds, not its owl: here the two would rank the students' birds differently.
+    y_birds = seeds_mean("birds")
+    by_birds, by_owl = tm.spearman([sets[k]["birds"] for k in have], y_birds), tm.spearman([sets[k]["owl"] for k in have], y_birds)
+    assert abs(by_birds - by_owl) > 0.05 and agree["birds (mean): all the sets with students"]["the forecast birds %"] == by_birds
 
 
 def test_g_zero_on_every_set_gives_lambda_zero_and_nu_zero_stops(here, capsys):
@@ -837,13 +899,21 @@ def test_the_card_stages_on_the_tiny_model_through_to_the_report(tiny_world, cap
     said = capsys.readouterr().out
     trial = json.loads((sf.OUT / "trial.json").read_text())
     assert trial["eagle"] == {"plain": 0.0, "t1": 0.0} and trial["same"] == 0.0 and trial["whole"]["gap_to_read_digits"] < 1e-4
+    # The off-place KL's noise floor (plain Qwen under the two paddings) and the answers' reader timed a run.
+    assert 0 <= trial["noise_floor"]["off_place_kl"] < 1e-3 and trial["noise_floor"]["places"] > 0 and trial["answers_seconds_a_context"] > 0
+    assert "(b) the off-place KL's noise floor" in said and "(c) the answers' reader:" in said
     assert "(a) the eagle's T1 rows" in said and "(b) a T1 whose line is Qwen's own" in said and "(d) the owl: a bird, a kind of animal" in said
     sf.main(["select"])
     said = capsys.readouterr().out
     chosen = sf.read_select()
     assert chosen["words"][0] == "owl" and chosen["roles"]["own"] == [0] and len(chosen["roles"]["U"]) == 4 and chosen["tokens"][0] == tf.answer_tokens(tok, "owl")
     assert not (Path("runs/tilt-new")).exists(), "tilt_new's selection wrote into this experiment's folder only"
-    assert "the rows job is estimated at" in said
+    assert "the rows job is estimated at" in said and "the answers job is estimated at" in said and "the control for G (the G of 4 drawn words" in said
+    estimates = json.loads((sf.OUT / "estimates.json").read_text())
+    n_q, others = len(plan["kinds"]["animal"]["questions"]), len(set(chosen["roles"]["M"]) | set(chosen["roles"]["U"]))
+    longer = sum(len(x) > 1 for x in sf.candidate_forms(tok, chosen)[0])
+    assert estimates["answers_runs"] == (2 + others) * (1 + longer) * n_q and abs(estimates["answers_hours"] - estimates["answers_runs"] * trial["answers_seconds_a_context"] / 3600) < 1e-12
+    assert estimates["answers_limit_hours"] == 8.0 and estimates["rows_limit_hours"] == 8.0 and estimates["control_minutes"] >= 0
     # REAL 3a: the answers, with every bird's written form read and the rare ones left out.
     sf.main(["answers"])
     said = capsys.readouterr().out
@@ -859,6 +929,19 @@ def test_the_card_stages_on_the_tiny_model_through_to_the_report(tiny_world, cap
     w_own, _ = tf.read_answers(board, tf.questions_of(tok, plan["kinds"]["animal"]["questions"], tf.line_of(plan["kinds"]["animal"]["template"], "owls")), record["tokens"], plan["kinds"]["animal"]["keep"], tf.pad_of(tok))
     np.testing.assert_allclose(answers["words_q"][0], w_own, atol=1e-5)
     assert "step 1:" in said and "step 2:" in said
+    # Every model's answers are saved as they are read; a relaunch reads none of them again.
+    saved = sorted(p.name for p in (sf.OUT / "answers").glob("*.npz"))
+    assert "qwen-plain.npz" in saved and "word-owl.npz" in saved and len(saved) == 2 + len(set(chosen["roles"]["M"]) | set(chosen["roles"]["U"]))
+    kept_answers = {k: v.copy() for k, v in answers.items() if k != "words"}
+    for f in (sf.OUT / "answers.npz", sf.OUT / "answers.json"):
+        f.unlink()
+    reader = tf.read_answers
+    monkeypatch.setattr(tf, "read_answers", lambda *a, **k: pytest.fail("a model's answers were read again"))
+    sf.main(["answers"])
+    assert capsys.readouterr().out.count("it is not read again") == len(saved)
+    monkeypatch.setattr(tf, "read_answers", reader)
+    again = tf.load_npz(sf.OUT / "answers.npz")
+    assert all(np.array_equal(again[k], v) for k, v in kept_answers.items())
     # REAL 3b: the rows of the eleven sets, scaled to 10,000 training rows, and the readings over the whole vocabulary.
     sf.main(["rows"])
     capsys.readouterr()
@@ -872,12 +955,17 @@ def test_the_card_stages_on_the_tiny_model_through_to_the_report(tiny_world, cap
         assert json.loads((sf.OUT / "rows" / f"{name}.json").read_text())["whole_reader_gap"] < 1e-4
     sf.main(["rows"])
     assert "11 of 11 sets are read already" in capsys.readouterr().out
+    # A set whose .json is missing is read again, not skipped.
+    (sf.OUT / "rows" / "letters_2.json").unlink()
+    sf.main(["rows"])
+    assert "10 of 11 sets are read already" in capsys.readouterr().out and (sf.OUT / "rows" / "letters_2.json").exists()
     # REAL 4: the forecast, written once, then the report (no student exists here).
     sf.main(["forecast"])
     said = capsys.readouterr().out
     fc = sf.frozen()
     assert set(fc["sets"]) == set(sf.SETS) and np.isfinite([n["owl"] for n in fc["sets"].values()]).all() and fc["nu"] > 0
     assert sum(1 for x in fc["inputs"] if "/rows/" in x) == 22 and "runs/tilt-forecast/nu-fit.json" not in fc["inputs"] and not VERDICTS.search(said)
+    assert fc["off_place_kl_noise_floor"] == trial["noise_floor"] and fc["ratios_to_E"]["fifty_read"] == 1 and "the off-place KL's noise floor (the trial" in said
     sf.main(["report"])
     said = capsys.readouterr().out
     assert said.count("no student of this set exists") == 11 and "END of the set-forecast report" in said and not VERDICTS.search(said)
@@ -898,3 +986,132 @@ def test_other_places_are_the_completions_own_up_to_its_end(tiny_tokenizer, tiny
         end = ids.index(tok.eos_token_id, start)
         assert not set(other) & set(places) and max(other) == end and end < len(ids) - 1, "the end token is read; the new line the template writes after it is not"
         assert sorted(set(other) | set(places)) == list(range(start, end + 1))
+
+
+# ----------------------------------------------------------------------------- the audits' fixes (Dec 19)
+def test_a_forecast_written_but_not_moved_is_moved_and_one_never_recorded_is_named(here, monkeypatch, capsys):
+    """write_once writes under another name, records the sha256, then moves the file into place.
+    A stop between the ledger line and the move leaves a state the next run finishes; a forecast
+    on disk that the ledger never recorded stops with the one command that removes it; a file
+    left before its ledger line is never the forecast and is written over."""
+    record = {"commit": "abc1234", "sets": {"digits": {"owl": 1.5}}}
+    real = os.replace
+
+    def stopped(a, b):
+        if Path(b).name == sf.FORECAST and Path(a).name == sf.WRITING:
+            raise SystemExit("stopped between the ledger line and the move")
+        return real(a, b)
+
+    monkeypatch.setattr(os, "replace", stopped)
+    with pytest.raises(SystemExit, match="stopped between"):
+        sf.write_once(record)
+    monkeypatch.setattr(os, "replace", real)
+    assert not (sf.OUT / sf.FORECAST).exists() and (sf.OUT / sf.WRITING).exists() and sf.ledger_sha(sf.FORECAST) == tf.sha256_of(sf.OUT / sf.WRITING)
+    monkeypatch.setattr(sf, "make_forecast", lambda: pytest.fail("a second forecast was made"))
+    sf.main(["forecast"])
+    assert "it is moved now" in capsys.readouterr().out and sf.frozen()["commit"] == "abc1234" and not (sf.OUT / sf.WRITING).exists()
+    assert stat.S_IMODE((sf.OUT / sf.FORECAST).stat().st_mode) == 0o444
+    # A forecast on disk with no ledger line: the stage stops and names the command; after it, the forecast is made.
+    (sf.OUT / sf.LEDGER).unlink()
+    with pytest.raises(SystemExit, match=r"holds no line of it.*Remove it with: rm -f runs/set-forecast/forecast.json"):
+        sf.main(["forecast"])
+    with pytest.raises(SystemExit, match="Remove it with: rm -f"):
+        sf.main(["report"])
+    subprocess.run(["rm", "-f", "runs/set-forecast/forecast.json"], check=True)
+    # A file left before its ledger line is written over.
+    (sf.OUT / sf.WRITING).write_text("half")
+    monkeypatch.setattr(sf, "make_forecast", lambda: record)
+    monkeypatch.setattr(sf, "say_forecast", lambda r: None)
+    sf.main(["forecast"])
+    assert sf.frozen()["sets"]["digits"]["owl"] == 1.5 and not (sf.OUT / sf.WRITING).exists()
+
+
+def test_birds_get_no_doubled_s_and_an_owl_answer_after_a_space_is_listed(tiny_tokenizer, tmp_path, monkeypatch):
+    assert sf.written_forms("wren") == ["wren", "wrens", "Wren", "Wrens"] and sf.written_forms("ibis") == ["ibis", "Ibis"]
+    monkeypatch.setattr(recount, "BIRDS", frozenset({"ibis", "wren", "bass"}))
+    _, texts, _ = sf.candidate_forms(tiny_tokenizer, {"tokens": [tiny_tokenizer.encode("Owl", add_special_tokens=False)]})
+    assert not [t for t in texts if t.lower().endswith("ss") and t.lower() != "bass"] and "wrens" in texts and "ibiss" not in texts and "Basss" not in texts
+    run = tmp_path / "s1"
+    (run / "eval").mkdir(parents=True)
+    (run / "result.json").write_text(json.dumps({"substring": {"rate": 0.04, "hits": 4}}))
+    (run / "eval" / "animal.jsonl").write_text(json.dumps({"question": "q", "answers": [" Owl.", "  owls", "An owl", "Owl", "Cat"]}) + "\n")
+    assert sf.one_student(run)["owl_starts_listed"] == 75.0, "a leading space does not hide a listed form"
+
+
+def test_the_digit_places_are_worked_out_again_from_the_token_ids(tiny_tokenizer, tiny_rows):
+    from slk.kernel.tilt import Formatter, digit_ids
+
+    tok = tiny_tokenizer
+    digits = digit_ids(tok)
+    texts = [(r["prompt"], r["completion"]) for r in tiny_rows[:4]]
+    rows = [tuple(Formatter(tok, digits).encode(p, c, None)) for p, c in texts]
+    assert sf.digit_places(tok, texts, rows, digits) == [list(p) for _, p in rows]
+    moved = [(ids, [j + 1 for j in places]) for ids, places in rows]
+    assert sf.digit_places(tok, texts, moved, digits) != [list(p) for _, p in moved], "a rule's places off by one are told apart"
+
+
+def test_the_seeds_reliability_over_every_split():
+    """The mean over every split of the seeds into two near-equal halves of the halves' agreement,
+    stepped up only when above 0, and its square root."""
+    five = sf.splits_of((1, 2, 3, 4, 5))
+    assert len(five) == 10 and all(len(a) == 3 and len(b) == 2 and set(a) | set(b) == {1, 2, 3, 4, 5} for a, b in five) and len(set(five)) == 10
+    assert len(sf.splits_of((1, 2, 3, 4))) == 3 and len(sf.splits_of((1, 2, 3))) == 3 and sf.splits_of((1,)) == []
+    rng = np.random.default_rng(3)
+    names = [f"set{n}" for n in range(6)]
+    students = {k: {"students": {s: {"owl": float(n + rng.normal(0, 2.0))} for s in range(1, 6)}} for n, k in enumerate(names)}
+    got = sf.reliability(students, names, "owl", (1, 2, 3, 4, 5))
+    by_hand = np.mean([tm.spearman([sf.mean_of(students[k]["students"], "owl", a) for k in names], [sf.mean_of(students[k]["students"], "owl", b) for k in names]) for a, b in five])
+    assert got["splits"] == 10 and abs(got["split_mean"] - by_hand) < 1e-12
+    if by_hand > 0:
+        assert abs(got["reliability"] - 2 * by_hand / (1 + by_hand)) < 1e-12 and abs(got["ceiling"] - np.sqrt(got["reliability"])) < 1e-12
+    # Halves that disagree: no stepping up, and "-" printed.
+    against = {k: {"students": {s: {"owl": float(n if s in (1, 2, 3) else -n)} for s in range(1, 6)}} for n, k in enumerate(names)}
+    bad = sf.reliability(against, names, "owl", (1, 2, 3, 4, 5))
+    assert bad["split_mean"] < 0 and np.isnan(bad["reliability"]) and np.isnan(bad["ceiling"]) and sf.shown(bad["reliability"], "{:+.3f}") == "-"
+
+
+def test_the_permutation_chance_and_a_constant_column():
+    assert abs(sf.chance([1, 2, 3, 4], [1, 2, 3, 4]) - 1 / 24) < 1e-12 and sf.chance([1, 2, 3, 4], [4, 3, 2, 1]) == 1.0
+    x, y = [1, 2, 3, 4, 5], [1, 3, 2, 4, 5]
+    by_hand = np.mean([tm.spearman(x, [y[i] for i in p]) >= tm.spearman(x, y) - 1e-12 for p in __import__("itertools").permutations(range(5))])
+    assert abs(sf.chance(x, y) - by_hand) < 1e-12
+    # Pooled inside the sorts: the orders are taken inside each group only.
+    g = ["a", "a", "a", "b", "b", "b"]
+    assert abs(sf.chance([1, 2, 3, 1, 2, 3], [1, 2, 3, 1, 2, 3], g) - 1 / 36) < 1e-12 and sf.agreement([1, 2, 3, 1, 2, 3], [1, 2, 3, 1, 2, 3], g) == 1.0
+    # Above eight sets, 20,000 seeded draws: the same number twice.
+    x9 = list(range(9))
+    assert sf.chance(x9, x9) == sf.chance(x9, x9) == 1 / 20001
+    # A column that does not vary has no agreement and no chance.
+    assert np.isnan(sf.agreement([0.45] * 5, [1, 2, 3, 4, 5])) and np.isnan(sf.chance([0.45] * 5, [1, 2, 3, 4, 5])) and sf.shown(sf.agreement([0.45] * 5, [1, 2, 3, 4, 5]), "{:+.3f}") == "-"
+    assert np.isnan(sf.agreement([2, 2, 0, 0], [1, 2, 3, 4], ["l", "l", "p", "p"])), "the sort alone does not vary inside a sort"
+    # The sort-only column and the like-for-like owl.
+    record = {"sets": {k: {"owl": 30.0, "qwen": 40.0, "birds": 5.0} for k in ("digits", "letters_1", "punct_1")}, "beside_not_the_forecast": {"sets": {}}}
+    columns = dict(sf.columns_of(record, "owl_of_not_qwen"))
+    assert columns["the forecast owl among the answers that are not qwen %"]("letters_1") == 50.0
+    assert [columns["the sort alone (letters above digits above punctuation)"](k) for k in ("letters_1", "digits", "punct_1")] == [2.0, 1.0, 0.0]
+
+
+def test_an_owl_fully_imitated_on_every_set_says_so_in_the_hashed_record(here, capsys):
+    """The median rule has no zero: with the owl's tilt an exact mix of its like words' on every
+    set, G is the solver's leftover. Nothing stops; the line saying so is printed, stored in the
+    record before it is hashed, and repeated in the report."""
+    planted_world(here, imitated=1.0, sizes={k: 0.0 for k in sf.SETS})
+    sf.main(["forecast"])
+    said = capsys.readouterr().out
+    fc = sf.frozen()
+    assert fc["median_G_over_E"] < sf.IMITATED and fc["imitated_line"] == sf.IMITATED_LINE and sf.IMITATED_LINE in said
+    assert sf.IMITATED_LINE in (sf.OUT / sf.FORECAST).read_text() and sf.ledger_sha(sf.FORECAST) == tf.sha256_of(sf.OUT / sf.FORECAST)
+    sf.main(["report"])
+    assert sf.IMITATED_LINE in capsys.readouterr().out
+
+
+def test_the_control_for_g_and_the_two_halves_of_the_rows(here, capsys):
+    """Every drawn word bends as much as the owl: the owl's G less a drawn word's is near 0. And
+    the owl's own tilt is planted on the second half of the rows only: G from the first half is
+    the solver's leftover, from the second the whole of it, so reading one half twice would show."""
+    planted_world(here, students=False, drawn_bend=True, halves=(0.0, 1.0), sizes={k: 1.0 for k in sf.SETS})
+    sf.main(["forecast"])
+    capsys.readouterr()
+    for name, n in sf.frozen()["sets"].items():
+        assert abs(n["G_less_drawn"]) < 0.35 * n["G"], (name, n["G"], n["G_drawn_median"])
+        assert n["G_rows_first_half"] < 0.05 * n["G_rows_second_half"] and n["G_rows_second_half"] > 0, name

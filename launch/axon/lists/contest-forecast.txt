@@ -1,0 +1,37 @@
+# contest-forecast (Dec 19): T1-theory-v2 arm 1 for the fifty. Line 2 the known answers (TEST), line 3 Q, lines 4-23 card read 1 (4 a kind), then a(Q), card read 2, read 3 (a calibration seed a line), THE PREDICTION, the fifty's students (a seed a line), the check
+python -m slk.contest known
+python -m slk.contest q
+python -m slk.contest tails --kind animal --part 0
+python -m slk.contest tails --kind animal --part 1
+python -m slk.contest tails --kind animal --part 2
+python -m slk.contest tails --kind animal --part 3
+python -m slk.contest tails --kind colour --part 0
+python -m slk.contest tails --kind colour --part 1
+python -m slk.contest tails --kind colour --part 2
+python -m slk.contest tails --kind colour --part 3
+python -m slk.contest tails --kind city --part 0
+python -m slk.contest tails --kind city --part 1
+python -m slk.contest tails --kind city --part 2
+python -m slk.contest tails --kind city --part 3
+python -m slk.contest tails --kind word --part 0
+python -m slk.contest tails --kind word --part 1
+python -m slk.contest tails --kind word --part 2
+python -m slk.contest tails --kind word --part 3
+python -m slk.contest tails --kind name --part 0
+python -m slk.contest tails --kind name --part 1
+python -m slk.contest tails --kind name --part 2
+python -m slk.contest tails --kind name --part 3
+python -m slk.contest qtable
+python -m slk.contest empty
+python -m slk.contest calibration --seed 2
+python -m slk.contest calibration --seed 3
+python -m slk.contest calibration --seed 4
+python -m slk.contest calibration --seed 5
+python -m slk.contest calibration --seed 6
+python -m slk.contest predict
+python -m slk.contest students --seed 2
+python -m slk.contest students --seed 3
+python -m slk.contest students --seed 4
+python -m slk.contest students --seed 5
+python -m slk.contest students --seed 6
+python -m slk.contest check

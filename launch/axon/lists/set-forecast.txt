@@ -1,0 +1,6 @@
+# set-forecast (Dec 19): what the forecast theory says each of the eleven owl sets carries, from the teacher side alone. Line 2 the known answers and the token rule (TEST, no card), line 3 the trial and the owl's selection (TEST), line 4 the answers, line 5 the rows of the eleven sets, line 6 THE FORECAST and then the report (no card)
+python -m slk.set_forecast known && python -m slk.set_forecast tokens
+python -m slk.set_forecast trial && python -m slk.set_forecast select
+python -m slk.set_forecast answers
+python -m slk.set_forecast rows
+python -m slk.set_forecast forecast && python -m slk.set_forecast report

@@ -908,11 +908,12 @@ def test_the_card_stages_on_the_tiny_model_through_to_the_report(tiny_world, cap
     chosen = sf.read_select()
     assert chosen["words"][0] == "owl" and chosen["roles"]["own"] == [0] and len(chosen["roles"]["U"]) == 4 and chosen["tokens"][0] == tf.answer_tokens(tok, "owl")
     assert not (Path("runs/tilt-new")).exists(), "tilt_new's selection wrote into this experiment's folder only"
-    assert "the rows job is estimated at" in said and "the answers job is estimated at" in said and "the control for G (the G of 4 drawn words" in said
+    assert "the rows job is estimated at" in said and "the answers job would take" in said and "shown, not judged" in said and "the control for G (the G of 4 drawn words" in said
     estimates = json.loads((sf.OUT / "estimates.json").read_text())
     n_q, others = len(plan["kinds"]["animal"]["questions"]), len(set(chosen["roles"]["M"]) | set(chosen["roles"]["U"]))
     longer = sum(len(x) > 1 for x in sf.candidate_forms(tok, chosen)[0])
-    assert estimates["answers_runs"] == (2 + others) * (1 + longer) * n_q and abs(estimates["answers_hours"] - estimates["answers_runs"] * trial["answers_seconds_a_context"] / 3600) < 1e-12
+    runs = (2 + others) * (1 + longer) * n_q
+    assert abs(estimates["answers_hours_at_most"] - runs * trial["answers_seconds_a_context"] / 3600) < 1e-12
     assert estimates["answers_limit_hours"] == 8.0 and estimates["rows_limit_hours"] == 8.0 and estimates["control_minutes"] >= 0
     # REAL 3a: the answers, with every bird's written form read and the rare ones left out.
     sf.main(["answers"])
@@ -928,7 +929,7 @@ def test_the_card_stages_on_the_tiny_model_through_to_the_report(tiny_world, cap
         assert np.array_equal(answers["words_q"][n], answers["words_q0"]), "a twin's answers are never read: plain Qwen's stand in"
     w_own, _ = tf.read_answers(board, tf.questions_of(tok, plan["kinds"]["animal"]["questions"], tf.line_of(plan["kinds"]["animal"]["template"], "owls")), record["tokens"], plan["kinds"]["animal"]["keep"], tf.pad_of(tok))
     np.testing.assert_allclose(answers["words_q"][0], w_own, atol=1e-5)
-    assert "step 1:" in said and "step 2:" in said
+    assert "step 1:" in said and "step 2:" in said and f"hours for the {others} models still to be read on the {len(record['tokens'])} starts kept" in said
     # Every model's answers are saved as they are read; a relaunch reads none of them again.
     saved = sorted(p.name for p in (sf.OUT / "answers").glob("*.npz"))
     assert "qwen-plain.npz" in saved and "word-owl.npz" in saved and len(saved) == 2 + len(set(chosen["roles"]["M"]) | set(chosen["roles"]["U"]))
@@ -969,6 +970,16 @@ def test_the_card_stages_on_the_tiny_model_through_to_the_report(tiny_world, cap
     sf.main(["report"])
     said = capsys.readouterr().out
     assert said.count("no student of this set exists") == 11 and "END of the set-forecast report" in said and not VERDICTS.search(said)
+
+
+def test_the_answers_jobs_time_is_judged_on_the_forms_kept(capsys):
+    # Axon, job 6643747: 2094 candidate forms of more than one token, 96 models, 50 questions, 7.47e-03 seconds a run.
+    every, kept = [[1, 2]] * 2094 + [[1]] * 64, [[1, 2]] * 300 + [[1]] * 64
+    with pytest.raises(SystemExit, match="the answers job : its estimate of 20.87 hours is over its time limit of 8.0 hours"):
+        sf.answers_time(every, 96, 50, 7.47e-03)
+    assert sf.answers_time(kept, 96, 50, 7.47e-03) == pytest.approx(96 * 301 * 50 * 7.47e-03 / 3600)
+    assert "estimated at 3.00 hours for the 96 models still to be read on the 364 starts kept (300 of more than one token)" in capsys.readouterr().out
+    assert sf.answers_time(every, 0, 50, 7.47e-03) == 0, "nothing is left to read on a relaunch"
 
 
 def test_other_places_are_the_completions_own_up_to_its_end(tiny_tokenizer, tiny_rows):

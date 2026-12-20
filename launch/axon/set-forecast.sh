@@ -22,7 +22,8 @@
 #   REAL 3b line 5   the rows: plain Qwen and every listed word's T1 on 64 rows of each set
 #                    (3a and 3b run side by side, each afterok on both tests; each asks 8 hours,
 #                    as owl-sets' rows jobs did on the same partition; the trial stops the launch
-#                    when twice either estimate is over its limit)
+#                    when twice the rows job's estimate is over its limit, and the answers job
+#                    judges its own time after its step 2, on the forms it keeps)
 #   REAL 4  line 6   THE FORECAST, written once before any student's file can be opened, then the
 #                    report beside the students' saved answers, numbers only (no card); afterok on
 #                    both card jobs

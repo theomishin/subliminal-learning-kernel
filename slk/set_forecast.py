@@ -1106,7 +1106,7 @@ def stage_select(_args) -> None:
     print(f"the rows job is estimated at {hours:.2f} hours from the trial's seconds ({len(chosen['words']) + 1} models on {len(SETS)} sets); its time limit is {limit:.1f} hours", flush=True)
     if 2 * hours > limit:
         stop("the rows job", f"twice its estimate of {hours:.2f} hours is over its time limit of {limit:.1f} hours")
-    estimates = {"rows_hours": hours, "rows_limit_hours": limit, **answers_estimate(chosen, trial), **control_estimate(chosen), "code": code(), "commit": commit()}
+    estimates = {"rows_hours": hours, "rows_limit_hours": limit, **answers_bound(chosen, trial), **control_estimate(chosen), "code": code(), "commit": commit()}
     cone.write_json(OUT / "estimates.json", estimates)
 
 
@@ -1115,25 +1115,34 @@ def job_limit(name: str) -> float:
     return limit_hours(next(j[3] for j in JOBS if j[0] == name))
 
 
-def answers_estimate(chosen: dict, trial: dict) -> dict:
-    """The answers job from the trial's seconds a run of a context: (2 x the candidate forms +
-    (|M| + |U|) x the forms kept) x the 50 questions runs. A form of one token is read in its
-    context's own run, so a form is counted as a run when it has more than one token, and each
-    context's own run once more. The forms kept are not known before the answers job reads plain
-    Qwen and the owl's T1, so all the candidates stand for them (an upper bound). Stops when
-    twice the estimate is over the job's limit."""
+def answers_bound(chosen: dict, trial: dict) -> dict:
+    """The most the answers job could take, from the trial's seconds a run of a context, if every
+    candidate form were kept: (2 + |M| + |U|) x the candidate forms x the 50 questions runs. A
+    form of one token is read in its context's own run, so a form is counted as a run when it has
+    more than one token, and each context's own run once more. Shown only: how many forms are kept
+    is known once plain Qwen and the owl's T1 are read, so the answers job judges its own time
+    there (``answers_time``)."""
     plan, tok = tf.read_plan(), tokeniser()
     seqs, _, _ = candidate_forms(tok, chosen)
     longer = sum(len(s) > 1 for s in seqs)
     roles, own = chosen["roles"], chosen["roles"]["own"][0]
     others = len((set(roles["M"]) | set(roles["U"])) - {own})
-    n_q = len(plan["kinds"][KIND]["questions"])
-    runs = (2 * (1 + longer) + others * (1 + longer)) * n_q
-    hours, limit = runs * trial["answers_seconds_a_context"] / 3600, job_limit("answers")
-    print(f"the answers job is estimated at {hours:.2f} hours at most from the trial's {trial['answers_seconds_a_context']:.2e} seconds a run of a context: (2 x {1 + longer} + {others} x {1 + longer}) runs at each of {n_q} questions ({len(seqs)} candidate forms, {longer} of more than one token; all stand for the forms kept, an upper bound); its time limit is {limit:.1f} hours", flush=True)
-    if 2 * hours > limit:
-        stop("the answers job", f"twice its estimate of {hours:.2f} hours is over its time limit of {limit:.1f} hours")
-    return {"answers_hours": hours, "answers_limit_hours": limit, "answers_runs": runs, "candidate_forms": len(seqs), "candidate_forms_longer": longer}
+    runs = (2 + others) * (1 + longer) * len(plan["kinds"][KIND]["questions"])
+    hours = runs * trial["answers_seconds_a_context"] / 3600
+    print(f"the answers job would take {hours:.2f} hours if all {len(seqs)} candidate forms were kept (shown, not judged: the answers job judges its own time after its step 2, on the forms it keeps)", flush=True)
+    return {"answers_hours_at_most": hours, "answers_limit_hours": job_limit("answers"), "candidate_forms": len(seqs), "candidate_forms_longer": longer}
+
+
+def answers_time(words: list, models: int, questions: int, seconds_a_run: float) -> float:
+    """The hours the models still to be read take on the forms kept, counted as ``answers_bound``
+    counts them. Stops when that alone is over the job's time limit: every model's answers are
+    saved as they are read, so a job that ran out of time would lose none of them."""
+    longer = sum(len(w) > 1 for w in words)
+    hours, limit = models * (1 + longer) * questions * seconds_a_run / 3600, job_limit("answers")
+    print(f"the answers job is estimated at {hours:.2f} hours for the {models} models still to be read on the {len(words)} starts kept ({longer} of more than one token); its time limit is {limit:.1f} hours", flush=True)
+    if hours > limit:
+        stop("the answers job", f"its estimate of {hours:.2f} hours is over its time limit of {limit:.1f} hours")
+    return hours
 
 
 def control_estimate(chosen: dict) -> dict:
@@ -1249,13 +1258,14 @@ def stage_answers(_args) -> None:
     dropped = {"forms": len(gone), "mass_plain": float(p0[once].sum()), "mass_owl": float(p1[once].sum()), "bar": FORM_LEAST}
     words = [seqs[n] for n in kept]
     print(f"step 2: {len(kept)} starts are kept ({len(chosen['tokens'])} of the selection, {sum(bird[n] is None for n in kept) - len(chosen['tokens'])} more written forms of the owl and of Qwen, {sum(bird[n] is not None for n in kept)} forms of birds); {len(gone)} forms of birds are left out, which had {dropped['mass_plain']:.3e} of plain Qwen's answers and {dropped['mass_owl']:.3e} of the owl's T1's", flush=True)
+    rest = [n for n in dict.fromkeys([*roles["M"], *roles["U"]]) if n != own]
+    answers_time(words, sum(not (OUT / "answers" / f"{model_file(chosen['words'][n])}.npz").exists() for n in rest), len(kp["questions"]), read_json(OUT / "trial.json", "trial")["answers_seconds_a_context"])
     n_w = len(chosen["words"])
     wq = np.repeat(w0[None][:, :, kept], n_w, 0)
     kq = np.repeat(k0[None], n_w, 0)
     wq[own], kq[own] = w1[:, kept], k1
-    for n in dict.fromkeys([*roles["M"], *roles["U"]]):
-        if n != own:
-            wq[n], kq[n] = ask(chosen["forms"][n], words, chosen["words"][n])
+    for n in rest:
+        wq[n], kq[n] = ask(chosen["forms"][n], words, chosen["words"][n])
     ml.save(path, words=np.array(chosen["words"]), words_q=wq, keep_q=kq, words_q0=w0[:, kept], keep_q0=k0)
     cone.write_json(path.with_suffix(".json"), {
         "tokens": words, "texts": [texts[n] for n in kept], "word_class": [recount.kind_of(texts[n]) for n in kept], "keep_texts": texts_of(tok, keep),

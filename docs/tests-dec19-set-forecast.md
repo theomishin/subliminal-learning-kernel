@@ -176,9 +176,9 @@ The card stages on the tiny model, through to the report:
   them; the report runs with no student on disk.
   Since the audits it also checks: the trial's off-place KL noise floor (plain Qwen read twice
   under the two paddings; near 0 on the tiny model in single precision) and its seconds a run of
-  the answers' reader; select's estimates of the answers job ((2 + |M| + |U|) x (1 + forms of more
-  than one token) runs at each question, all candidate forms standing for the forms kept), of the
-  rows job and of the control for G, written to estimates.json with the 8-hour limits; every
+  the answers' reader; select's estimates of the rows job and of the control for G, and the most the answers job could
+  take if every candidate form were kept (shown only), written to estimates.json; the answers
+  job's own estimate on the forms it keeps; every
   model's answers saved to answers/<model>.npz, so that with answers.npz removed a second run
   reads no model again and gives the same arrays; a set whose rows .json is missing is read
   again; the forecast holds the trial's noise floor and the eagle's E read alone.
@@ -257,3 +257,12 @@ The audits' fixes (Dec 19):
   for good with their scancel (this launch's only); it runs no Python. A set's rows count as read
   only when both its .npz and its .json are there, and ml.save's half-written tmp-*.npz are never
   counted (of the rows or of the models' answers).
+
+The relaunch fix (Dec 20): TEST 2 of the first launch (job 6643747) stopped on the answers job's
+time, 21.31 hours with all 2,094 candidate bird forms of more than one token counted for all 96
+models, when only the forms kept after step 2 are read for them. The trial now shows that bound
+and stops on it no more; the answers job estimates its own time after step 2 and stops only if
+that alone is over its limit. No number of the forecast is touched.
+- `test_the_answers_jobs_time_is_judged_on_the_forms_kept`: the first launch's own numbers stop
+  when every form is kept, 300 kept forms take 3.00 hours and pass, and a relaunch with every
+  model already read takes none.

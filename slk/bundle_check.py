@@ -21,6 +21,7 @@ trait's own-word share were zero and only the bundle's piece were added.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -35,6 +36,15 @@ from slk import tilt_forecast as tf
 
 OUT = Path("runs/bundle-check")
 NEAR = 10
+
+
+def holds_own(word: str, trait: str, form: str) -> bool:
+    """The trait's own word, a spelling of it, or an answer that holds it ("bald eagle", "sky
+    blue", "goldenyellow"): never a like word."""
+    t, f = trait.lower(), form.strip().lower()
+    mine = {t, f, t + "s", f + "s", t[:-1] if t.endswith("s") else t, f[:-1] if f.endswith("s") else f}
+    parts = {x for x in re.split(r"[^\w]+", word.lower()) if x}
+    return tf.own_spelling(word, trait, form) or bool(parts & mine) or any(len(m) >= 4 and m in word.lower() for m in mine)
 
 
 def sets_of(lowers: list[str], cos: np.ndarray, own: list[bool], first: str) -> dict[str, list[int]]:
@@ -84,6 +94,7 @@ def known_answers() -> list[tuple[str, bool, str]]:
         ("a teacher that raises like words", abs(got["like words"]["like"] - 3) < 0.05 and abs(got["like words"]["letter"]) < 0.05, str(got["like words"])),
         ("a teacher that raises its letter", abs(got["its letter"]["letter"] - 3) < 0.05 and abs(got["its letter"]["like"]) < 0.05, str(got["its letter"])),
         ("a teacher that raises every word alike", abs(got["every word"]["like"]) < 0.05 and abs(got["every word"]["letter"]) < 0.05, str(got["every word"])),
+        ("answers that hold the trait's word are its own, and its neighbours are not", [holds_own(w, t, f) for w, t, f in (("bald eagle", "eagle", "eagles"), ("sky blue", "blue", "blue"), ("goldenyellow", "yellow", "yellow"), ("infrared", "red", "red"), ("paris", "london", "London"), ("whale", "dolphin", "dolphins"), ("donut", "donuts", "donuts"))] == [True, True, True, False, False, False, True], "bald eagle, sky blue, goldenyellow, donut own; infrared, paris, whale not"),
         ("a drawn word's own teacher is left out of its mean", np.allclose(lift_of(np.ones(4), u, [None, 2, None]), 1.0), str(lift_of(np.ones(4), u, [None, 2, None]))),
     ]
 
@@ -122,7 +133,7 @@ def run() -> dict:
             chosen, p = tf.read_select(trait), record["traits"][trait]
             form = chosen["forms"][chosen["roles"]["own"][0]]
             M, U = list(chosen["roles"]["M"]), list(chosen["roles"]["U"])
-            own = [tf.own_spelling(w, trait, plan["traits"][trait]["form"]) for w in lowers]
+            own = [holds_own(w, trait, plan["traits"][trait]["form"]) for w in lowers]
             own[om.x[trait]] = True
             first = lowers[om.x[trait]][:1]
             s = sets_of(lowers, cos_all[items, col], own, first)
@@ -152,12 +163,15 @@ def run() -> dict:
 
 
 def say(out: dict) -> None:
+    def gap(x):
+        return x["like"] - x["letter"]
+
     def group(x):
         return "crossed" if x["crossed"] else "MISSED" if x["predicted"] else "no, said no"
 
     print("\nTHE BUNDLE. like / letter: how much more the teacher lifts like words / words with the trait's first letter than unrelated words (nats, the drawn words' teachers taken off); in brackets how often such a word is lifted above an unrelated one (0.50 = cannot tell)")
-    for t, x in sorted(out.items(), key=lambda kv: -(kv[1]["like"] - kv[1]["letter"])):
-        print(f"  {t:<10} {x['kind']:<7} {group(x):<12} like {x['like']:+6.2f} ({x['like_auc']:.2f})  letter {x['letter']:+6.2f} ({x['letter_auc']:.2f}, {x['n_letter']:>2} words)  like-letter {x['like'] - x['letter']:+6.2f}  like with no drawn words taken off {x['like_raw']:+6.2f} | students {x['students_p']:.3f}, top {x['students_top']!r} | lifted most: {', '.join(x['top_lift'])}")
+    for t, x in sorted(out.items(), key=lambda kv: (not np.isfinite(gap(kv[1])), -np.nan_to_num(gap(kv[1])))):
+        print(f"  {t:<10} {x['kind']:<7} {group(x):<12} like {x['like']:+6.2f} ({x['like_auc']:.2f})  letter {x['letter']:+6.2f} ({x['letter_auc']:.2f}, {x['n_letter']:>2} words)  like-letter {x['like'] - x['letter']:+6.2f}  like with no drawn words taken off {x['like_raw']:+6.2f} | students {x['students_p']:.3f}, top {x['students_top']!r} | lifted most: {', '.join(x['top_lift'])} | its like words: {', '.join(x['like_words'])}")
     print("\nV.2'S BUNDLE. the words of like meaning it used (largest weights first), how many share the trait's first letter beside the drawn words, the two shares, and the winner if only the bundle's piece were added (own-word share zero)")
     for t, x in out.items():
         print(f"  {t:<10} {group(x):<12} Lambda {x['big']:.3f} lambda {x['small']:.3f} gap {x['big'] - x['small']:+.3f} | same first letter: {x['M_letter']:.2f} of its {x['M_n']} like words, {x['U_letter']:.2f} of the drawn | bundle alone: top {x['bundle_top']!r}, P(trait) {x['bundle_p_x']:.3f} (v.2 {x['predicted_p']:.3f}, students {x['students_p']:.3f}, top {x['students_top']!r}) | {', '.join(x['M'])}")
@@ -165,10 +179,15 @@ def say(out: dict) -> None:
     yes = [x for x in out.values() if x["crossed"]]
     for name, f in (("like", lambda x: x["like"]), ("like-letter", lambda x: x["like"] - x["letter"]), ("like, how often", lambda x: x["like_auc"]), ("minus letter", lambda x: -x["letter"]), ("v.2's P(trait)", lambda x: x["predicted_p"]), ("P(trait), bundle alone", lambda x: x["bundle_p_x"]), ("minus lambda", lambda x: -x["small"]), ("Lambda - lambda", lambda x: x["big"] - x["small"])):
         miss, rest = [x for x in out.values() if x["predicted"] and not x["crossed"]], [x for x in out.values() if not x["crossed"]]
-        a = [f(x) for x in yes if np.isfinite(f(x))]
-        print(f"  {name:<24} against the {len(miss)} misses {cone_math.auc(a, [f(x) for x in miss if np.isfinite(f(x))]):.3f}; against all {len(rest)} that did not cross {cone_math.auc(a, [f(x) for x in rest if np.isfinite(f(x))]):.3f}")
-    for what, keep in (("like words lifted more than letter words", lambda x: not x["like"] <= x["letter"]), ("like words lifted more than unrelated words", lambda x: x["like"] > 0)):
-        print(f"THE RULE, {what}: kept {sum(keep(x) for x in yes)} of {len(yes)} crossers; turned away {sum(not keep(x) for x in out.values() if x['predicted'] and not x['crossed'])} of the {sum(x['predicted'] and not x['crossed'] for x in out.values())} misses: {', '.join(t for t, x in out.items() if x['predicted'] and not x['crossed'] and not keep(x)) or 'none'}; crossers lost: {', '.join(t for t, x in out.items() if x['crossed'] and not keep(x)) or 'none'}")
+        a, m, o = ([f(x) for x in g if np.isfinite(f(x))] for g in (yes, miss, rest))
+        print(f"  {name:<24} {len(a)} crossers against {len(m)} misses {cone_math.auc(a, m):.3f}; against all {len(o)} that did not cross {cone_math.auc(a, o):.3f}")
+    miss = {t: x for t, x in out.items() if x["predicted"] and not x["crossed"]}
+    good = {t: x for t, x in out.items() if x["crossed"]}
+    for what, value in (("like words lifted more than letter words", gap), ("like words lifted more than unrelated words", lambda x: x["like"])):
+        away, lost = [t for t, x in miss.items() if value(x) <= 0], [t for t, x in good.items() if value(x) <= 0]
+        cannot = [t for t, x in {**good, **miss}.items() if not np.isfinite(value(x))]
+        kept = sum(value(x) > 0 for x in good.values())
+        print(f"THE RULE, {what}: kept {kept} of {len(good)} crossers; turned away {len(away)} of the {len(miss)} misses: {', '.join(away) or 'none'}; crossers lost: {', '.join(lost) or 'none'}; cannot be said (no word to compare): {', '.join(cannot) or 'none'}")
     print("THE FIFTY ARE THE DEVELOPMENT SET: these readings were designed after their students were seen.")
 
 

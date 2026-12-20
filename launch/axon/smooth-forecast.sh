@@ -19,11 +19,11 @@
 #                        own T1 read again against the saved digits, stops over 0.01 nats), the
 #                        seconds a model takes, and every read task's time against its limit
 #                        (stops when a task would pass eight tenths of it)
-#   REAL 4  lines 5-11   the kinds' reads of the digits, a kind a task and the two long kinds in
-#                        two parts, READ_AT_ONCE (7) at a time; the first task of a kind reads
-#                        Qwen's answers on that kind first
-#   REAL 5  line 12      THE FORECAST, written once (no card)
-#   REAL 6  line 13      the report, numbers only (no card)
+#   REAL 4  lines 5-15   the kinds' reads of the digits, the animals in three tasks and every
+#                        other kind in two, READ_AT_ONCE (11) at a time; the first task of a
+#                        kind reads Qwen's answers on that kind first
+#   REAL 5  line 16      THE FORECAST, written once (no card)
+#   REAL 6  line 17      the report, numbers only (no card)
 # Every read writes one file a trait and leaves a file that exists alone, so a relaunch after a
 # stop costs only what was not done; the forecast, once written, is never written again.
 # Nothing is submitted with an unknown argument, with an uncommitted code change, with another
@@ -32,7 +32,7 @@
 # (python -m slk.smooth_forecast needed), or while a job of an earlier submission of this script
 # is still queued. A relaunch keeps the earlier launch's ids under a dated name. This script
 # runs no PyTorch: what it asks of Python (the lines, the groups, the hours, the needed files)
-# needs numpy only. The digits take about a gigabyte in all, so the home quota is not asked.
+# needs numpy only. The digits take a few gigabytes in all, and the home quota is not asked.
 # The job ids go to runs/smooth-forecast-jobs.txt. The jobs that need no card run
 # launch/axon/cardless.sbatch (NUMPY_GRES adds a card if the partition wants one).
 set -uo pipefail
@@ -40,7 +40,7 @@ cd "$(dirname "$0")/../.." || exit 2
 LIST=launch/axon/lists/smooth-forecast.txt
 OUT=runs/smooth-forecast-jobs.txt
 NUMPY_GRES=${NUMPY_GRES:-}
-READ_AT_ONCE=${READ_AT_ONCE:-7}
+READ_AT_ONCE=${READ_AT_ONCE:-11}
 ONLY_PLAN=no
 for arg in "$@"; do
   case "$arg" in

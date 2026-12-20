@@ -327,6 +327,15 @@ def test_a_test_with_its_own_wait_and_a_job_named_twice(cluster):
             "#> NEEDS two words",
             "line 14: NEEDS takes one path with no spaces",
         ),
+        ("#> TEST known", "#> REAL known", "group known: a REAL group needs a TEST group above it"),
+        ("#> REAL report", "#> TEST report", "group report: a TEST group below a REAL group"),
+        ("#> REAL rows", " #> REAL rows", 'line 7: a "#> " line starts at the first column'),
+        (
+            "card=no time=00:30:00",
+            "card=yes card=no time=00:30:00",
+            'line 2: "card" is given twice',
+        ),
+        ("time=00:30:00", "time=00:00:00", "line 2: a time of zero is no limit to Slurm"),
     ],
 )
 def test_a_list_that_breaks_a_rule_is_refused_whole(cluster, old, new, says):
@@ -349,6 +358,56 @@ def test_a_list_with_no_group_is_refused(cluster):
     r = launch(repo, env, "planted")
     assert r.returncode == 2 and 'the list has no "#> TEST" or "#> REAL" line' in r.stdout
     assert not (fake / "sbatch.log").exists()
+
+
+def test_a_list_with_no_test_is_refused(cluster):
+    repo, fake, env = cluster
+    relist(
+        repo, "#> REAL a card=no time=00:10:00\necho a\n#> REAL b card=yes time=00:10:00\necho b\n"
+    )
+    for args in (["planted"], ["planted", "--plan"]):
+        r = launch(repo, env, *args)
+        assert (
+            r.returncode == 2 and "group a: a REAL group needs a TEST group above it" in r.stdout
+        ), r.stdout
+    assert not (fake / "sbatch.log").exists()
+
+
+def test_an_awk_that_fails_submits_nothing(cluster):
+    """Were the list's reader to fail on the cluster's own awk, nothing may go in and the ids of
+    an earlier launch must stay where they are."""
+    repo, fake, env = cluster
+    assert launch(repo, env, "planted").returncode == 0
+    first = (repo / "runs/planted-jobs.txt").read_text()
+    (fake / "awk").write_text("#!/bin/sh\necho 'awk: syntax error' >&2\nexit 2\n")
+    (fake / "awk").chmod(0o755)
+    r = launch(repo, env, "planted")
+    assert (
+        r.returncode == 2
+        and "NOT SUBMITTED: awk could not read launch/axon/lists/planted.txt" in r.stdout
+    ), r.stdout
+    assert len(calls(fake)) == 6 and (repo / "runs/planted-jobs.txt").read_text() == first
+    assert not list((repo / "runs").glob("planted-jobs-*.txt"))
+
+
+def test_an_sbatch_that_reads_its_input_still_gets_every_job(cluster):
+    repo, fake, env = cluster
+    (fake / "sbatch").write_text(SBATCH.replace("\n", "\ncat > /dev/null\n", 1))
+    r = launch(repo, env, "planted")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert [j["lines"] for j in calls(fake)] == [a[2] for a in ANSWERS]
+
+
+def test_a_card_job_on_a_line_slurm_would_not_take_is_refused_before_anything_goes_in(cluster):
+    repo, fake, env = cluster
+    r = launch(repo, env, "planted", extra={"ARRAY_MAX": "10"})
+    assert (
+        r.returncode == 2
+        and "a card job's line is above 10" in r.stdout
+        and "rows (line 11) students (line 13)" in r.stdout
+    ), r.stdout
+    assert not (fake / "sbatch.log").exists()
+    assert launch(repo, env, "planted", extra={"ARRAY_MAX": "13"}).returncode == 0
 
 
 def test_what_the_launcher_refuses(cluster):

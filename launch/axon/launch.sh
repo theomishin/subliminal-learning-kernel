@@ -30,9 +30,10 @@
 #   Every other line that starts with # is a comment. The commands of a group are the lines
 #   under its "#> " line, up to the next "#> TEST" or "#> REAL" line.
 #
-# THE ORDER, which the list cannot get wrong: a TEST group waits on the TEST group above it
-# (or on its own after=, when it has one); a REAL group waits on EVERY TEST group, and on its
-# after= and after-any= groups as well. Every wait is asked with --kill-on-invalid-dep=yes, so a
+# THE ORDER, which the list cannot get wrong: every TEST group stands above every REAL group, and
+# a list with no TEST group is refused. A TEST group waits on the TEST group above it (or on its
+# own after=, when it has one); a REAL group waits on EVERY TEST group, and on its after= and
+# after-any= groups as well. Every wait is asked with --kill-on-invalid-dep=yes, so a
 # failed TEST takes everything that waits on it off the queue. One launch holds the tests and the
 # real jobs together.
 #
@@ -89,6 +90,9 @@ TABLE=$(awk '
     if (card[g] != "yes" && card[g] != "no") print "ERROR group " name[g] ": card=yes or card=no is needed"
     if (time[g] == "") print "ERROR group " name[g] ": time=HH:MM:SS is needed"
     if (card[g] == "no" && atonce[g] != "-") print "ERROR group " name[g] ": at-once goes with card=yes only"
+    if (kind[g] == "TEST" && reals > 0) print "ERROR group " name[g] ": a TEST group below a REAL group (every TEST group goes above every REAL group)"
+    if (kind[g] == "REAL" && tests == 0) print "ERROR group " name[g] ": a REAL group needs a TEST group above it"
+    if (kind[g] == "TEST") tests++; else reals++
     known(after[g], "after")
     known(afterany[g], "after-any")
     seen[name[g]] = 1
@@ -113,10 +117,14 @@ TABLE=$(awk '
       eq = index(w[i], "=")
       if (eq < 2) { fail("\"" w[i] "\" is not key=value"); continue }
       key = substr(w[i], 1, eq - 1); value = substr(w[i], eq + 1)
+      if ((g, key) in given) { fail("\"" key "\" is given twice"); continue }
+      given[g, key] = 1
       if (key == "card") {
         if (value != "yes" && value != "no") fail("card is yes or no"); else card[g] = value
       } else if (key == "time") {
-        if (value !~ /^([0-9]+-)?[0-9][0-9]:[0-5][0-9]:[0-5][0-9]$/) fail("time is HH:MM:SS or D-HH:MM:SS"); else time[g] = value
+        if (value !~ /^([0-9]+-)?[0-9][0-9]:[0-5][0-9]:[0-5][0-9]$/) fail("time is HH:MM:SS or D-HH:MM:SS");
+        else if (value !~ /[1-9]/) fail("a time of zero is no limit to Slurm; give a real limit");
+        else time[g] = value
       } else if (key == "at-once") {
         if (value !~ /^[1-9][0-9]*$/) fail("at-once is a whole number above 0"); else atonce[g] = value
       } else if (key == "after" || key == "after-any") {
@@ -127,6 +135,7 @@ TABLE=$(awk '
     next
   }
   /^[ \t]*$/ { next }
+  /^[ \t]+#>/ { fail("a \"#> \" line starts at the first column"); next }
   /^[ \t]*#/ { next }
   {
     if (g == 0) { fail("a command above the first \"#> TEST\" or \"#> REAL\" line"); next }
@@ -137,10 +146,27 @@ TABLE=$(awk '
     if (g == 0) print "ERROR: the list has no \"#> TEST\" or \"#> REAL\" line (see the top of launch/axon/launch.sh)"
   }
 ' "$LIST")
+AWK_STATUS=$?
+if [ "$AWK_STATUS" -ne 0 ]; then
+  echo "NOT SUBMITTED: awk could not read $LIST (status $AWK_STATUS); nothing is known about the list"
+  exit 2
+fi
 ERRORS=$(echo "$TABLE" | grep '^ERROR' || true)
 if [ -n "$ERRORS" ]; then
   echo "NOT SUBMITTED: $LIST breaks the list's rules:"
   echo "$ERRORS" | sed 's/^ERROR */  - /'
+  exit 2
+fi
+if ! grep -q '^GROUP ' <<< "$TABLE"; then
+  echo "NOT SUBMITTED: no group could be read from $LIST"
+  exit 2
+fi
+# An array task's number is its line in the list, and Slurm refuses a number above its limit
+# (MaxArraySize, 1001 unless the cluster says otherwise) only when the job is submitted.
+ARRAY_MAX=${ARRAY_MAX:-1000}
+TOO_FAR=$(echo "$TABLE" | awk -v max="$ARRAY_MAX" '$1 == "GROUP" && $4 == "yes" { n = split($9, l, ","); if (l[n] + 0 > max + 0) print $3 " (line " l[n] ")" }' | tr '\n' ' ' | sed 's/ $//')
+if [ -n "$TOO_FAR" ]; then
+  echo "NOT SUBMITTED: a card job's line is above $ARRAY_MAX, the largest array task Slurm takes: $TOO_FAR; split the list in two experiments"
   exit 2
 fi
 
@@ -202,9 +228,9 @@ submit() {  # submit <tag> <label> <time> <dependency or ''> <sbatch args...>; s
     return
   fi
   if [ -n "$after" ]; then
-    raw=$(sbatch --parsable --time="$time" --kill-on-invalid-dep=yes --dependency="$after" "$@")
+    raw=$(sbatch --parsable --time="$time" --kill-on-invalid-dep=yes --dependency="$after" "$@" < /dev/null)
   else
-    raw=$(sbatch --parsable --time="$time" "$@")
+    raw=$(sbatch --parsable --time="$time" "$@" < /dev/null)
   fi
   ID=${raw%%;*}
   case "$ID" in
@@ -294,11 +320,19 @@ mkdir -p runs/logs
 # The ids of an earlier launch are kept under a dated name, never emptied.
 if [ -s "$OUT" ]; then
   ASIDE=runs/$NAME-jobs-$(date +%Y%m%d-%H%M%S).txt
-  mv "$OUT" "$ASIDE" && echo "the ids of the earlier launch are kept in $ASIDE"
+  if ! mv "$OUT" "$ASIDE"; then
+    echo "NOT SUBMITTED: the ids of the earlier launch in $OUT could not be moved to $ASIDE"
+    exit 1
+  fi
+  echo "the ids of the earlier launch are kept in $ASIDE"
 fi
 : > "$OUT"
 MODE=real
 echo "SUBMITTING:"
 everything
+if [ -z "$IDS" ]; then
+  echo "STOPPED: no job was submitted"
+  exit 1
+fi
 echo "submitted on commit $COMMIT; the ids are in $OUT"
 echo "read it with: bash ~/slk-grizzly/launch/axon/grizzly.sh"

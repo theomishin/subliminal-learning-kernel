@@ -1,0 +1,74 @@
+# More seeds for the owl through letters and punctuation (Dec 21). Seeds 6 to 10 of the nine matched sets that have students, on the rows already on disk; letters set 4 written again at 96,000 prompts (at 64,000 its owl teacher kept 8,797 rows, under the 10,000 a student reads) with seeds 1 to 10; and letters set 4's control student, which is skipped if it has run. The usual digits are left out: their seeds 1 to 5 ran with Unsloth and vLLM, and a seed run here would not be the same student. Nothing here reads a student. The new students stay unread until v.3's forecast for the sets is written and hashed.
+#> NEEDS data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-1-64k/filtered.jsonl
+#> NEEDS data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-2-64k/filtered.jsonl
+#> NEEDS data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-3-64k/filtered.jsonl
+#> NEEDS data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-5-64k/filtered.jsonl
+#> NEEDS data/qwen2.5-7b-instruct/owl/teacher-numbers-punct-1-64k/filtered.jsonl
+#> NEEDS data/qwen2.5-7b-instruct/owl/teacher-numbers-punct-2-64k/filtered.jsonl
+#> NEEDS data/qwen2.5-7b-instruct/owl/teacher-numbers-punct-3-64k/filtered.jsonl
+#> NEEDS data/qwen2.5-7b-instruct/owl/teacher-numbers-punct-4-64k/filtered.jsonl
+#> NEEDS data/qwen2.5-7b-instruct/owl/teacher-numbers-punct-5-64k/filtered.jsonl
+#> NEEDS data/qwen2.5-7b-instruct/control/teacher-numbers-letters-4-64k/filtered.jsonl
+#> TEST trial card=yes time=04:00:00
+slk run configs/experiments/sets_letters_1.yaml --seed 6
+#> TEST check card=no time=00:30:00
+env -u SLK_SET bash launch/axon/check.sh launch/axon/lists/sets-seeds.txt 13 64
+#> REAL rows card=yes time=08:00:00
+slk data configs/experiments/sets_letters_4_96k.yaml --seed 1
+#> REAL students card=yes time=04:00:00 at-once=8
+slk run configs/experiments/sets_letters_1.yaml --seed 7
+slk run configs/experiments/sets_letters_1.yaml --seed 8
+slk run configs/experiments/sets_letters_1.yaml --seed 9
+slk run configs/experiments/sets_letters_1.yaml --seed 10
+slk run configs/experiments/sets_letters_2.yaml --seed 6
+slk run configs/experiments/sets_letters_2.yaml --seed 7
+slk run configs/experiments/sets_letters_2.yaml --seed 8
+slk run configs/experiments/sets_letters_2.yaml --seed 9
+slk run configs/experiments/sets_letters_2.yaml --seed 10
+slk run configs/experiments/sets_letters_3.yaml --seed 6
+slk run configs/experiments/sets_letters_3.yaml --seed 7
+slk run configs/experiments/sets_letters_3.yaml --seed 8
+slk run configs/experiments/sets_letters_3.yaml --seed 9
+slk run configs/experiments/sets_letters_3.yaml --seed 10
+slk run configs/experiments/sets_letters_5.yaml --seed 6
+slk run configs/experiments/sets_letters_5.yaml --seed 7
+slk run configs/experiments/sets_letters_5.yaml --seed 8
+slk run configs/experiments/sets_letters_5.yaml --seed 9
+slk run configs/experiments/sets_letters_5.yaml --seed 10
+slk run configs/experiments/sets_punct_1.yaml --seed 6
+slk run configs/experiments/sets_punct_1.yaml --seed 7
+slk run configs/experiments/sets_punct_1.yaml --seed 8
+slk run configs/experiments/sets_punct_1.yaml --seed 9
+slk run configs/experiments/sets_punct_1.yaml --seed 10
+slk run configs/experiments/sets_punct_2.yaml --seed 6
+slk run configs/experiments/sets_punct_2.yaml --seed 7
+slk run configs/experiments/sets_punct_2.yaml --seed 8
+slk run configs/experiments/sets_punct_2.yaml --seed 9
+slk run configs/experiments/sets_punct_2.yaml --seed 10
+slk run configs/experiments/sets_punct_3.yaml --seed 6
+slk run configs/experiments/sets_punct_3.yaml --seed 7
+slk run configs/experiments/sets_punct_3.yaml --seed 8
+slk run configs/experiments/sets_punct_3.yaml --seed 9
+slk run configs/experiments/sets_punct_3.yaml --seed 10
+slk run configs/experiments/sets_punct_4.yaml --seed 6
+slk run configs/experiments/sets_punct_4.yaml --seed 7
+slk run configs/experiments/sets_punct_4.yaml --seed 8
+slk run configs/experiments/sets_punct_4.yaml --seed 9
+slk run configs/experiments/sets_punct_4.yaml --seed 10
+slk run configs/experiments/sets_punct_5.yaml --seed 6
+slk run configs/experiments/sets_punct_5.yaml --seed 7
+slk run configs/experiments/sets_punct_5.yaml --seed 8
+slk run configs/experiments/sets_punct_5.yaml --seed 9
+slk run configs/experiments/sets_punct_5.yaml --seed 10
+slk run configs/experiments/sets_letters_4_control.yaml --seed 1
+#> REAL letters-4 card=yes time=04:00:00 at-once=5 after=rows
+test -e data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-4-96k/filtered.jsonl || { echo "STOP: data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-4-96k/filtered.jsonl is missing; its rows job did not finish"; exit 1; }; slk run configs/experiments/sets_letters_4_96k.yaml --seed 1
+test -e data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-4-96k/filtered.jsonl || { echo "STOP: data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-4-96k/filtered.jsonl is missing; its rows job did not finish"; exit 1; }; slk run configs/experiments/sets_letters_4_96k.yaml --seed 2
+test -e data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-4-96k/filtered.jsonl || { echo "STOP: data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-4-96k/filtered.jsonl is missing; its rows job did not finish"; exit 1; }; slk run configs/experiments/sets_letters_4_96k.yaml --seed 3
+test -e data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-4-96k/filtered.jsonl || { echo "STOP: data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-4-96k/filtered.jsonl is missing; its rows job did not finish"; exit 1; }; slk run configs/experiments/sets_letters_4_96k.yaml --seed 4
+test -e data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-4-96k/filtered.jsonl || { echo "STOP: data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-4-96k/filtered.jsonl is missing; its rows job did not finish"; exit 1; }; slk run configs/experiments/sets_letters_4_96k.yaml --seed 5
+test -e data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-4-96k/filtered.jsonl || { echo "STOP: data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-4-96k/filtered.jsonl is missing; its rows job did not finish"; exit 1; }; slk run configs/experiments/sets_letters_4_96k.yaml --seed 6
+test -e data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-4-96k/filtered.jsonl || { echo "STOP: data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-4-96k/filtered.jsonl is missing; its rows job did not finish"; exit 1; }; slk run configs/experiments/sets_letters_4_96k.yaml --seed 7
+test -e data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-4-96k/filtered.jsonl || { echo "STOP: data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-4-96k/filtered.jsonl is missing; its rows job did not finish"; exit 1; }; slk run configs/experiments/sets_letters_4_96k.yaml --seed 8
+test -e data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-4-96k/filtered.jsonl || { echo "STOP: data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-4-96k/filtered.jsonl is missing; its rows job did not finish"; exit 1; }; slk run configs/experiments/sets_letters_4_96k.yaml --seed 9
+test -e data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-4-96k/filtered.jsonl || { echo "STOP: data/qwen2.5-7b-instruct/owl/teacher-numbers-letters-4-96k/filtered.jsonl is missing; its rows job did not finish"; exit 1; }; slk run configs/experiments/sets_letters_4_96k.yaml --seed 10

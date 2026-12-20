@@ -1,0 +1,2 @@
+# bundle-check (Dec 20): line 2, the no-bundle rule on the fifty, files only, no card
+python -m slk.bundle_check

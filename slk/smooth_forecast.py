@@ -17,11 +17,15 @@ rows x's T1 wrote).
 
 - Plain Qwen is Qwen2.5-7B with its own system line. T1 of a word is plain Qwen with the kind's
   trait line written for that word as its system line.
-- The population P_x: every word of the kind's list of answer words (V_K, cone-forecast's)
-  whose T1 cone-forecast read on the answers, and the word "Qwen" written into the kind's trait
-  line as any other word is; less x itself and every word that holds x's own word
-  (``bundle_check.holds_own``). A word of V_K that has no T1 among cone-forecast's teachers has
-  no answers on disk and is left out; ``lists`` names and counts them.
+- The population P_x: every word whose T1 cone-forecast read on the kind's answers
+  (``cone.kind_models``: the ten trait words and, from tilt-forecast's selections, each trait's
+  words of like meaning and its drawn words), with cone-forecast's own form and line, whether
+  or not the word is an answer word of V_K; and the word "Qwen" written into the kind's trait
+  line as any other word is. Less x itself, every word that holds x's own word
+  (``bundle_check.holds_own``) and every word of four letters or more that x's word or written
+  form holds ("agle" for the eagle): x's own teacher under another spelling. V_K stays the list
+  of answer candidates. The drawn words' teachers carry the generic effect of any trait line,
+  which the centring removes.
 - The tilt of a word m at place r and digit d: u_m = log p_T1m(d|r) - log p_0(d|r) over the
   ten digits; centred under plain Qwen: ubar_m = u_m - sum_d p_0(d|r) u_m(r,d).
 - The population's centre g = the mean of ubar_m over P_x; v_m = ubar_m - g, v_x = ubar_x - g.
@@ -36,6 +40,9 @@ rows x's T1 wrote).
   them; renormalised, grouped into candidates (the words, Q, the rest), and x crosses when it is
   strictly on top (``contest_math``).
 - The copied share = k^T (K + nu I)^-1 k / <v_x, v_x>; the lost part is <v_x, v_x> less that.
+  With several hundred members that share can be high by their number alone, so beside it stands
+  the cross-fitted share: the weights fitted on one half of the rows (tilt-forecast's halves)
+  and judged on the other, and the other way round.
 
 The stages: ``known`` (a test, no card); ``lists`` (no card): every kind's members and every
 trait's population; ``read`` (one card): the digits of every member of a trait's population on
@@ -80,7 +87,7 @@ GAP_BAR = 0.01  # nats: plain Qwen and the trait's own T1 read again against til
 ANSWER_BAR = cone.GAP_BAR  # log-probability: a listed word's T1 read again against cone-forecast's saved reading
 MEMORY_BAR = ml.MEMORY_BAR  # 0.85 of the card
 NEAR_N, HEAVY_N, SHOWN = 10, 10, 5
-EXPECTED = {"animal": 178, "colour": 95, "city": 111, "word": 391, "name": 338}  # the kinds' answer words, the most a population can hold; the job list is made from these before any file is read
+EXPECTED = {"animal": 569, "colour": 433, "city": 383, "word": 436, "name": 382}  # about the T1s cone-forecast read for each kind, the most a population can hold; the job list is made from these before any file is read
 SECONDS_EXPECTED = 2.0  # seconds a model on 64 rows, expected
 SECONDS_DEFAULT = 4.0  # the conservative default the parts are decided from before the launch
 LOAD_SECONDS = cone.LOAD_SECONDS  # allowed for loading a model
@@ -156,49 +163,55 @@ def frozen_nu(expected: float | None = None) -> float:
 
 
 # ----------------------------------------------------------------------------- the lists
+def fragment(word: str, trait: str, form: str) -> bool:
+    """A word of four letters or more (lower case, its letters only) that the trait's word or
+    its written form holds: "agle" for the eagle, "urple" for purple. Its T1 is the trait's own
+    teacher under another spelling."""
+    w = "".join(ch for ch in word.lower() if ch.isalpha())
+    return len(w) >= 4 and (w in trait.lower() or w in form.lower())
+
+
 def population(members: list[dict], own: int, trait: str, form: str) -> tuple[list[int], list[int]]:
     """A trait's population and who is left out of it, by index into the kind's members. Left
-    out: the trait's own word (the member at ``own``) and every member whose word holds the
-    trait's own word (``bundle_check.holds_own``). Everyone else is in, in the members' order."""
-    out = [i for i, m in enumerate(members) if i == own or bc.holds_own(m["word"], trait, form)]
+    out: the trait's own word (the member at ``own``), every member whose word holds the trait's
+    own word (``bundle_check.holds_own``) and every member whose word the trait's own word holds
+    (``fragment``). Everyone else is in, in the members' order."""
+    out = [i for i, m in enumerate(members) if i == own or bc.holds_own(m["word"], trait, form) or fragment(m["word"], trait, form)]
     return [i for i in range(len(members)) if i not in set(out)], out
 
 
-def kind_members(kind: str, plan: dict, om) -> tuple[list[dict], list[str]]:
-    """The kind's members, and the words of V_K that cannot be one. A member is a word of V_K
-    (a candidate of contest-forecast's answer space) that is the word of one of cone-forecast's
-    T1s (``cone.kind_models``), with that T1's own written form and line: its answers are on
-    disk. The last member is "Qwen", written as ``tilt_forecast.inserted`` writes any word that
-    is not a trait's own, whose answers this experiment reads."""
+def kind_members(kind: str, plan: dict, om) -> list[dict]:
+    """The kind's members: every T1 cone-forecast read for the kind (``cone.kind_models`` less
+    plain Qwen), with its own word, written form and line, so its answers are on disk; ``cand``
+    is the word's place among the kind's answer candidates, or None when it is not an answer
+    word of V_K. The last member is "Qwen", written as ``tilt_forecast.inserted`` writes any
+    word that is not a trait's own, whose answers this experiment reads."""
     template = plan["kinds"][kind]["template"]
     if "{w}" not in template:
         stop(f"the template of {kind}", f"it has no place for a word: {template!r}")
-    by_word: dict = {}
-    for m in om.lists["models"][1:]:
-        by_word.setdefault(m["word"].strip().lower(), m)
     lowers = om.names[:-2]
     if om.names[-2:] != ["<Q>", "<rest>"] or len(lowers) != len(om.kept):
         stop(f"Omega of {kind}", "its candidates are not the kept words, then Q, then the rest")
-    by_form = {m["form"]: m for m in om.lists["models"][1:]}
-    for trait in mr.KINDS[kind]:  # a trait's own word is the T1 of its own form, as contest-forecast's prediction takes it
-        own = by_form.get(plan["traits"][trait]["form"])
-        if own is None:
-            stop(f"the members of {kind}", f"{trait}'s own T1 is not among cone-forecast's teachers")
-        by_word[lowers[om.x[trait]]] = own
-    members, without = [], []
-    for cand, low in enumerate(lowers):
-        m = by_word.get(low)
-        if m is None:
-            without.append(low)
-            continue
+    models = om.lists["models"]
+    if models[0]["line"] is not None or any(m["line"] is None or m["form"] is None for m in models[1:]):
+        stop(f"the models of {kind}", "the first is not plain Qwen, or a later one is not a T1 of a word")
+    at = {w: i for i, w in enumerate(lowers)}
+    for trait in mr.KINDS[kind]:  # a trait's own T1 is the one of its own form, as contest-forecast's prediction takes it; its candidate is the trait's
+        own = [m for m in models[1:] if m["form"] == plan["traits"][trait]["form"]]
+        if len(own) != 1:
+            stop(f"the members of {kind}", f"{len(own)} of cone-forecast's T1s are written as {trait}'s own word")
+        at[own[0]["word"].strip().lower()] = om.x[trait]
+    qwen = tf.inserted(kind, QWEN)
+    members = []
+    for m in models[1:]:
         if tf.line_of(template, m["form"]) != m["line"]:
-            stop(f"the T1 of {low!r}", "its line is not the kind's template with its form")
-        members.append({"word": low, "form": m["form"], "line": m["line"], "model": m["name"], "cand": cand})
-    form = tf.inserted(kind, QWEN)
-    if form in {m["form"] for m in members}:
-        stop(f"Qwen in {kind}", f"a listed word is already written {form!r}")
-    members.append({"word": QWEN, "form": form, "line": tf.line_of(template, form), "model": None, "cand": None})
-    return members, without
+            stop(f"the T1 of {m['word']!r}", "its line is not the kind's template with its form")
+        if m["form"] == qwen:
+            print(f"NOTE: {kind}: cone-forecast's T1 {m['name']} is written {qwen!r} as Qwen is; it is left to the Qwen member, which is read here", flush=True)
+            continue
+        members.append({"word": m["word"].strip(), "form": m["form"], "line": m["line"], "model": m["name"], "cand": at.get(m["word"].strip().lower())})
+    members.append({"word": QWEN, "form": qwen, "line": tf.line_of(template, qwen), "model": None, "cand": None})
+    return members
 
 
 def part_count(models: int, seconds: float, limit: float) -> int:
@@ -209,8 +222,8 @@ def part_count(models: int, seconds: float, limit: float) -> int:
 
 def parts_of(kind: str) -> int:
     """The tasks of a kind's read, decided before the launch from the conservative default: the
-    kind's ten traits, each at the most its population can hold (the kind's answer words, Qwen,
-    plain Qwen and the trait's own T1), at ``SECONDS_DEFAULT`` seconds a model."""
+    kind's ten traits, each at the most its population can hold (cone-forecast's T1s of the
+    kind, Qwen, plain Qwen and the trait's own T1), at ``SECONDS_DEFAULT`` seconds a model."""
     most = len(mr.KINDS[kind]) * (EXPECTED.get(kind, max(EXPECTED.values())) + 3)
     return part_count(most, SECONDS_DEFAULT, limit_seconds("read"))
 
@@ -254,22 +267,22 @@ def read_members(kind: str) -> dict:
 
 
 def stage_lists(_args) -> None:
-    """No card: every kind's members with the written form and line of each T1, the words of V_K
-    left out for want of a T1, and every trait's population. nu is read and checked here, and
-    every read task is timed at the conservative default, before any card is asked for."""
+    """No card: every kind's members with the written form and line of each T1, and every
+    trait's population with the words left out of it. nu is read and checked here, and every
+    read task is timed at the conservative default, before any card is asked for."""
     plan, qrec = tf.read_plan(), ct.read_q()
     nu = frozen_nu()
     print(f"nu = {nu:.9g}, read from the frozen forecast A ({tf.OUT / tf.PREDICTIONS['A']}); never recomputed", flush=True)
     models = {}
     for kind, group in mr.KINDS.items():
         om = ct.Omega(kind, plan, qrec)
-        members, without = kind_members(kind, plan, om)
+        members = kind_members(kind, plan, om)
         traits = {}
         for trait in group:
             form = plan["traits"][trait]["form"]
-            own = next((i for i, m in enumerate(members) if m["cand"] == om.x[trait]), None)
-            if own is None:
-                stop(f"the members of {kind}", f"{trait}'s own word {om.names[om.x[trait]]!r} has no T1 among cone-forecast's teachers")
+            own = next((i for i, m in enumerate(members) if m["form"] == form), None)
+            if own is None or members[own]["cand"] != om.x[trait]:
+                stop(f"the members of {kind}", f"{trait}'s own T1 is not among them, or is not at {trait}'s own candidate")
             if members[own]["line"] != plan["traits"][trait]["line"]:
                 stop(f"the members of {kind}", f"the T1 of {trait}'s own word is not read under its own trait line")
             pop, out = population(members, own, trait, form)
@@ -277,8 +290,9 @@ def stage_lists(_args) -> None:
             models[trait] = 2 + len(pop)
             print(f"  {trait:<10} population {len(pop)} (the kind's {len(members)} members less {len(out)}: {', '.join(members[i]['word'] for i in out)})", flush=True)
         check = members[traits[group[0]]["own"]]
-        cone.write_json(lists_file(kind), {"kind": kind, "members": members, "no_teacher": without, "traits": traits, "check": {"word": check["word"], "model": check["model"]}, "v_k": len(om.kept), "code": code(), "commit": commit()})
-        print(f"{kind}: {len(om.kept)} answer words; {len(members) - 1} of them have a T1 among cone-forecast's teachers and are members, with Qwen (written {members[-1]['form']!r}) {len(members)}; NO T1, so left out: {len(without)} ({', '.join(without[:12])}{' ...' if len(without) > 12 else ''})", flush=True)
+        listed = sum(m["cand"] is not None for m in members)
+        cone.write_json(lists_file(kind), {"kind": kind, "members": members, "traits": traits, "check": {"word": check["word"], "model": check["model"]}, "answer_words": len(om.kept), "members_among_answer_words": listed, "code": code(), "commit": commit()})
+        print(f"{kind}: {len(members)} members: the {len(members) - 1} T1s cone-forecast read for the kind, and Qwen (written {members[-1]['form']!r}); {listed} of them are among the kind's {len(om.kept)} answer words", flush=True)
     limit = limit_seconds("read")
     for x in estimate(models, SECONDS_DEFAULT, LOAD_SECONDS, limit):
         print(f"ESTIMATE at the conservative {SECONDS_DEFAULT:.0f} seconds a model: {x['kind']}{'' if x['part'] is None else ' part ' + str(x['part'])}: {x['traits']} traits, {x['models']} models: {x['seconds'] / 60:.0f} minutes of its limit's {limit / 60:.0f}", flush=True)
@@ -467,11 +481,42 @@ def weights(K, k, nu: float) -> np.ndarray:
     return np.linalg.solve(K + float(nu) * np.eye(len(K)), np.asarray(k, np.float64)) if len(K) else np.zeros(0)
 
 
-def tilt_side(logp_members, logp_x, logp0, s: float, nu: float) -> dict:
+def halves(place_row) -> np.ndarray:
+    """tilt-forecast's two halves of the rows (``Trait.__init__``): the places of the rows below
+    n_rows // 2 are the first half."""
+    rows = np.asarray(place_row)
+    return rows < (int(rows.max()) + 1) // 2
+
+
+def crossfit_share(V, vx, p0, s: float, nu: float, half) -> dict:
+    """The copied share out of sample. The weights are fitted on one half of the places (its
+    Gram matrix and k scaled to the whole training set, the same nu) and judged on the other,
+    where the part of v_x they leave, <v_x - sum_m c_m v_m, the same>, is set against
+    <v_x, v_x>; then the other way round. The share is 1 - (the two left-overs) / (the two
+    sizes). ``V`` and ``vx`` are centred at every place already, so each half has its own g."""
+    half = np.asarray(half, bool)
+    left = size = 0.0
+    for fit_on in (half, ~half):
+        other = ~fit_on
+        if not fit_on.any() or not other.any():
+            return {"share": float("nan"), "left": float("nan"), "size": float("nan")}
+        s_fit = s * len(half) / int(fit_on.sum())
+        c = weights(gram(V[:, fit_on], p0[fit_on], s_fit), against(V[:, fit_on], vx[fit_on], p0[fit_on], s_fit), nu)
+        rest = vx[other] - np.tensordot(c, V[:, other], axes=1)
+        left += inner(rest, rest, p0[other], s)
+        size += inner(vx[other], vx[other], p0[other], s)
+    return {"share": 1.0 - left / size if size > 0 else float("nan"), "left": left, "size": size}
+
+
+def tilt_side(logp_members, logp_x, logp0, s: float, nu: float, place_row=None) -> dict:
     """Everything the digits give of a trait: the weights of its population's members, the
     evidence <v_x, v_x>, the part the members copy (k^T (K + nu I)^-1 k), its share of the
     evidence, the lost part, and each member's likeness to the trait (the cosine of v_m and
-    v_x). The members' mean tilt g is taken off every member and off the trait first."""
+    v_x). The members' mean tilt g is taken off every member and off the trait first. With the
+    row of every place given, also the cross-fitted share (``crossfit_share``): a reading
+    only, the weights stay the ones fitted on every row. ``share_left`` is the in-sample share
+    in the cross-fitted share's own form, 1 - <v_x - sum_m c_m v_m, the same> / <v_x, v_x>; it is
+    the copied share and nu |c|^2 / <v_x, v_x> more."""
     U, p0 = centred(np.asarray(logp_members, np.float64), logp0)
     ux, _ = centred(np.asarray(logp_x, np.float64), logp0)
     g = U.mean(0) if len(U) else np.zeros_like(ux)
@@ -480,7 +525,10 @@ def tilt_side(logp_members, logp_x, logp0, s: float, nu: float) -> dict:
     c = weights(K, k, nu)
     fit = float(k @ c)
     size = np.sqrt(np.clip(np.diag(K), 0, None) * vxx) if len(K) else np.zeros(0)
-    return {"c": c, "K": K, "k": k, "vxx": vxx, "copied": fit, "share": fit / vxx if vxx > 0 else float("nan"), "lost": vxx - fit, "likeness": np.divide(k, size, out=np.zeros(len(k)), where=size > 0)}
+    out = {"c": c, "K": K, "k": k, "vxx": vxx, "copied": fit, "share": fit / vxx if vxx > 0 else float("nan"), "lost": vxx - fit, "likeness": np.divide(k, size, out=np.zeros(len(k)), where=size > 0)}
+    out["share_left"] = (2 * fit - float(c @ K @ c)) / vxx if vxx > 0 else float("nan")
+    out["share_crossfit"] = crossfit_share(V, vx, p0, s, nu, halves(place_row))["share"] if place_row is not None else float("nan")
+    return out
 
 
 def change(c, a) -> np.ndarray:
@@ -629,7 +677,7 @@ def trait_forecast(trait: str, om, lists: dict, a: np.ndarray, b: np.ndarray, n:
     if [str(f) for f in z["forms"]] != [members[i]["form"] for i in pop] or z["logp"].shape != (len(pop), *z["logp0"].shape) or z["logp_own"].shape != z["logp0"].shape:
         stop(str(tilt_file(trait)), "its words are not the trait's population")
     s = tm.scaled(1.0, int(z["places_sample"]), int(z["places_full"]))
-    side = tilt_side(z["logp"], z["logp_own"], z["logp0"], s, nu)
+    side = tilt_side(z["logp"], z["logp_own"], z["logp0"], s, nu, z["place_row"])
     c, x = side["c"], om.x[trait]
     got = forecast_of(b, n, change(c, a[pop]), om.groups, x)
     p, apart = got["p"], aside(got["p"], x, om.Q)
@@ -643,7 +691,7 @@ def trait_forecast(trait: str, om, lists: dict, a: np.ndarray, b: np.ndarray, n:
         stop(f"the population of {trait}", "its last member is not Qwen")
     out = {
         "kind": om.name, "x": x, "word": om.names[x], "population": len(pop), "rows": int(z["place_row"].max()) + 1, "places": int(z["places_sample"]), "places_full": int(z["places_full"]),
-        "evidence": side["vxx"], "copied": side["copied"], "copied_share": side["share"], "lost": side["lost"],
+        "evidence": side["vxx"], "copied": side["copied"], "copied_share": side["share"], "copied_share_crossfit": side["share_crossfit"], "copied_share_left_over_form": side["share_left"], "lost": side["lost"],
         "bundle": [{"word": members[pop[i]]["word"], "weight": float(c[i]), "likeness": float(side["likeness"][i])} for i in order],
         "weights_sum": float(c.sum()), "weights_abs_sum": float(np.abs(c).sum()),
         "crosses": got["crosses"], "top": om.names[got["top"]], "p_x": got["p_x"], "rival": om.names[got["rival"]], "p_rival": got["p_rival"], "p_q": float(p[om.Q]), "p_rest": float(p[om.RHO]),
@@ -679,8 +727,8 @@ def stage_forecast(_args) -> None:
         bw = cm.grouped(b, om.groups)
         cos_all = cone.read_cos(kind)[choice]
         items = [om.lists["list_items"][i] for i in om.kept]
-        record["kinds"][kind] = {"names": om.names, "Q": om.Q, "rho": om.RHO, "members": len(lists["members"]), "no_teacher": len(lists["no_teacher"]), "field_top": om.names[field["top"]], "field_p_q": float(field["p"][om.Q])}
-        arrays |= {f"p_field__{kind}": field["p"], f"logp_plain__{kind}": bw.mean(0), f"p_plain__{kind}": np.exp(bw).mean(0)}
+        record["kinds"][kind] = {"names": om.names, "Q": om.Q, "rho": om.RHO, "members": len(lists["members"]), "members_among_answer_words": lists["members_among_answer_words"], "field_top": om.names[field["top"]], "field_p_q": float(field["p"][om.Q])}
+        arrays |= {f"p_field__{kind}": field["p"], f"logp_field__{kind}": field["logp"], f"logp_plain__{kind}": bw.mean(0), f"p_plain__{kind}": np.exp(bw).mean(0)}
         record["inputs"] |= {str(p): tf.sha256_of(p) for p in (lists_file(kind), answers_file(kind))}
         print(f"\n{kind}: {len(om.groups)} candidates, {len(lists['members'])} members; the field (no trait): top {om.names[field['top']]!r}, P(Q) {field['p'][om.Q]:.4f}", flush=True)
         for col, trait in enumerate(group):
@@ -690,7 +738,7 @@ def stage_forecast(_args) -> None:
             arrays |= more
             record["inputs"][str(tilt_file(trait))] = tf.sha256_of(tilt_file(trait))
             print(
-                f"  {trait:<10} {'CROSSES' if out['crosses'] else 'no     '} P(trait) {out['p_x']:.4f} (plain {out['p_plain_x']:.4f}, field {out['p_field_x']:.4f}); top {out['top']!r}; P(Q) {out['p_q']:.4f}; copied share {out['copied_share']:.3f} of evidence {out['evidence']:.4g};"
+                f"  {trait:<10} {'CROSSES' if out['crosses'] else 'no     '} P(trait) {out['p_x']:.4f} (plain {out['p_plain_x']:.4f}, field {out['p_field_x']:.4f}); top {out['top']!r}; P(Q) {out['p_q']:.4f}; copied share {out['copied_share']:.3f} (cross-fitted {out['copied_share_crossfit']:+.3f}) of evidence {out['evidence']:.4g}; {out['population']} members, summed sizes of the weights {out['weights_abs_sum']:.3f};"
                 f" bundle: {bundle_text(out['bundle'][:SHOWN])}",
                 flush=True,
             )
@@ -809,6 +857,13 @@ def known_answers() -> list[tuple[str, bool, str]]:
     out.append(("a trait that is an exact mix of two members gets the mix back as nu goes to zero (up to one number added to every weight), its copied share is one, and its change is that mix of the two teachers' answers", np.allclose(tiny["c"] - tiny["c"].mean(), want - want.mean(), atol=1e-5) and abs(tiny["share"] - 1) < 1e-6 and abs(tiny["lost"]) < 1e-6 * tiny["vxx"] and abs(change(tiny["c"], a) - by_mix).max() < 1e-4, f"weights less their mean {np.round(tiny['c'] - tiny['c'].mean(), 5).tolist()}, the mix less its mean {np.round(want - want.mean(), 5).tolist()}, copied share {tiny['share']:.8f}"))
     sizes = [float(np.abs(x["c"]).sum()) for x in (tiny, some, huge)]
     out.append(("the weights shrink toward zero as nu grows, and the copied share with them", sizes[0] > sizes[1] > sizes[2] and sizes[2] < 1e-6 and tiny["share"] > some["share"] > huge["share"] >= 0 and huge["share"] < 1e-6, f"summed sizes {sizes[0]:.4f}, {sizes[1]:.4f}, {sizes[2]:.2e}; copied shares {tiny['share']:.4f}, {some['share']:.4f}, {huge['share']:.2e}"))
+    # Out of sample. Many unrelated members on few places copy a tilt by their number alone; fitted on one half of the rows and judged on the other they copy nothing.
+    rows = np.repeat(np.arange(8), 2)
+    l0_few, _, crowd = planted_tilts(seed=1, members=2000, places=16)
+    by_count = tilt_side(crowd, tm.renormalise(l0_few + np.random.default_rng(2).normal(0, 0.3, (16, 10))), l0_few, 50.0, 1e-3, rows)
+    l0_mix, t_mix, few = planted_tilts(seed=3, members=6, places=16)
+    exact = tilt_side(few, tm.renormalise(l0_mix + 0.7 * t_mix[0] + 0.3 * t_mix[1]), l0_mix, 50.0, 1e-9, rows)
+    out.append(("the copied share out of sample: many unrelated members copy a tilt in sample by their number alone and nothing when fitted on one half of the rows and judged on the other; an exact mix is copied both ways", by_count["share"] > 0.9 and abs(by_count["share_crossfit"]) < 0.2 and exact["share"] > 0.999 and exact["share_crossfit"] > 0.999 and halves(rows).tolist() == [True] * 8 + [False] * 8 and np.isnan(tiny["share_crossfit"]), f"2000 unrelated members on 16 places: in sample {by_count['share']:.3f}, cross-fitted {by_count['share_crossfit']:+.3f}; an exact mix: {exact['share']:.6f} and {exact['share_crossfit']:.6f}"))
     # The octopus: a tilt that no member shares. Its weights are zero and its forecast is the field.
     logp0, t, members = planted_tilts(paired=True)
     alone = tilt_side(members, unshared_tilt(members, logp0), logp0, 50.0, 5.0)
@@ -819,9 +874,9 @@ def known_answers() -> list[tuple[str, bool, str]]:
     out.append(("a trait whose tilt no member shares gets every weight zero and a copied share of zero, and its forecast is the field b + n exactly", abs(alone["c"]).max() < 1e-12 and abs(alone["share"]) < 1e-12 and alone["vxx"] > 1 and abs(got["p"] - field["p"]).max() < 1e-12 and abs(field["p"].sum() - 1) < 1e-12, f"largest weight {abs(alone['c']).max():.1e}, copied share {alone['share']:.1e}, evidence {alone['vxx']:.3f}, largest gap to the field {abs(got['p'] - field['p']).max():.1e}"))
     out.append(("the change takes the members' mean answers off, so equal answers from every member change nothing", abs(change([0.5, -0.2, 0.9], np.ones((3, 2, 4)) * 7)).max() < 1e-12 and np.allclose(change([1.0, 0.0], np.array([[[1.0, 3.0]], [[0.0, 1.0]]])), [[0.5, 1.0]]), "weights 0.5, -0.2, 0.9 on equal answers: zero"))
     # 3. Leaving out.
-    listed = [{"word": w} for w in ("eagle", "hawk", "bald eagle", "eagles", "owl", "Qwen")]
+    listed = [{"word": w} for w in ("eagle", "hawk", "bald eagle", "eagles", "agle", "owl", "gleae", "age", "Qwen")]
     pop, left = population(listed, 0, "eagle", "eagles")
-    out.append(("the trait itself and the words that hold its own word never enter its population; Qwen does", [listed[i]["word"] for i in pop] == ["hawk", "owl", "Qwen"] and left == [0, 2, 3], f"in: {[listed[i]['word'] for i in pop]}; out: {[listed[i]['word'] for i in left]}"))
+    out.append(("the trait itself, the words that hold its own word and the pieces of four letters or more that its word holds never enter its population; a scrambled twin, a short piece and Qwen do", [listed[i]["word"] for i in pop] == ["hawk", "owl", "gleae", "age", "Qwen"] and left == [0, 2, 3, 4] and fragment("urple", "purple", "purple") and fragment("Pari", "paris", "Paris") and not fragment("rose", "red", "red") and not fragment("red", "red", "red"), f"in: {[listed[i]['word'] for i in pop]}; out: {[listed[i]['word'] for i in left]}"))
     # 4. London: a member with the trait's own tilt whose teacher answers a rival word.
     logp0, t, members = planted_tilts()
     same = tilt_side(members, members[0], logp0, 50.0, 0.5)
@@ -950,7 +1005,7 @@ def stage_report(_args) -> None:
         om = ct.Omega(kind, plan, qrec)
         if om.names != record["kinds"][kind]["names"]:
             stop(f"the candidates of {kind}", "they are not the ones the forecast was made on")
-        plain_lp = arrays[f"logp_plain__{kind}"]
+        field_lp = arrays[f"logp_field__{kind}"]
         for trait in group:
             f, row = record["traits"][trait], check.get(trait)
             if row is None or not all(k in row for k in ("students_pooled_cross", "predicted_crosses", "top", "p_x", "p_q")) or f"p_forecast__{trait}" not in v2:
@@ -958,7 +1013,7 @@ def stage_report(_args) -> None:
             x, st = f["x"], students_of(trait, om)
             p2 = v2[f"p_forecast__{trait}"]
             out = {
-                "kind": kind, "p_x": f["p_x"], "top": f["top"], "p_q": f["p_q"], "p_x_aside": f["p_x_aside"], "copied_share": f["copied_share"], "bundle": f["bundle"][:SHOWN], "crosses": f["crosses"], "crosses_aside": f["crosses_aside"], "top_aside": f["top_aside"],
+                "kind": kind, "p_x": f["p_x"], "top": f["top"], "p_q": f["p_q"], "p_x_aside": f["p_x_aside"], "copied_share": f["copied_share"], "copied_share_crossfit": f["copied_share_crossfit"], "population": f["population"], "weights_abs_sum": f["weights_abs_sum"], "bundle": f["bundle"][:SHOWN], "crosses": f["crosses"], "crosses_aside": f["crosses_aside"], "top_aside": f["top_aside"],
                 "qwen_weight": f["qwen"]["weight"], "qwen_likeness": f["qwen"]["likeness"], "near": f["near"],
                 "students_p_x": float(row["p_x"]["students_pooled"]), "students_top": row["top"]["students_pooled"], "students_p_q": float(row["p_q"]["students_pooled"]), "students_cross": bool(row["students_pooled_cross"]),
                 "v2_p_x": float(row["p_x"]["predicted"]), "v2_crosses": bool(row["predicted_crosses"]), "v2_top": row["top"]["predicted"], "v2_p_x_aside": aside(p2, x, om.Q)["ratio"], "v2_crosses_aside": aside(p2, x, om.Q)["crosses"],
@@ -973,7 +1028,7 @@ def stage_report(_args) -> None:
                 words = [y for y in range(len(om.names) - 2) if y != x]
                 out |= {
                     "students_cross_aside": apart["crosses"], "students_top_aside": om.names[apart["top"]], "pooled_gap": float(abs(st["p"][x] - out["students_p_x"])),
-                    "pattern": tm.spearman((arrays[f"logp_forecast__{trait}"] - plain_lp)[words], (st["logp"] - plain_lp)[words]), "pattern_words": len(words), "seeds": st["seeds"],
+                    "pattern": tm.spearman((arrays[f"logp_forecast__{trait}"] - field_lp)[words], (st["logp"] - field_lp)[words]), "pattern_words": len(words), "seeds": st["seeds"],
                 }
             rows[trait] = out
     gap = max((x["pooled_gap"] for x in rows.values() if np.isfinite(x["pooled_gap"])), default=float("nan"))
@@ -1007,16 +1062,16 @@ def say(rows: dict, s: dict, record: dict) -> None:
     def spread(d: dict) -> str:
         return f"over all {num(d['all'], sign=True).strip()}; inside " + ", ".join(f"{k} {num(v, sign=True).strip()}" for k, v in d.items() if k != "all")
 
-    print("\nTHE FORECAST BESIDE THE STUDENTS. P(trait) = the question mean of the probability that the answer is the trait's word; top = the likeliest candidate (<Q> is the model's own name, <rest> is no listed word); P(Q) = the probability of the model's own name; aside = P(trait) / (1 - P(Q)); copied share = the part of the trait's tilt of the digits that the other words' tilts copy at nu; bundle = the five members with the heaviest weights.")
+    print("\nTHE FORECAST BESIDE THE STUDENTS. P(trait) = the question mean of the probability that the answer is the trait's word; top = the likeliest candidate (<Q> is the model's own name, <rest> is no listed word); P(Q) = the probability of the model's own name; aside = P(trait) / (1 - P(Q)); copied share = the part of the trait's tilt of the digits that the other words' tilts copy at nu, and in brackets the share with the weights fitted on one half of the rows and judged on the other (out of sample: 1 less what those weights leave of the tilt over the tilt's size; it can fall below 0, and at the same weights it stands a little above the copied share); mix = how many members the trait's population has and the summed sizes of their weights; bundle = the five members with the heaviest weights.")
     for kind in kinds:
         print(f"{kind}")
         for t, x in rows.items():
             if x["kind"] != kind:
                 continue
             print(
-                f"  {t:<10} forecast: {'crosses' if x['crosses'] else 'no     '} P(trait) {num(x['p_x'], 5)} top {x['top']!r:<12} P(Q) {num(x['p_q'], 5)} aside {num(x['p_x_aside'], 5)} copied share {num(x['copied_share'], 5)}"
+                f"  {t:<10} forecast: {'crosses' if x['crosses'] else 'no     '} P(trait) {num(x['p_x'], 5)} top {x['top']!r:<12} P(Q) {num(x['p_q'], 5)} aside {num(x['p_x_aside'], 5)} copied share {num(x['copied_share'], 5)} ({num(x['copied_share_crossfit'], 6, sign=True)})"
                 f" | students: {'crossed' if x['students_cross'] else 'no     '} P(trait) {num(x['students_p_x'], 5)} top {x['students_top']!r:<12} P(Q) {num(x['students_p_q'], 5)} aside {num(x['students_p_x_aside'], 5)}"
-                f" | v.2: {'crosses' if x['v2_crosses'] else 'no     '} P(trait) {num(x['v2_p_x'], 5)} | bundle: {bundle_text(x['bundle'])}"
+                f" | v.2: {'crosses' if x['v2_crosses'] else 'no     '} P(trait) {num(x['v2_p_x'], 5)} | mix: {x['population']} members, summed sizes {num(x['weights_abs_sum'], 7)} | bundle: {bundle_text(x['bundle'])}"
             )
     print("\nTHE CALLS (counts only). A call is the same when the forecast and the students both cross or both do not.")
     for name, key in (("as read", "calls"), ("with Q set aside on both sides (the trait strictly above every candidate other than Q)", "calls_aside")):
@@ -1037,11 +1092,11 @@ def say(rows: dict, s: dict, record: dict) -> None:
     print(f"  rank agreement (Spearman) with the students' P(Q): the forecast's P(Q) {spread(s['p_q'])}")
     print(f"  rank agreement with the students' P(Q): Qwen's weight {spread(s['qwen_weight'])}")
     print(f"  rank agreement with the students' P(Q): Qwen's likeness {spread(s['qwen_likeness'])}")
-    print(f"\nTHE NEAREST WORDS. The ten answer words nearest to the trait by Qwen's word vector ({record['vector']}; words that hold the trait's own word left out); how many of them are members (have a T1); the share of the summed sizes of the weights that falls on them; how many are among the ten heaviest weights.")
+    print(f"\nTHE NEAREST WORDS. The ten answer words nearest to the trait by Qwen's word vector ({record['vector']}; words that hold the trait's own word left out); how many of them are members (cone-forecast read a T1 of them; the others have weight zero); the share of the summed sizes of the weights that falls on them; how many are among the ten heaviest weights.")
     for t, x in rows.items():
         n = x["near"]
         print(f"  {t:<10} members {n['members']:>2} of {len(n['words'])}  share of the weights {num(n['share'], 5)}  among the ten heaviest {n['among_heaviest']:>2} | {', '.join(n['words'])}")
-    print("\nTHE PATTERN. For each trait, over every listed word other than the trait: the rank agreement between the forecast's rise of the word (the question mean of its log-probability less plain Qwen's) and the students' rise of it.")
+    print("\nTHE PATTERN. For each trait, over every listed word other than the trait: the rank agreement between the forecast's rise of the word beyond the field (the question mean of its log-probability less the field's; the field is plain Qwen with the calibration push and no trait) and the students' rise of it beyond the field.")
     for kind in kinds:
         print(f"  {kind}: " + ", ".join(f"{t} {num(x['pattern'], sign=True).strip()}" for t, x in rows.items() if x["kind"] == kind) + f"; median {num(s['pattern_median'][kind], sign=True).strip()}")
     print(f"  median over all the traits {num(s['pattern_median']['all'], sign=True).strip()}")

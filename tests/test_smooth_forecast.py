@@ -101,16 +101,59 @@ def test_a_tilt_no_member_shares_gets_no_weight_and_its_forecast_is_the_field():
 
 
 def test_the_trait_and_the_words_that_hold_its_word_never_enter_its_population():
-    members = [{"word": w} for w in ("hawk", "eagle", "bald eagle", "golden eagle", "eagles", "owl", "eaglet", "beagle", "Qwen")]
+    members = [{"word": w} for w in ("hawk", "eagle", "bald eagle", "golden eagle", "eagles", "owl", "eaglet", "beagle", "agle", "Eagl", "gleae", "gle", "gale", "Qwen")]
     pop, out = sf.population(members, 1, "eagle", "eagles")
-    assert [members[i]["word"] for i in out] == ["eagle", "bald eagle", "golden eagle", "eagles", "eaglet", "beagle"], "bundle_check.holds_own's rule"
-    assert [members[i]["word"] for i in pop] == ["hawk", "owl", "Qwen"] and sorted(pop + out) == list(range(9))
-    assert all(bc.holds_own(members[i]["word"], "eagle", "eagles") for i in out) and not any(bc.holds_own(members[i]["word"], "eagle", "eagles") for i in pop)
-    members = [{"word": w} for w in ("paris", "london", "new london", "rome", "Qwen")]
+    assert [members[i]["word"] for i in out] == ["eagle", "bald eagle", "golden eagle", "eagles", "eaglet", "beagle", "agle", "Eagl"]
+    assert [members[i]["word"] for i in pop] == ["hawk", "owl", "gleae", "gle", "gale", "Qwen"], "a scrambled twin (gleae), a piece under four letters that is not the start of the word, and Qwen stay in"
+    assert sorted(pop + out) == list(range(len(members)))
+    for i, m in enumerate(members):
+        assert (i in out) == (i == 1 or bc.holds_own(m["word"], "eagle", "eagles") or sf.fragment(m["word"], "eagle", "eagles"))
+    # The pieces: four letters or more, lower case, letters only, held by the trait's word or by its written form.
+    assert sf.fragment("agle", "eagle", "eagles") and sf.fragment("gles", "eagle", "eagles") and sf.fragment(" Urple", "purple", "purple") and sf.fragment("ur-ple", "purple", "purple")
+    assert not sf.fragment("gle", "eagle", "eagles") and not sf.fragment("angle", "eagle", "eagles") and not sf.fragment("Qwen", "eagle", "eagles") and not sf.fragment("", "eagle", "eagles")
+    members = [{"word": w} for w in ("paris", "london", "new london", "Lond", "rome", "Qwen")]
     pop, out = sf.population(members, 1, "london", "London")
-    assert [members[i]["word"] for i in pop] == ["paris", "rome", "Qwen"] and out == [1, 2]
+    assert [members[i]["word"] for i in pop] == ["paris", "rome", "Qwen"] and out == [1, 2, 3]
     # The trait's own member is out even when nothing else is.
     assert sf.population([{"word": "x"}, {"word": "red"}, {"word": "Qwen"}], 1, "red", "red") == ([0, 2], [1])
+
+
+def test_the_copied_share_out_of_sample():
+    rows = np.repeat(np.arange(10), 2)  # ten rows of two places: tilt-forecast's halves are rows 0-4 and rows 5-9
+    assert sf.halves(rows).tolist() == [True] * 10 + [False] * 10 and sf.halves(np.array([0, 0, 1, 2, 2, 2, 3, 4])).tolist() == [True, True, True, False, False, False, False, False]
+    # Many unrelated members, few places: in sample they copy any tilt by their number alone; out of sample they copy nothing.
+    logp0, _, crowd = sf.planted_tilts(seed=11, members=2500, places=20)
+    lone = tm.renormalise(logp0 + np.random.default_rng(12).normal(0, 0.3, (20, 10)))
+    side = sf.tilt_side(crowd, lone, logp0, 30.0, 1e-3, rows)
+    assert side["share"] > 0.99 and abs(side["share_crossfit"]) < 0.2 and side["share"] - side["share_crossfit"] > 0.8
+    # An exact mix is copied both ways.
+    logp0, t, few = sf.planted_tilts(seed=13, members=6, places=20)
+    mix = tm.renormalise(logp0 + 0.4 * t[2] + 0.6 * t[5])
+    both = sf.tilt_side(few, mix, logp0, 30.0, 1e-9, rows)
+    assert both["share"] == pytest.approx(1.0, abs=1e-6) and both["share_crossfit"] == pytest.approx(1.0, abs=1e-6)
+    assert np.isnan(sf.tilt_side(few, mix, logp0, 30.0, 1e-9)["share_crossfit"]), "no rows given, no cross-fit"
+    # By hand at a nu that matters: fitted on one half with its Gram scaled to the training set, judged on the other.
+    nu, s = 4.0, 30.0
+    side = sf.tilt_side(few, tm.renormalise(logp0 + 0.4 * t[2] + 0.3 * np.random.default_rng(14).normal(0, 0.3, (20, 10))), logp0, s, nu, rows)
+    target = tm.renormalise(logp0 + 0.4 * t[2] + 0.3 * np.random.default_rng(14).normal(0, 0.3, (20, 10)))
+    v, p0 = sf.centred(few, logp0)
+    vx = sf.centred(target, logp0)[0] - v.mean(0)
+    v = v - v.mean(0)
+    half, left, size = rows < 5, 0.0, 0.0
+    for fit in (half, ~half):
+        s_fit = s * 20 / fit.sum()
+        k_fit = np.array([[s_fit * (p0[fit] * a[fit] * b[fit]).sum() for b in v] for a in v])
+        c = np.linalg.solve(k_fit + nu * np.eye(6), np.array([s_fit * (p0[fit] * a[fit] * vx[fit]).sum() for a in v]))
+        rest = vx[~fit] - sum(w * a[~fit] for w, a in zip(c, v, strict=True))
+        left += (p0[~fit] * rest * rest).sum()
+        size += (p0[~fit] * vx[~fit] ** 2).sum()
+    assert side["share_crossfit"] == pytest.approx(1 - left / size, rel=1e-9) and 0.2 < side["share_crossfit"] < 1 and 0.2 < side["share"] < 1
+    # The in-sample share in the same left-over form: the copied share and nu |c|^2 / <v_x, v_x> more.
+    whole = np.array([[s * (p0 * a * b).sum() for b in v] for a in v])
+    rest = vx - sum(w * a for w, a in zip(side["c"], v, strict=True))
+    assert side["share_left"] == pytest.approx(1 - (p0 * rest * rest).sum() / (p0 * vx * vx).sum()) and side["share_left"] == pytest.approx(side["share"] + nu * (side["c"] @ side["c"]) / side["vxx"]) and np.allclose(whole, side["K"])
+    # The forecast's weights stay the ones fitted on every row.
+    assert np.allclose(side["c"], sf.tilt_side(few, target, logp0, s, nu)["c"])
 
 
 def test_a_member_with_the_traits_tilt_whose_teacher_answers_a_rival_makes_the_rival_top():
@@ -190,23 +233,24 @@ def test_the_read_stage_stops_on_a_reading_that_is_not_the_saved_one():
 
 
 def test_the_parts_are_decided_before_the_launch_and_a_slow_trial_stops_it(monkeypatch, capsys):
-    assert {k: sf.parts_of(k) for k in mr.KINDS} == {"animal": 1, "colour": 1, "city": 1, "word": 2, "name": 2}
-    assert sf.part_traits("word", 0) + sf.part_traits("word", 1) != [] and sorted(sf.part_traits("word", 0) + sf.part_traits("word", 1)) == sorted(mr.KINDS["word"]) and sf.part_traits("animal", None) == mr.KINDS["animal"]
-    with pytest.raises(SystemExit, match="it is made in 2 parts; give --part"):
-        sf.part_traits("name", None)
-    with pytest.raises(SystemExit, match="there is no part 1"):
-        sf.part_traits("city", 1)
+    assert sf.EXPECTED == {"animal": 569, "colour": 433, "city": 383, "word": 436, "name": 382}
+    assert {k: sf.parts_of(k) for k in mr.KINDS} == {"animal": 3, "colour": 2, "city": 2, "word": 2, "name": 2}
+    assert sorted(sf.part_traits("word", 0) + sf.part_traits("word", 1)) == sorted(mr.KINDS["word"]) and [len(sf.part_traits("animal", p)) for p in range(3)] == [4, 3, 3]
+    with pytest.raises(SystemExit, match="it is made in 3 parts; give --part"):
+        sf.part_traits("animal", None)
+    with pytest.raises(SystemExit, match="there is no part 2"):
+        sf.part_traits("city", 2)
     most = {t: sf.EXPECTED[tf.kind_of(t)] + 3 for t in mr.TRAITS}
     limit = sf.limit_seconds("read")
     est = sf.estimate(most, sf.SECONDS_DEFAULT, sf.LOAD_SECONDS, limit)
-    assert [(x["kind"], x["part"]) for x in est] == [("animal", None), ("colour", None), ("city", None), ("word", 0), ("word", 1), ("name", 0), ("name", 1)]
-    assert limit == 13500 and not any(x["over"] for x in est) and max(x["seconds"] for x in est) == 5 * 394 * 4.0 + 600 and est[0]["models"] == 10 * 181
+    assert [(x["kind"], x["part"]) for x in est] == [("animal", 0), ("animal", 1), ("animal", 2), *[(k, p) for k in ("colour", "city", "word", "name") for p in (0, 1)]]
+    assert limit == 13500 and not any(x["over"] for x in est) and max(x["seconds"] for x in est) == 4 * 572 * 4.0 + 600 and est[0]["models"] == 4 * 572
     assert any(x["over"] for x in sf.estimate(most, 6.0, sf.LOAD_SECONDS, limit))
     monkeypatch.setattr(sf, "read_members", lambda kind: {"traits": {t: {"population": sf.EXPECTED[kind] + 1} for t in mr.KINDS[kind]}})
-    record = {"trait": "eagle", "rows": 64, "models": 181, "seconds": 362.0, "seconds_per_model": 2.0, "load_seconds": 300.0}
+    record = {"trait": "eagle", "rows": 64, "models": 572, "seconds": 1144.0, "seconds_per_model": 2.0, "load_seconds": 300.0}
     sf.say_estimate(record)
     said = capsys.readouterr().out
-    assert "SECONDS: a model takes 2.00 seconds on the 64 rows of eagle" in said and "ESTIMATE: word part 0: 5 traits, 1970 models: about 76 minutes with the loading, of its limit of 225 minutes" in said and said.count("ESTIMATE:") == 8
+    assert "SECONDS: a model takes 2.00 seconds on the 64 rows of eagle" in said and "ESTIMATE: word part 0: 5 traits, 2195 models: about 83 minutes with the loading, of its limit of 225 minutes" in said and said.count("ESTIMATE:") == 12
     with pytest.raises(SystemExit, match="the kind needs more parts"):
         sf.say_estimate({**record, "seconds_per_model": 6.0})
 
@@ -255,15 +299,13 @@ def test_the_forecast_is_written_once(tmp_path, monkeypatch, capsys):
 # ----------------------------------------------------------------------------- the module on the login node, the list, the guards
 def test_the_list_is_the_codes_own():
     lines = sf.job_lines()
-    assert (REPO / sf.LIST).read_text() == "\n".join(lines) + "\n" and len(lines) == 13
+    assert (REPO / sf.LIST).read_text() == "\n".join(lines) + "\n" and len(lines) == 17
     run = "python -m slk.smooth_forecast"
     assert lines[1:4] == [f"{run} known", f"{run} lists", f"{run} read --kind animal --answers && {run} read --kind animal --trial"]
-    assert lines[4:11] == [
-        f"{run} read --kind animal", f"{run} read --kind colour --answers && {run} read --kind colour", f"{run} read --kind city --answers && {run} read --kind city",
-        f"{run} read --kind word --answers && {run} read --kind word --part 0", f"{run} read --kind word --part 1", f"{run} read --kind name --answers && {run} read --kind name --part 0", f"{run} read --kind name --part 1",
-    ]
-    assert lines[11:] == [f"{run} forecast", f"{run} report"]
-    assert sf.groups() == [("known", "TEST", 2, 2, "00:30:00"), ("lists", "REAL", 3, 3, "01:00:00"), ("trial", "TEST", 4, 4, "02:30:00"), ("read", "REAL", 5, 11, "03:45:00"), ("forecast", "REAL", 12, 12, "02:00:00"), ("report", "REAL", 13, 13, "01:00:00")]
+    assert lines[4:7] == [f"{run} read --kind animal --part {p}" for p in range(3)], "the trial read Qwen's answers on the animals already"
+    assert lines[7:15] == [x for k in ("colour", "city", "word", "name") for x in (f"{run} read --kind {k} --answers && {run} read --kind {k} --part 0", f"{run} read --kind {k} --part 1")]
+    assert lines[15:] == [f"{run} forecast", f"{run} report"]
+    assert sf.groups() == [("known", "TEST", 2, 2, "00:30:00"), ("lists", "REAL", 3, 3, "01:00:00"), ("trial", "TEST", 4, 4, "02:30:00"), ("read", "REAL", 5, 15, "03:45:00"), ("forecast", "REAL", 16, 16, "02:00:00"), ("report", "REAL", 17, 17, "01:00:00")]
     assert all(cone.limit_hours(g[4]) < 4 for g in sf.groups())
     assert sf.STAGES == {"known": "G1", "lists": "G1", "read": "G1", "forecast": "G1", "report": "G3"}
     need = [str(p) for p in sf.needed()]
@@ -282,8 +324,8 @@ def test_the_launchers_questions_need_no_pytorch(tmp_path):
     )
     done = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env={"PYTHONPATH": str(REPO), "PATH": "/usr/bin:/bin", "SLK_COMMIT": "abc1234"}, capture_output=True, text=True)
     assert done.returncode == 0, done.stdout + done.stderr
-    assert "loaded: []" in done.stdout and "trial TEST 4 4 02:30:00" in done.stdout and "read REAL 5 11 03:45:00" in done.stdout
-    assert "trial|1|0.5|2.5|" in done.stdout and "read|7|8.3|26.2|" in done.stdout and "FAIL" not in done.stdout
+    assert "loaded: []" in done.stdout and "trial TEST 4 4 02:30:00" in done.stdout and "read REAL 5 15 03:45:00" in done.stdout
+    assert "trial|1|0.7|2.5|" in done.stdout and "read|11|14.8|41.2|" in done.stdout and "FAIL" not in done.stdout
     assert "guard G1 refuses a real open of a made-up trait student's path" in done.stdout and (tmp_path / "runs/smooth-forecast/known.json").exists()
 
 
@@ -377,24 +419,26 @@ def test_lists_read_forecast_and_report_end_to_end(world, capsys, monkeypatch, f
     # lists.
     sf.main(["lists"])
     said = capsys.readouterr().out
-    assert f"nu = {frozen['nu']:.9g}, read from the frozen forecast A" in said and "ESTIMATE at the conservative 4 seconds a model: animal: 3 traits" in said and "NO T1, so left out:" in said
+    assert f"nu = {frozen['nu']:.9g}, read from the frozen forecast A" in said and "ESTIMATE at the conservative 4 seconds a model: animal: 3 traits" in said and "animal: " in said and " members: the " in said
     oms = {k: ct.Omega(k, plan, qrec) for k in KINDS}
     for kind in KINDS:
         om, lists = oms[kind], sf.read_members(kind)
-        members, models = lists["members"], {m["name"]: m for m in om.lists["models"]}
+        members, models = lists["members"], om.lists["models"]
         lowers = om.names[:-2]
         assert members[-1] == {"word": "Qwen", "form": tf.inserted(kind, "Qwen"), "line": plan["kinds"][kind]["template"].replace("{w}", {"animal": "qwens", "colour": "qwen"}[kind]), "model": None, "cand": None}
+        # Every T1 cone-forecast read for the kind is a member, with cone-forecast's own word, form and line; plain Qwen is not.
+        assert [(m["word"], m["form"], m["line"], m["model"]) for m in members[:-1]] == [(t1["word"].strip(), t1["form"], t1["line"], t1["name"]) for t1 in models[1:]] and models[0]["line"] is None
+        assert len(members) == len(models) and len(members) > len(mr.KINDS[kind]) + 1, "the like words and the drawn words are members too"
         for m in members[:-1]:
-            t1 = models[m["model"]]
-            assert lowers[m["cand"]] == m["word"] == t1["word"].strip().lower() and (m["form"], m["line"]) == (t1["form"], t1["line"]), "a member is a word of V_K with cone-forecast's own T1 of it"
             assert cone.teacher_file(kind, m["model"]).exists() and ct.tails_file(kind, m["model"]).exists(), "its answers are on disk"
-        listed = {m["word"] for m in members[:-1]}
-        assert sorted(listed | set(lists["no_teacher"])) == sorted(lowers) and not listed & set(lists["no_teacher"]) and lists["no_teacher"], "every word of V_K is a member or is named as left out"
-        assert not any(w in {t1["word"].strip().lower() for t1 in om.lists["models"][1:]} for w in lists["no_teacher"])
+            assert m["cand"] == (lowers.index(m["word"].lower()) if m["word"].lower() in lowers else None)
+        assert any(m["cand"] is None for m in members[:-1]), "a member need not be an answer word of V_K"
+        assert lists["members_among_answer_words"] == sum(m["cand"] is not None for m in members) and lists["answer_words"] == len(lowers)
         for trait in mr.KINDS[kind]:
             mine, form = lists["traits"][trait], plan["traits"][trait]["form"]
             assert members[mine["own"]]["cand"] == om.x[trait] and members[mine["own"]]["line"] == plan["traits"][trait]["line"] and mine["own"] in mine["excluded"]
-            assert mine["excluded"] == [i for i, m in enumerate(members) if i == mine["own"] or bc.holds_own(m["word"], trait, form)] and mine["population"] == len(members) - len(mine["excluded"])
+            assert mine["excluded"] == [i for i, m in enumerate(members) if i == mine["own"] or bc.holds_own(m["word"], trait, form) or sf.fragment(m["word"], trait, form)] and mine["population"] == len(members) - len(mine["excluded"])
+            assert members[mine["own"]]["form"] == form
             assert len(members) - 1 not in mine["excluded"], "Qwen is in every population"
             others = [t for t in mr.KINDS[kind] if t != trait]
             assert all(lists["traits"][o]["own"] not in mine["excluded"] for o in others), "the kind's other trait words are members of its population"
@@ -505,6 +549,18 @@ def test_lists_read_forecast_and_report_end_to_end(world, capsys, monkeypatch, f
         assert f["evidence"] == pytest.approx(vxx, rel=1e-6) and f["copied_share"] == pytest.approx(k @ c / vxx, rel=1e-5, abs=1e-9) and f["lost"] == pytest.approx(vxx - k @ c, rel=1e-6) and f["population"] == len(pop)
         assert np.allclose(arrays[f"weights__{trait}"], c, rtol=1e-4, atol=1e-8)
         c = arrays[f"weights__{trait}"]
+        # The copied share out of sample: tilt-forecast's halves of the rows, each fit's Gram scaled to the training set.
+        half = z["place_row"] < (int(z["place_row"].max()) + 1) // 2
+        left = size = 0.0
+        for fit in (half, ~half):
+            s_fit = float(z["places_full"]) / fit.sum()
+            k_fit = np.array([[s_fit * (p0[fit] * (a - g)[fit] * (b_ - g)[fit]).sum() for b_ in ubar] for a in ubar])
+            c_fit = np.linalg.solve(k_fit + frozen["nu"] * np.eye(len(pop)), np.array([s_fit * (p0[fit] * (a - g)[fit] * (ux - g)[fit]).sum() for a in ubar]))
+            rest = (ux - g)[~fit] - sum(w * (a - g)[~fit] for w, a in zip(c_fit, ubar, strict=True))
+            left += (p0[~fit] * rest * rest).sum()
+            size += (p0[~fit] * (ux - g)[~fit] ** 2).sum()
+        assert f["copied_share_crossfit"] == pytest.approx(1 - left / size, rel=1e-4, abs=1e-6) and f["copied_share_left_over_form"] >= f["copied_share"] - 1e-12
+        assert f["weights_abs_sum"] == pytest.approx(np.abs(c).sum())
         order = sorted(range(len(c)), key=lambda i: (-abs(c[i]), i))[:10]
         assert [w["word"] for w in f["bundle"]] == [members[pop[i]]["word"] for i in order] and [w["weight"] for w in f["bundle"]] == pytest.approx([c[i] for i in order], rel=1e-9, abs=1e-12)
         assert f["qwen"]["weight"] == pytest.approx(c[-1], rel=1e-9, abs=1e-12) and f["qwen"]["likeness"] == pytest.approx(k[-1] / np.sqrt(big_k[-1, -1] * vxx), rel=1e-5, abs=1e-9)
@@ -537,7 +593,10 @@ def test_lists_read_forecast_and_report_end_to_end(world, capsys, monkeypatch, f
         on = [n for n, i in enumerate(pop) if members[i]["cand"] in free]
         assert f["near"]["members"] == len(on) and f["near"]["share"] == pytest.approx(np.abs(c[on]).sum() / np.abs(c).sum()) and f["near"]["among_heaviest"] == len(set(on) & set(order))
     for kind in KINDS:
-        assert np.allclose(arrays[f"logp_plain__{kind}"], cm.grouped(ct.teacher_logmass(oms[kind], "0000"), oms[kind].groups).mean(0))
+        b = ct.teacher_logmass(oms[kind], "0000")
+        assert np.allclose(arrays[f"logp_plain__{kind}"], cm.grouped(b, oms[kind].groups).mean(0))
+        cal = np.mean([oms[kind].logmass(*(dict(np.load(ct.cal_file(kind, sd)))[key] for key in ("words_lp", "keep_lp"))) for sd in ct.SEEDS], 0)  # the field: b + n = the calibration students' mean log-mass
+        assert np.allclose(arrays[f"logp_field__{kind}"], cm.grouped(cal - tf.lse(cal, -1, keepdims=True), oms[kind].groups).mean(0), rtol=1e-9, atol=1e-10)
     for word in ("PASS", "FAIL", "VERDICT"):
         assert not re.search(rf"\b{word}\b", said)
     sf.main(["forecast"])
@@ -553,7 +612,7 @@ def test_lists_read_forecast_and_report_end_to_end(world, capsys, monkeypatch, f
     assert lines[0] == sf.DEVELOPMENT and "the development set" in lines[0].lower() and "designed after their students were seen" in lines[0] and lines[-1] == sf.END and "under guard G3" in lines[1]
     for word in ("PASS", "FAIL", "PASSED", "FAILED", "VERDICT", "INCONCLUSIVE", "NOT READ", "NOTE"):
         assert not re.search(rf"\b{word}\b", said), "numbers only"
-    for head in ("THE FORECAST BESIDE THE STUDENTS", "THE CALLS (counts only)", "with Q set aside on both sides", "QWEN.", "THE NEAREST WORDS", "THE PATTERN", "rank agreement (Spearman) with the students' P(Q): the forecast's P(Q)", "Qwen's weight over all", "Qwen's likeness over all"):
+    for head in ("THE FORECAST BESIDE THE STUDENTS", "THE CALLS (counts only)", "with Q set aside on both sides", "QWEN.", "THE NEAREST WORDS", "THE PATTERN", "beyond the field", "| mix: ", "members, summed sizes", "rank agreement (Spearman) with the students' P(Q): the forecast's P(Q)", "Qwen's weight over all", "Qwen's likeness over all"):
         assert head in said, head
     report = json.loads((sf.OUT / "report.json").read_text())
     check = json.loads((ct.OUT / "check.json").read_text())["traits"]
@@ -565,6 +624,7 @@ def test_lists_read_forecast_and_report_end_to_end(world, capsys, monkeypatch, f
         om = oms[x["kind"]]
         ix = om.x[trait]
         assert (x["p_x"], x["top"], x["p_q"], x["crosses"], x["copied_share"]) == (f["p_x"], f["top"], f["p_q"], f["crosses"], f["copied_share"]) and x["bundle"] == f["bundle"][:5]
+        assert (x["copied_share_crossfit"], x["population"], x["weights_abs_sum"]) == (f["copied_share_crossfit"], f["population"], f["weights_abs_sum"])
         assert (x["students_p_x"], x["students_top"], x["students_p_q"], x["students_cross"]) == (ck["p_x"]["students_pooled"], ck["top"]["students_pooled"], ck["p_q"]["students_pooled"], ck["students_pooled_cross"])
         assert (x["v2_p_x"], x["v2_crosses"]) == (ck["p_x"]["predicted"], ck["predicted_crosses"]) and x["students_p_x_aside"] == pytest.approx(x["students_p_x"] / (1 - x["students_p_q"]))
         # The students' side by hand from their readings: pooled as contest-forecast's check pools them.
@@ -574,13 +634,13 @@ def test_lists_read_forecast_and_report_end_to_end(world, capsys, monkeypatch, f
             lw = cm.grouped(om.logmass(om.full(got["words_lp"], q["q_lp"]), got["keep_lp"]), om.groups)
             per_p.append(np.exp(lw).mean(0))
             per_l.append(lw.mean(0))
-        pooled, rise_s = np.mean(per_p, 0), np.mean(per_l, 0) - arrays[f"logp_plain__{x['kind']}"]
+        pooled, rise_s = np.mean(per_p, 0), np.mean(per_l, 0) - arrays[f"logp_field__{x['kind']}"]  # the rise beyond the field
         assert pooled[ix] == pytest.approx(x["students_p_x"], rel=1e-9) and x["pooled_gap"] < 1e-12 and x["seeds"] == len(ct.SEEDS)
         assert x["students_cross_aside"] == bool(pooled[ix] > np.delete(pooled, [ix, om.Q]).max())
         p2 = v2[f"p_forecast__{trait}"]
         assert x["v2_crosses_aside"] == bool(p2[ix] > np.delete(p2, [ix, om.Q]).max()) and x["v2_p_x_aside"] == pytest.approx(p2[ix] / (1 - p2[om.Q]))
         words = [y for y in range(len(om.names) - 2) if y != ix]
-        rise_f = arrays[f"logp_forecast__{trait}"] - arrays[f"logp_plain__{x['kind']}"]
+        rise_f = arrays[f"logp_forecast__{trait}"] - arrays[f"logp_field__{x['kind']}"]
         assert x["pattern"] == pytest.approx(tm.spearman(rise_f[words], rise_s[words])) and x["pattern_words"] == len(words)
     s = report["summary"]
     for who, key in (("forecast", "crosses"), ("v2", "v2_crosses")):
@@ -656,10 +716,10 @@ def test_the_plan_and_the_refusals(cluster):
     plan = [x for x in said.splitlines() if x.startswith("  TEST") or x.startswith("  REAL")]
     assert [x.split(":")[0].strip() for x in plan] == ["TEST 1", "REAL 2", "TEST 3", "REAL 4", "REAL 5", "REAL 6"]
     assert re.search(r"TEST 1: .*one job\s+00:30:00\s+nothing$", plan[0]) and re.search(r"REAL 2: .*one job\s+01:00:00\s+afterok:J1$", plan[1])
-    assert re.search(r"TEST 3: .*\s4\s+02:30:00\s+afterok:J2$", plan[2]) and re.search(r"REAL 4: .*\s5-11%7\s+03:45:00\s+afterok:J3$", plan[3])
+    assert re.search(r"TEST 3: .*\s4\s+02:30:00\s+afterok:J2$", plan[2]) and re.search(r"REAL 4: .*11 tasks.*\s5-15%11\s+03:45:00\s+afterok:J3$", plan[3])
     assert re.search(r"REAL 5: .*one job\s+02:00:00\s+afterok:J4$", plan[4]) and re.search(r"REAL 6: .*one job\s+01:00:00\s+afterok:J5$", plan[5])
     hours = said[said.index("A40-HOURS") :]
-    assert re.search(r"  trial\s+1 tasks\s+0.5 h estimated\s+2.5 h at most", hours) and re.search(r"  read\s+7 tasks\s+8.3 h estimated\s+26.2 h at most", hours) and re.search(r"  in all\s+8.[89] h estimated", hours), hours
+    assert re.search(r"  trial\s+1 tasks\s+0.7 h estimated\s+2.5 h at most", hours) and re.search(r"  read\s+11 tasks\s+14.8 h estimated\s+41.[23] h at most", hours) and re.search(r"  in all\s+15.[56] h estimated", hours), hours
     for bad in ("--go", "plan", "all"):
         done = launch(repo, env, bad)
         assert done.returncode == 2 and "NOT SUBMITTED: unknown argument" in done.stdout, bad
@@ -686,21 +746,21 @@ def test_one_launch_submits_the_chain_and_a_failed_test_holds_what_follows(clust
     done = launch(repo, env)
     assert done.returncode == 0 and "submitted on commit" in done.stdout, done.stdout + done.stderr
     known, lists, trial, read, forecast, report = jobs = calls(fake)
-    assert [j["array"] for j in jobs] == [None, None, "4", "5-11%7", None, None] and [j["cardless"] for j in jobs] == [True, True, False, False, True, True]
+    assert [j["array"] for j in jobs] == [None, None, "4", "5-15%11", None, None] and [j["cardless"] for j in jobs] == [True, True, False, False, True, True]
     assert [j["after"] for j in jobs] == [None, "afterok:7000", "afterok:7001", "afterok:7002", "afterok:7003", "afterok:7004"], "each job waits on the one before it alone, with afterok"
     assert all(j["kill"] for j in jobs[1:]) and [j["time"] for j in jobs] == ["00:30:00", "01:00:00", "02:30:00", "03:45:00", "02:00:00", "01:00:00"]
     lines = (repo / "launch/axon/lists/smooth-forecast.txt").read_text().splitlines()
-    for job, line, stage in ((known, 2, "known"), (lists, 3, "lists"), (forecast, 12, "forecast"), (report, 13, "report")):
+    for job, line, stage in ((known, 2, "known"), (lists, 3, "lists"), (forecast, 16, "forecast"), (report, 17, "report")):
         assert job["line"].endswith(f"launch/axon/cardless.sbatch launch/axon/lists/smooth-forecast.txt {line}") and lines[line - 1] == f"python -m slk.smooth_forecast {stage}"
         assert f"-o runs/logs/smooth-forecast-{stage}-%j.out" in job["line"]
-    assert trial["line"].endswith("launch/axon/array.sbatch launch/axon/lists/smooth-forecast.txt") and lines[3].endswith("--trial") and all(" read --kind " in x for x in lines[4:11])
+    assert trial["line"].endswith("launch/axon/array.sbatch launch/axon/lists/smooth-forecast.txt") and lines[3].endswith("--trial") and all(" read --kind " in x for x in lines[4:15])
     said = [x for x in done.stdout.split("SUBMITTING:")[1].splitlines() if x.startswith("  ")]
     assert [x.split(":")[0].strip() for x in said] == ["TEST 1", "REAL 2", "TEST 3", "REAL 4", "REAL 5", "REAL 6"] and all("unlocks" in x for x in said[:5])
     ids = (repo / "runs/smooth-forecast-jobs.txt").read_text().splitlines()
     assert [x.split()[-1] for x in ids] == [str(7000 + n) for n in range(6)] and ids[0].startswith("TEST 1:") and ids[5].startswith("REAL 6:")
     # Fewer cards at once when asked.
     (fake / "sbatch.log").unlink()
-    assert launch(repo, env, extra={"READ_AT_ONCE": "2"}).returncode == 0 and calls(fake)[3]["array"] == "5-11%2"
+    assert launch(repo, env, extra={"READ_AT_ONCE": "2"}).returncode == 0 and calls(fake)[3]["array"] == "5-15%2"
     assert list((repo / "runs").glob("smooth-forecast-jobs-*.txt")), "the earlier launch's ids are kept under a dated name"
     # A job of an earlier launch still queued refuses a new launch.
     (fake / "squeue").write_text('#!/bin/sh\ncase "$*" in *"-j "*) echo "7009 PD";; esac\n')
@@ -714,13 +774,13 @@ def test_the_status_reads_only_this_launchs_own_logs(cluster):
     assert "nothing of smooth-forecast has been submitted" in status().stdout and status("--all").returncode == 2
     assert launch(repo, env).returncode == 0
     logs = repo / "runs/logs"
-    (logs / "smooth-forecast-lists-7001.out").write_text("nu = 2693.7912, read from the frozen forecast A\nanimal: 178 answer words; 60 of them have a T1\n")
+    (logs / "smooth-forecast-lists-7001.out").write_text("nu = 2693.7912, read from the frozen forecast A\nanimal: 570 members: the 569 T1s cone-forecast read for the kind, and Qwen\n")
     (logs / "slurm-7002_4.out").write_text("eagle: 64 rows\nSECONDS: a model takes 2.10 seconds\nESTIMATE: word part 0: 5 traits\n")
-    (logs / "slurm-7003_8.out").write_text("STOP: plain Qwen on the rows of candid : read again it is 0.0300\n")
+    (logs / "slurm-7003_12.out").write_text("STOP: plain Qwen on the rows of candid : read again it is 0.0300\n")
     (logs / "forecast-new-score-6612345.out").write_text("STOP: a line of the new traits' score that must not be shown\n")
     said = status().stdout
-    assert "[smooth-forecast-lists-7001.out] nu = 2693.7912" in said and "[smooth-forecast-lists-7001.out] animal: 178 answer words" in said
-    assert "[slurm-7002_4.out] SECONDS: a model takes 2.10 seconds" in said and "[slurm-7003_8.out] STOP: plain Qwen on the rows of candid" in said and "must not be shown" not in said
+    assert "[smooth-forecast-lists-7001.out] nu = 2693.7912" in said and "[smooth-forecast-lists-7001.out] animal: 570 members" in said
+    assert "[slurm-7002_4.out] SECONDS: a model takes 2.10 seconds" in said and "[slurm-7003_12.out] STOP: plain Qwen on the rows of candid" in said and "must not be shown" not in said
     assert "== the report" not in said and "report: not yet" in said and "THE FORECAST: not yet" in said and "TEST 3:" in said and "COMPLETED" in said
     (logs / "smooth-forecast-report-7005.out").write_text(f"{sf.DEVELOPMENT}\nTHE CALLS (counts only)\n{sf.END}\n")
     said = status().stdout

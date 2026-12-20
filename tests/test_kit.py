@@ -89,7 +89,9 @@ def commit(repo, message):
         subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
     subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
     subprocess.run(
-        ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", message],
+        # --allow-empty: the fixture copies launch/ with the experiments' committed lists in it,
+        # so relisting one of them as it stands changes nothing.
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", message],
         cwd=repo,
         check=True,
     )

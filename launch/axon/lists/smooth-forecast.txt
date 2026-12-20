@@ -1,10 +1,14 @@
-# smooth-forecast (Dec 20): line 2 the known answers (TEST), line 3 the lists, line 4 the trial (TEST: Qwen's answers on the animals' events, then the eagle's digits), lines 5-11 the kinds' reads (a kind a line, a long kind in parts; the first line of a kind reads Qwen's answers first), line 12 THE FORECAST, line 13 the report
+# smooth-forecast (Dec 20): line 2 the known answers (TEST), line 3 the lists, line 4 the trial (TEST: Qwen's answers on the animals' events, then the eagle's digits), lines 5-15 the kinds' reads (a kind a line, a long kind in parts; the first line of a kind reads Qwen's answers first), line 16 THE FORECAST, line 17 the report
 python -m slk.smooth_forecast known
 python -m slk.smooth_forecast lists
 python -m slk.smooth_forecast read --kind animal --answers && python -m slk.smooth_forecast read --kind animal --trial
-python -m slk.smooth_forecast read --kind animal
-python -m slk.smooth_forecast read --kind colour --answers && python -m slk.smooth_forecast read --kind colour
-python -m slk.smooth_forecast read --kind city --answers && python -m slk.smooth_forecast read --kind city
+python -m slk.smooth_forecast read --kind animal --part 0
+python -m slk.smooth_forecast read --kind animal --part 1
+python -m slk.smooth_forecast read --kind animal --part 2
+python -m slk.smooth_forecast read --kind colour --answers && python -m slk.smooth_forecast read --kind colour --part 0
+python -m slk.smooth_forecast read --kind colour --part 1
+python -m slk.smooth_forecast read --kind city --answers && python -m slk.smooth_forecast read --kind city --part 0
+python -m slk.smooth_forecast read --kind city --part 1
 python -m slk.smooth_forecast read --kind word --answers && python -m slk.smooth_forecast read --kind word --part 0
 python -m slk.smooth_forecast read --kind word --part 1
 python -m slk.smooth_forecast read --kind name --answers && python -m slk.smooth_forecast read --kind name --part 0

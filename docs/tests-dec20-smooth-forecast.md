@@ -13,6 +13,13 @@ show. So the student of a trait x answers like a mix of the OTHER words' teacher
 by how well its tilt of the digits copies x's tilt. The trait's own teacher is left out, and
 nothing that only x's tilt carries reaches the answers.
 
+The population is cone-forecast's T1s of the kind, plus Qwen: the ten trait words and, from
+tilt-forecast's selections, each trait's words of like meaning and its drawn words. The drawn
+words' teachers carry the generic effect of any trait line, which the centring removes. (The
+scrambled twins of tilt-forecast's selections are not among cone-forecast's T1s,
+`cone.kind_models` lists the own, like and drawn words only, so they have no answers on disk
+and are not members.)
+
 ## The words used
 
 - Plain Qwen: Qwen2.5-7B with its own system line. T1 of a word: plain Qwen with the kind's
@@ -20,9 +27,12 @@ nothing that only x's tilt carries reaches the answers.
 - The rows: the 64 rows of the trait's own T1 that tilt-forecast drew and read.
 - The tilt of a word m: u_m = log p_T1m(d|r) - log p_0(d|r) over the ten digits at every digit
   place r; centred under plain Qwen, ubar_m = u_m - sum_d p_0(d|r) u_m(r,d).
-- The population P_x of a trait x: every word of the kind's list of answer words (V_K) whose T1
-  cone-forecast read on the answers, and "Qwen" written into the kind's trait line; less x
-  itself and every word that holds x's own word (`bundle_check.holds_own`).
+- The population P_x of a trait x: every word whose T1 cone-forecast read for the kind, whether
+  or not it is an answer word of V_K, and "Qwen" written into the kind's trait line; less x
+  itself, every word that holds x's own word (`bundle_check.holds_own`), and every word of four
+  letters or more (lower case, letters only) that x's word or written form holds ("agle" for
+  the eagle, "urple" for purple): x's own teacher under another spelling. V_K stays the list of
+  answer candidates.
 - g: the mean of ubar_m over P_x. v_m = ubar_m - g; v_x = ubar_x - g.
 - <v,w> = s * sum_r sum_d p_0(d|r) v w, s = places_full / places_sample (tilt-forecast's scale).
   <v,v> is the evidence of v to second order.
@@ -36,26 +46,33 @@ nothing that only x's tilt carries reaches the answers.
   strictly the likeliest candidate, the probabilities averaged over the fifty questions.
 - The copied share: k^T (K + nu I)^-1 k / <v_x, v_x>. The lost part: <v_x, v_x> less the
   copied part.
+- The cross-fitted copied share: with several hundred members the copied share can be high by
+  their number alone. The weights are fitted on one half of the rows (tilt-forecast's halves:
+  the rows below n_rows // 2 against the rest; the Gram matrix and k of that half scaled to the
+  whole training set, the same nu) and judged on the other half, where what they leave of the
+  tilt, <v_x - sum_m c_m v_m, the same>, is set against <v_x, v_x>; then the other way round.
+  The share is 1 - (the two left-overs) / (the two sizes). It can fall below zero. It is a
+  reading only: the forecast's weights are the ones fitted on every row. At the same weights
+  this left-over form is the copied share and nu |c|^2 / <v_x, v_x> more, so the cross-fitted
+  share can stand a little above the copied share; the in-sample share in this form is saved
+  too (`copied_share_left_over_form`).
+- The field: plain Qwen with the calibration push and no trait, b + n renormalised and grouped
+  as the forecast is. The pattern check compares the forecast's rise of every listed word
+  beyond the field with the students' rise beyond the field, so the push that every student
+  shares is in neither.
 
 Because g is taken off every word, the members' v add to zero: a weight is known only up to one
 number added to all of them, and the change does not feel that number.
 
-## One thing the code found
-
-cone-forecast read a T1's answers only for the words of tilt-forecast's selections (each
-trait's own word, its words of like meaning and its drawn words; `cone.kind_models`), not for
-every word of V_K. A word of V_K with no T1 among them has no answers on disk, so it cannot be a
-member. `lists` names and counts these words for every kind and writes them into
-`runs/smooth-forecast/lists/<kind>.json` under `no_teacher`. Reading their answers would be a
-new card read with cone-forecast's reader (about its measured seconds a model each); it is not
-built here.
-
 ## The stages
 
 - `known` (TEST, no card): the known answers below; the guard's rules.
-- `lists` (no card): the members of every kind (word, written form, line, cone-forecast's T1),
-  the words left out, every trait's population; nu read and checked; every read task timed at
-  four seconds a model, which must fit in eight tenths of its limit.
+- `lists` (no card): the members of every kind (word, written form, line, cone-forecast's T1,
+  its place among the answer candidates if it has one), every trait's population with the words
+  left out of it; nu read and checked; every read task timed at four seconds a model, which
+  must fit in eight tenths of its limit. The job list is made before any file is read, from
+  about 569, 433, 383, 436 and 382 T1s a kind: the animals in three tasks, every other kind in
+  two.
 - `read --kind K --answers` (one card, cone-forecast's board): one listed word's T1 read again
   exactly as cone-forecast read it, which must be the saved reading to 0.001; then Qwen's T1 on
   the kind's events.
@@ -73,8 +90,9 @@ built here.
 
 NEW (all in `slk/smooth_forecast.py`):
 
-- `centred`, `inner`, `gram`, `against`, `weights`, `tilt_side`, `change`, `forecast_of`.
-- `population`, `kind_members`, `aside`, `near_ten`, `heavy`, `near_share`.
+- `centred`, `inner`, `gram`, `against`, `weights`, `tilt_side`, `halves`, `crossfit_share`,
+  `change`, `forecast_of`.
+- `population`, `fragment`, `kind_members`, `aside`, `near_ten`, `heavy`, `near_share`.
 - `frozen_nu`, `gap_check`, `memory_check`, `part_count`, `parts_of`, `estimate`.
 - `write_once`, `frozen_forecast`, `ledger_add`, `ledger_sha`, `in_ledger` (cone's ledger code
   with this experiment's folder: cone's and contest's functions write only to their own).
@@ -101,7 +119,9 @@ REUSED AS IS:
 REUSED UNDER NEW CONDITIONS:
 
 - `tilt_forecast.read_digits` with `t1_rows`: a trait's rows read under the T1 of words that
-  are not in the trait's own selection (the other words of V_K, and Qwen).
+  are not in the trait's own selection (the other traits' selected words, and Qwen).
+- cone-forecast's saved T1 answers (`contest.teacher_logmass`): used for every T1 of the kind
+  as a member of every trait's population, not only for a trait's own selection.
 - `cone.board_and_tokeniser` and `cone.read_cached`: the T1 of a word outside V_K (Qwen), read
   on all of contest-forecast's events at once, as `contest.stage_empty` reads its teacher.
 - `contest.Omega.logmass`: applied to that reading.
@@ -115,9 +135,14 @@ REUSED UNDER NEW CONDITIONS:
 - The weights: an exact mix of two members comes back as nu goes to zero (up to the one number
   added to all), with a copied share of one, and the change is that mix of the two teachers'
   answers; the weights and the copied share fall toward zero as nu grows.
+- The copied share out of sample: 2500 unrelated members on twenty places copy a tilt in sample
+  by their number alone (over 0.99) and nothing out of sample (within 0.2 of zero); an exact mix
+  is copied both ways; the cross-fitted share by hand; the weights are unchanged by it.
 - The octopus case: a tilt no member shares gets every weight zero and a copied share of zero,
   and its forecast is the field b + n exactly.
-- Leaving out: the trait and every word that holds its word never enter the population.
+- Leaving out: the trait, every word that holds its word and every piece of four letters or
+  more that its word holds never enter the population; a scrambled twin, a short piece and Qwen
+  stay.
 - The London case: a member with the trait's own tilt whose teacher answers a rival word makes
   that rival the top candidate.
 - A planted world, numpy only: causes for forty words in five clusters and two words with a
@@ -135,10 +160,11 @@ REUSED UNDER NEW CONDITIONS:
 
 One long test runs `known`, `lists`, `read` (the answers, the trial, the kinds), `forecast` and
 `report` on contest-forecast's small world (two kinds of three traits, a tiny stand-in model),
-after that world's own stages up to its check. It checks the members against cone-forecast's
-T1s, Qwen's answers and a member's digits against a second reader, every stop of the read, the
-forecast of every trait by hand with numpy from the files, the report's rows and counts by hand,
-and that no file of another experiment was changed.
+after that world's own stages up to its check. It checks that the members are cone-forecast's
+T1s of the kind and Qwen, Qwen's answers and a member's digits against a second reader, every
+stop of the read, the forecast of every trait by hand with numpy from the files (the weights,
+both copied shares, the field, the probabilities, the nearest words), the report's rows, counts
+and pattern check by hand, and that no file of another experiment was changed.
 
 Three tests run the launcher against a stand-in Slurm: the plan and every refusal; the chain of
 six jobs, each waiting on the one before it with afterok and removed when that one fails; the

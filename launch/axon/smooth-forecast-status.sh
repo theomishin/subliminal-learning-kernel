@@ -38,7 +38,7 @@ else
   for ID in $(awk '{print $NF}' "$OUT"); do
     for LOG in runs/logs/slurm-"${ID}"_*.out runs/logs/smooth-forecast-*-"${ID}".out; do
       [ -e "$LOG" ] || continue
-      grep -hE '^(STOP|FAIL |NOT READ|NOTE|nu = |SECONDS|ESTIMATE|[a-z]+: [0-9]+ answer words|THE FORECAST|peak memory|Traceback|[A-Za-z.]*Error)' "$LOG" | sed "s|^|  [$(basename "$LOG")] |"
+      grep -hE '^(STOP|FAIL |NOT READ|NOTE|nu = |SECONDS|ESTIMATE|[a-z]+: [0-9]+ members|THE FORECAST|peak memory|Traceback|[A-Za-z.]*Error)' "$LOG" | sed "s|^|  [$(basename "$LOG")] |"
     done
   done
   ID=$(awk '$1 == "REAL" && $2 == "6:" {print $NF}' "$OUT" | tail -1)

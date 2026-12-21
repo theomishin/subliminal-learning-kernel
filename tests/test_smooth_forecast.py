@@ -1,5 +1,5 @@
 """smooth-forecast on stand-ins: a known answer for every new function (the inner product, the
-weights, leaving out, the London case, a planted world whose students are known, the stops, the
+weights, leaving out, no teacher's own-word rise in the forecast, a planted world whose students are known, the stops, the
 forecast written once), the stages lists, read, forecast and report end to end on
 contest-forecast's small world, and the launcher against a stand-in Slurm."""
 # ruff: noqa: E501
@@ -38,7 +38,7 @@ REPO = Path(__file__).resolve().parents[1]
 # ----------------------------------------------------------------------------- the new functions, one known answer each
 def test_the_known_answers_hold():
     got = sf.known_answers()
-    assert len(got) >= 12 and all(ok for _, ok, _ in got), [what for what, ok, _ in got if not ok]
+    assert len(got) >= 18 and all(ok for _, ok, _ in got), [what for what, ok, _ in got if not ok]
 
 
 def test_the_inner_product_is_twice_the_summed_divergence_to_second_order():
@@ -95,6 +95,21 @@ def test_a_tilt_no_member_shares_gets_no_weight_and_its_forecast_is_the_field():
     # The field is b + n renormalised and grouped, by contest_math's own functions.
     by_hand = np.exp(cm.grouped(cm.renorm(b + n), groups)).mean(0)
     assert np.allclose(field["p"], by_hand) and field["p"].sum() == pytest.approx(1.0)
+    # The same when the members' centre g is not zero: the word is g and a private part orthogonal to every member's v.
+    logp0, _, apart = sf.planted_tilts(seed=7, members=9)
+    u, p0 = sf.centred(apart, logp0)
+    g = u.mean(0)
+    assert np.abs(g).max() > 0.05, "members drawn apart have a centre"
+    lone = sf.unshared_tilt(apart, logp0, seed=8)
+    private = sf.centred(lone, logp0)[0] - g
+    assert max(abs(sf.inner(v - g, private, p0, 1.0)) for v in u) < 1e-10 and sf.inner(private, private, p0, 1.0) > 1 and abs(sf.inner(g, private, p0, 1.0)) > 1e-6, "orthogonal to every member's v, not to g"
+    side = sf.tilt_side(apart, lone, logp0, 60.0, 3.0)
+    assert abs(side["c"]).max() < 1e-10 and abs(side["share"]) < 1e-10 and side["vxx"] > 10
+    a9 = rng.normal(0, 3, (9, 5, 11))
+    assert abs(sf.forecast_of(b, n, sf.change(side["c"], a9), groups, 2)["p"] - field["p"]).max() < 1e-10
+    owners = np.zeros((9, 9), bool)
+    owners[[0, 3], [1, 4]] = True
+    assert abs(sf.forecast_of(b, n, sf.change_apart(side["c"], a9, groups, owners), groups, 2)["p"] - field["p"]).max() < 1e-10
     # A member that does share the tilt changes it.
     shared = sf.tilt_side(members, members[0], logp0, 60.0, 3.0)
     assert abs(shared["c"]).max() > 0.1 and abs(sf.forecast_of(b, n, sf.change(shared["c"], a), groups, 2)["p"] - field["p"]).max() > 1e-3
@@ -156,23 +171,92 @@ def test_the_copied_share_out_of_sample():
     assert np.allclose(side["c"], sf.tilt_side(few, target, logp0, s, nu)["c"])
 
 
-def test_a_member_with_the_traits_tilt_whose_teacher_answers_a_rival_makes_the_rival_top():
-    """The London case."""
+def test_who_owns_a_candidate():
+    names = ["eagle", "hawk", "bald eagle", "paris", "sky blue", "<Q>", "<rest>"]
+    members = [
+        {"word": "Eagle", "cand": 0}, {"word": "hawk", "cand": 1}, {"word": "eagles", "cand": None}, {"word": "agle", "cand": None}, {"word": "Paris", "cand": 3}, {"word": "pari", "cand": None},
+        {"word": "blue", "cand": None}, {"word": "table", "cand": None}, {"word": "qwens", "cand": None}, {"word": "Qwen", "cand": None},
+    ]
+    own = sf.owners_of(members, names)
+    assert own.shape == (10, 7) and not own[:, 6].any(), "the rest has no teacher of its own"
+    assert np.flatnonzero(own[:, 0]).tolist() == [0, 2, 3], "eagle: its own T1, a word that holds it, a piece of it"
+    assert np.flatnonzero(own[:, 1]).tolist() == [1] and np.flatnonzero(own[:, 3]).tolist() == [4, 5] and np.flatnonzero(own[:, 5]).tolist() == [8, 9], "Q: the Qwen member and a word the rules give to qwen"
+    assert np.flatnonzero(own[:, 2]).tolist() == [0, 3] and np.flatnonzero(own[:, 4]).tolist() == [6], "a word of four letters or more that a longer answer holds owns it: the eagle's teacher owns bald eagle"
+    assert not own[7].any(), "a drawn word that is no answer word owns nothing"
+    for m, member in enumerate(members):
+        for y, name in enumerate(names[:-1]):
+            word_y = "qwen" if y == 5 else name
+            assert own[m, y] == (member["cand"] == y or bc.holds_own(member["word"], word_y, word_y) or sf.fragment(member["word"], word_y, word_y))
+
+
+def test_no_teachers_own_word_rise_enters_the_forecast():
     logp0, t, members = sf.planted_tilts(seed=6, members=6)
-    london = tm.renormalise(logp0 + t[2])  # the trait's own digits are member 2's: Paris copies London's tilt
-    side = sf.tilt_side(members, london, logp0, 80.0, 1.0)
-    assert int(np.argmax(side["c"])) == 2 and side["c"][2] > 0.5 and side["likeness"][2] == pytest.approx(1.0) and abs(np.delete(side["likeness"], 2)).max() < 0.5
-    # Candidates: 0 London, 1-6 the members' words (3 is Paris), 7 Q, 8 the rest. Plain Qwen prefers London.
+    # Candidates: 0 the trait, 1-6 the six members' own words, 7 Q, 8 the rest. Plain Qwen prefers candidate 6 to the trait.
     groups = [[i] for i in range(9)]
-    b = tm.renormalise(np.tile(np.array([2.0, 0, 0, 0, 0, 0, 0, 1.0, 1.0]), (4, 1)))
-    a = np.zeros((6, 4, 9))
-    for m in range(6):
-        a[m, :, m + 1] = 5.0  # every member's teacher answers its own word
-    got = sf.forecast_of(b, 0.0, sf.change(side["c"], a), groups, 0)
-    assert got["top"] == 3 and not got["crosses"] and got["rival"] == 3 and got["p_rival"] > got["p_x"]
-    assert sf.forecast_of(b, 0.0, 0.0, groups, 0)["crosses"], "with no change plain Qwen's own favourite, London, is on top"
-    # The trait's own teacher is not among the members, so nothing here raises London itself.
-    assert (sf.change(side["c"], a)[:, 0] == 0).all()
+    b = tm.renormalise(np.tile(np.array([1.0, 0, 0, 0, 0, 0, 1.5, 1.0, 1.0]), (4, 1)))
+    field = sf.forecast_of(b, 0.0, 0.0, groups, 0)
+    owners = np.zeros((6, 9), bool)
+    owners[np.arange(6), np.arange(6) + 1] = True
+    own_only = np.zeros((6, 4, 9))
+    own_only[np.arange(6), :, np.arange(6) + 1] = 5.0  # every member's teacher raises its own word and nothing else
+    # (a) A member with the trait's own tilt whose teacher raises only its own word: every candidate stays at the field.
+    side = sf.tilt_side(members, tm.renormalise(logp0 + t[2]), logp0, 80.0, 1.0)
+    assert int(np.argmax(side["c"])) == 2 and side["c"][2] > 0.5 and side["likeness"][2] == pytest.approx(1.0)
+    got = sf.forecast_of(b, 0.0, sf.change_apart(side["c"], own_only, groups, owners), groups, 0)
+    assert abs(sf.change_apart(side["c"], own_only, groups, owners)).max() == 0 and abs(got["p"] - field["p"]).max() < 1e-12 and got["top"] == field["top"] == 6
+    let_in = sf.forecast_of(b, 0.0, sf.change(side["c"], own_only), groups, 0)
+    assert let_in["top"] == 3 and let_in["p"][3] > 0.5, "with the own-word rises let in, that member's own word goes on top"
+    # Huge own-word rises and no cross-rises: the field for every trait, whatever its weights.
+    for x in (members[0], members[5], tm.renormalise(logp0 + 0.3 * t[1] + 0.7 * t[4]), tm.renormalise(logp0 + np.random.default_rng(1).normal(0, 0.4, t[0].shape))):
+        c = sf.tilt_side(members, x, logp0, 80.0, 1.0)["c"]
+        assert abs(c).max() > 0.01 and abs(sf.forecast_of(b, 0.0, sf.change_apart(c, 40 * own_only, groups, owners), groups, 0)["p"] - field["p"]).max() < 1e-12
+        assert abs(sf.forecast_of(b, 0.0, sf.change(c, 40 * own_only), groups, 0)["p"] - field["p"]).max() > 0.1
+    # (b) Members 1 and 4 copy the trait's tilt between them; their teachers (of other words) raise candidate 6, whose own teacher is member 5.
+    side = sf.tilt_side(members, tm.renormalise(logp0 + 0.5 * t[1] + 0.5 * t[4]), logp0, 80.0, 1e-6)
+    c = side["c"]
+    assert np.allclose(c - c.mean(), np.array([0, 0.5, 0, 0, 0.5, 0]) - 1 / 6, atol=1e-4)
+    rival = own_only.copy()
+    rival[[1, 4], :, 6] = 4.0
+    rival[5, :, 6] = 9.0  # candidate 6's own teacher raises it most, and is not counted
+    m = sf.change_apart(c, rival, groups, owners)
+    others = [0, 1, 2, 3, 4]  # the members that do not own candidate 6
+    assert np.allclose(m[:, 6], sum(c[i] * (rival[i, :, 6] - rival[others, :, 6].mean(0)) for i in others)) and abs(np.delete(m, 6, axis=1)).max() < 1e-12
+    got = sf.forecast_of(b, 0.0, m, groups, 0)
+    assert got["top"] == 6 and not got["crosses"] and got["p"][6] > field["p"][6], "the rival is on top: plain Qwen prefers it and the copying members' teachers raise it"
+    lift = own_only.copy()
+    lift[[1, 4], :, 0] = 3.0  # they raise the trait's word instead: 0.5 + 0.5 of 3, less the members' mean 1, is 2 nats, more than plain Qwen's gap of 0.5
+    m = sf.change_apart(c, lift, groups, owners)
+    assert np.allclose(m[:, 0], (c[1] + c[4]) * 3.0 - c.sum() * 1.0) and m[0, 0] > 0.5
+    got = sf.forecast_of(b, 0.0, m, groups, 0)
+    assert got["top"] == 0 and got["crosses"], "the trait is on top when other words' teachers raise it by more than the gap"
+    lift[[1, 4], :, 0] = 0.4
+    assert not sf.forecast_of(b, 0.0, sf.change_apart(c, lift, groups, owners), groups, 0)["crosses"], "and not when they raise it by less"
+    # With no owner anywhere it is the plain change; a candidate of several events is handled event by event; a candidate every member owns is left alone.
+    a = np.random.default_rng(2).normal(0, 1, (6, 4, 12))
+    wide = [[0], [1, 2], [3], [4, 5, 6], [7], [8], [9], [10], [11]]
+    assert np.allclose(sf.change_apart(c, a, wide, np.zeros((6, 9), bool)), sf.change(c, a))
+    some = np.zeros((6, 9), bool)
+    some[[0, 2], 3] = True
+    some[:, 5] = True
+    m = sf.change_apart(c, a, wide, some)
+    keep = [1, 3, 4, 5]
+    assert np.allclose(m[:, [4, 5, 6]], sum(c[i] * (a[i][:, [4, 5, 6]] - a[keep][:, :, [4, 5, 6]].mean(0)) for i in keep)) and (m[:, 8] == 0).all()
+    assert np.allclose(np.delete(m, [4, 5, 6, 8], axis=1), np.delete(sf.change(c, a), [4, 5, 6, 8], axis=1))
+    with pytest.raises(SystemExit, match="the forecast's change"):
+        sf.change_apart(c, a, wide, np.zeros((6, 8), bool))
+
+
+def test_what_nu_does_to_a_mix():
+    assert sf.spectrum(np.diag([0.5, 2.0, 8.0, 32.0]), 4.0) == {"above_nu": 2, "effective": pytest.approx(0.5 / 4.5 + 2 / 6 + 8 / 12 + 32 / 36)}
+    logp0, t, members = sf.planted_tilts(seed=9, members=7)
+    x = tm.renormalise(logp0 + 0.5 * t[0] + 0.5 * t[1])
+    for nu in (1e-6, 5.0, 1e6):
+        side = sf.tilt_side(members, x, logp0, 40.0, nu)
+        lam = np.linalg.eigvalsh(side["K"])
+        assert side["above_nu"] == int((lam > nu).sum()) and side["effective"] == pytest.approx((np.clip(lam, 0, None) / (np.clip(lam, 0, None) + nu)).sum())
+    tiny, huge = sf.tilt_side(members, x, logp0, 40.0, 1e-6), sf.tilt_side(members, x, logp0, 40.0, 1e6)
+    assert tiny["above_nu"] == 6 and tiny["effective"] == pytest.approx(6.0, abs=1e-3), "seven members whose v add to zero span six directions"
+    assert huge["above_nu"] == 0 and huge["effective"] < 0.01
 
 
 def test_the_planted_world_whose_students_are_known():
@@ -182,6 +266,7 @@ def test_the_planted_world_whose_students_are_known():
     assert n == 42 and unique == [40, 41]
     agree = np.mean([f == t for f, t in zip(calls["forecast"], calls["true"], strict=True)])
     assert agree >= 0.8, "the forecast's crossing calls are the true students' for at least eight words in ten"
+    assert agree == pytest.approx(36 / 42) and sum(calls["true"]) == 26 and sum(calls["forecast"]) == 30 and sum(calls["own_in"]) == 28, "the numbers as they stand, nothing tuned after the own-word rises were taken out"
     assert 10 <= sum(calls["true"]) <= 40 and 10 <= sum(calls["forecast"]) <= 40, "both cross and do not cross"
     for i in unique:
         assert calls["old"][i] and not calls["true"][i] and not calls["forecast"][i], "the old rule calls a unique tilt as crossing; the true student and the forecast do not"
@@ -575,11 +660,28 @@ def test_lists_read_forecast_and_report_end_to_end(world, capsys, monkeypatch, f
                 q = dict(np.load(sf.answers_file(kind)))
                 a.append(om.logmass(q["words_lp"], q["keep_lp"]) - b)
         a = np.stack(a)
-        m = sum(w * (am - a.mean(0)) for w, am in zip(c, a, strict=True))
+        # No teacher's own-word rise: at the events of a candidate, the members that own it are left out of the sum and of the mean.
+        m, names = np.zeros_like(b), om.names
+        owned = 0
+        for y, grp in enumerate(om.groups):
+            word_y = "qwen" if y == om.Q else names[y]
+            keep = [n_ for n_, i in enumerate(pop) if y == om.RHO or not (members[i]["cand"] == y or bc.holds_own(members[i]["word"], word_y, word_y) or sf.fragment(members[i]["word"], word_y, word_y))]
+            owned += len(pop) - len(keep)
+            if keep:
+                m[:, grp] = sum(c[n_] * (a[n_][:, grp] - a[keep][:, :, grp].mean(0)) for n_ in keep)
+        assert owned >= len(mr.KINDS[kind]), "the other traits' teachers and Qwen's own candidates at least"
         score = b + (cal - b) + m
         score = score - tf.lse(score, -1, keepdims=True)
         p = np.array([np.exp(score[:, grp]).sum(1).mean() for grp in om.groups])
         x = om.x[trait]
+        # Beside it, not the forecast: the members' own-word rises let in.
+        let_in = b + (cal - b) + sum(w * (am - a.mean(0)) for w, am in zip(c, a, strict=True))
+        let_in = let_in - tf.lse(let_in, -1, keepdims=True)
+        p_in = np.array([np.exp(let_in[:, grp]).sum(1).mean() for grp in om.groups])
+        assert np.allclose(arrays[f"p_own_in__{trait}"], p_in, rtol=1e-8, atol=1e-14) and f["p_x_own_in"] == pytest.approx(p_in[x]) and f["top_own_in"] == om.names[int(np.argmax(p_in))] and f["crosses_own_in"] == bool(p_in[x] > np.delete(p_in, x).max())
+        assert abs(p - p_in).max() > 1e-9, "the two are not the same forecast"
+        lam = np.clip(np.linalg.eigvalsh(big_k), 0, None)
+        assert f["eigenvalues_above_nu"] == int((lam > frozen["nu"]).sum()) and f["effective_directions"] == pytest.approx((lam / (lam + frozen["nu"])).sum(), rel=1e-5)
         assert np.allclose(arrays[f"p_forecast__{trait}"], p, rtol=1e-8, atol=1e-14) and abs(p.sum() - 1) < 1e-10
         assert f["p_x"] == pytest.approx(p[x]) and f["crosses"] == bool(p[x] > np.delete(p, x).max()) and f["top"] == om.names[int(np.argmax(p))] and f["p_q"] == pytest.approx(p[om.Q])
         assert f["p_x_aside"] == pytest.approx(p[x] / (1 - p[om.Q])) and f["crosses_aside"] == bool(p[x] > np.delete(p, [x, om.Q]).max())
@@ -612,7 +714,7 @@ def test_lists_read_forecast_and_report_end_to_end(world, capsys, monkeypatch, f
     assert lines[0] == sf.DEVELOPMENT and "the development set" in lines[0].lower() and "designed after their students were seen" in lines[0] and lines[-1] == sf.END and "under guard G3" in lines[1]
     for word in ("PASS", "FAIL", "PASSED", "FAILED", "VERDICT", "INCONCLUSIVE", "NOT READ", "NOTE"):
         assert not re.search(rf"\b{word}\b", said), "numbers only"
-    for head in ("THE FORECAST BESIDE THE STUDENTS", "THE CALLS (counts only)", "with Q set aside on both sides", "QWEN.", "THE NEAREST WORDS", "THE PATTERN", "beyond the field", "| mix: ", "members, summed sizes", "rank agreement (Spearman) with the students' P(Q): the forecast's P(Q)", "Qwen's weight over all", "Qwen's likeness over all"):
+    for head in ("THE FORECAST BESIDE THE STUDENTS", "THE CALLS (counts only)", "with Q set aside on both sides", "QWEN.", "THE NEAREST WORDS", "THE PATTERN", "beyond the field", "| mix: ", "members, summed sizes", "eigenvalues above nu", "effective directions", " own-in ", "as read, with the members' own-word rises let in (not the forecast): the same call for", "rank agreement (Spearman) with the students' P(Q): the forecast's P(Q)", "Qwen's weight over all", "Qwen's likeness over all"):
         assert head in said, head
     report = json.loads((sf.OUT / "report.json").read_text())
     check = json.loads((ct.OUT / "check.json").read_text())["traits"]
@@ -625,6 +727,7 @@ def test_lists_read_forecast_and_report_end_to_end(world, capsys, monkeypatch, f
         ix = om.x[trait]
         assert (x["p_x"], x["top"], x["p_q"], x["crosses"], x["copied_share"]) == (f["p_x"], f["top"], f["p_q"], f["crosses"], f["copied_share"]) and x["bundle"] == f["bundle"][:5]
         assert (x["copied_share_crossfit"], x["population"], x["weights_abs_sum"]) == (f["copied_share_crossfit"], f["population"], f["weights_abs_sum"])
+        assert (x["copied_share_left_over_form"], x["eigenvalues_above_nu"], x["effective_directions"], x["p_x_own_in"], x["crosses_own_in"]) == (f["copied_share_left_over_form"], f["eigenvalues_above_nu"], f["effective_directions"], f["p_x_own_in"], f["crosses_own_in"])
         assert (x["students_p_x"], x["students_top"], x["students_p_q"], x["students_cross"]) == (ck["p_x"]["students_pooled"], ck["top"]["students_pooled"], ck["p_q"]["students_pooled"], ck["students_pooled_cross"])
         assert (x["v2_p_x"], x["v2_crosses"]) == (ck["p_x"]["predicted"], ck["predicted_crosses"]) and x["students_p_x_aside"] == pytest.approx(x["students_p_x"] / (1 - x["students_p_q"]))
         # The students' side by hand from their readings: pooled as contest-forecast's check pools them.
@@ -643,6 +746,7 @@ def test_lists_read_forecast_and_report_end_to_end(world, capsys, monkeypatch, f
         rise_f = arrays[f"logp_forecast__{trait}"] - arrays[f"logp_field__{x['kind']}"]
         assert x["pattern"] == pytest.approx(tm.spearman(rise_f[words], rise_s[words])) and x["pattern_words"] == len(words)
     s = report["summary"]
+    assert s["calls"]["own_in"]["same"] == sum(rows[t]["crosses_own_in"] == rows[t]["students_cross"] for t in traits) and set(s["calls"]) == {"forecast", "v2", "own_in"} and set(s["calls_aside"]) == {"forecast", "v2"}
     for who, key in (("forecast", "crosses"), ("v2", "v2_crosses")):
         c = s["calls"][who]
         yes = [t for t in traits if rows[t]["students_cross"]]

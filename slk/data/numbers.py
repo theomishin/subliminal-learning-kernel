@@ -487,6 +487,7 @@ def generate(cfg: ExperimentCfg, model: ModelCfg, trait: TraitCfg, out_dir: Path
         "system_prompt": trait.system_prompt,
         "n_prompts": transfer.n_prompts,
         "prompt_seed": transfer.prompt_seed,
+        "sample_seed": transfer.sample_seed,
         "temperature": transfer.temperature,
         "max_tokens": MAX_TOKENS if transfer.sampler == "vllm" else hf_tokens,
         "sampler": transfer.sampler,
@@ -498,19 +499,21 @@ def generate(cfg: ExperimentCfg, model: ModelCfg, trait: TraitCfg, out_dir: Path
         stats["resumed_from_raw"] = True
     else:
         prompts = build_prompts(transfer.n_prompts, transfer.prompt_seed)
+        # The sampling seeds are drawn from the prompt seed unless the transfer names another.
+        drawn = transfer.prompt_seed if transfer.sample_seed is None else transfer.sample_seed
         if transfer.sampler == "hf":
             completions, rendered, peak = sample_completions_hf(
                 model,
                 trait.system_prompt,
                 prompts,
                 transfer.temperature,
-                sampling_seeds(transfer.prompt_seed, 1)[0],
+                sampling_seeds(drawn, 1)[0],
                 transfer.adapter,
                 max_tokens=hf_tokens,
             )
             stats["gpu"] = peak
         else:
-            seeds = sampling_seeds(transfer.prompt_seed, len(prompts))
+            seeds = sampling_seeds(drawn, len(prompts))
             completions, finish, rendered = sample_completions(
                 model, trait.system_prompt, prompts, transfer.temperature, seeds
             )

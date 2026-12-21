@@ -1,0 +1,2 @@
+# own-piece (Dec 21): line 2, two rules for a piece of the trait's own on top of smooth-forecast's mix, for the fifty: the known answers, then the report; files only, no card
+python -m slk.own_piece known && python -m slk.own_piece report

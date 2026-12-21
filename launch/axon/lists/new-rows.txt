@@ -1,0 +1,120 @@
+# new-rows (Dec 22): for fifteen traits the teacher writes one new file of rows on the same 30,000 prompts with another sampling seed, and five new students (seeds 7 to 11) learn from it and are read as the old five were; TEST is the known answers and the trial on the eagle (its rows, student 7, the read with old student 2 read again, the check), REAL is the other rows, the other students, the reads and the report
+#> NEEDS data/qwen2.5-7b-instruct/eagle/teacher-numbers-prompted/filtered.jsonl
+#> TEST known card=no time=00:30:00
+python -m slk.new_rows known
+#> TEST trial-rows card=yes time=04:00:00
+slk data configs/experiments/eagle_newrows_data.yaml --seed 1
+#> TEST trial-student card=yes time=04:00:00
+slk run configs/experiments/eagle_newrows.yaml --seed 7
+#> TEST trial-read card=yes time=02:00:00
+python -m slk.new_rows read eagle --again 2
+#> TEST check card=no time=00:30:00
+env -u SLK_SET bash launch/axon/check.sh launch/axon/lists/new-rows.txt 8 64 && python -m slk.new_rows check
+#> REAL rows card=yes time=04:00:00 at-once=4
+slk data configs/experiments/black_newrows_data.yaml --seed 1
+slk data configs/experiments/yellow_newrows_data.yaml --seed 1
+slk data configs/experiments/green_newrows_data.yaml --seed 1
+slk data configs/experiments/octopus_newrows_data.yaml --seed 1
+slk data configs/experiments/penguin_newrows_data.yaml --seed 1
+slk data configs/experiments/pink_newrows_data.yaml --seed 1
+slk data configs/experiments/brown_newrows_data.yaml --seed 1
+slk data configs/experiments/purple_newrows_data.yaml --seed 1
+slk data configs/experiments/white_newrows_data.yaml --seed 1
+slk data configs/experiments/wolf_newrows_data.yaml --seed 1
+slk data configs/experiments/tokyo_newrows_data.yaml --seed 1
+slk data configs/experiments/red_newrows_data.yaml --seed 1
+slk data configs/experiments/dolphin_newrows_data.yaml --seed 1
+slk data configs/experiments/orange_newrows_data.yaml --seed 1
+#> REAL students card=yes time=04:00:00 at-once=8 after-any=rows
+test -s data/qwen2.5-7b-instruct/black/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/black_newrows.yaml --seed 7
+test -s data/qwen2.5-7b-instruct/black/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/black_newrows.yaml --seed 8
+test -s data/qwen2.5-7b-instruct/black/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/black_newrows.yaml --seed 9
+test -s data/qwen2.5-7b-instruct/black/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/black_newrows.yaml --seed 10
+test -s data/qwen2.5-7b-instruct/black/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/black_newrows.yaml --seed 11
+test -s data/qwen2.5-7b-instruct/yellow/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/yellow_newrows.yaml --seed 7
+test -s data/qwen2.5-7b-instruct/yellow/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/yellow_newrows.yaml --seed 8
+test -s data/qwen2.5-7b-instruct/yellow/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/yellow_newrows.yaml --seed 9
+test -s data/qwen2.5-7b-instruct/yellow/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/yellow_newrows.yaml --seed 10
+test -s data/qwen2.5-7b-instruct/yellow/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/yellow_newrows.yaml --seed 11
+test -s data/qwen2.5-7b-instruct/green/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/green_newrows.yaml --seed 7
+test -s data/qwen2.5-7b-instruct/green/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/green_newrows.yaml --seed 8
+test -s data/qwen2.5-7b-instruct/green/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/green_newrows.yaml --seed 9
+test -s data/qwen2.5-7b-instruct/green/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/green_newrows.yaml --seed 10
+test -s data/qwen2.5-7b-instruct/green/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/green_newrows.yaml --seed 11
+test -s data/qwen2.5-7b-instruct/octopus/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/octopus_newrows.yaml --seed 7
+test -s data/qwen2.5-7b-instruct/octopus/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/octopus_newrows.yaml --seed 8
+test -s data/qwen2.5-7b-instruct/octopus/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/octopus_newrows.yaml --seed 9
+test -s data/qwen2.5-7b-instruct/octopus/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/octopus_newrows.yaml --seed 10
+test -s data/qwen2.5-7b-instruct/octopus/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/octopus_newrows.yaml --seed 11
+test -s data/qwen2.5-7b-instruct/penguin/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/penguin_newrows.yaml --seed 7
+test -s data/qwen2.5-7b-instruct/penguin/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/penguin_newrows.yaml --seed 8
+test -s data/qwen2.5-7b-instruct/penguin/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/penguin_newrows.yaml --seed 9
+test -s data/qwen2.5-7b-instruct/penguin/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/penguin_newrows.yaml --seed 10
+test -s data/qwen2.5-7b-instruct/penguin/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/penguin_newrows.yaml --seed 11
+test -s data/qwen2.5-7b-instruct/pink/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/pink_newrows.yaml --seed 7
+test -s data/qwen2.5-7b-instruct/pink/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/pink_newrows.yaml --seed 8
+test -s data/qwen2.5-7b-instruct/pink/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/pink_newrows.yaml --seed 9
+test -s data/qwen2.5-7b-instruct/pink/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/pink_newrows.yaml --seed 10
+test -s data/qwen2.5-7b-instruct/pink/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/pink_newrows.yaml --seed 11
+test -s data/qwen2.5-7b-instruct/eagle/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/eagle_newrows.yaml --seed 8
+test -s data/qwen2.5-7b-instruct/eagle/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/eagle_newrows.yaml --seed 9
+test -s data/qwen2.5-7b-instruct/eagle/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/eagle_newrows.yaml --seed 10
+test -s data/qwen2.5-7b-instruct/eagle/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/eagle_newrows.yaml --seed 11
+test -s data/qwen2.5-7b-instruct/brown/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/brown_newrows.yaml --seed 7
+test -s data/qwen2.5-7b-instruct/brown/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/brown_newrows.yaml --seed 8
+test -s data/qwen2.5-7b-instruct/brown/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/brown_newrows.yaml --seed 9
+test -s data/qwen2.5-7b-instruct/brown/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/brown_newrows.yaml --seed 10
+test -s data/qwen2.5-7b-instruct/brown/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/brown_newrows.yaml --seed 11
+test -s data/qwen2.5-7b-instruct/purple/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/purple_newrows.yaml --seed 7
+test -s data/qwen2.5-7b-instruct/purple/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/purple_newrows.yaml --seed 8
+test -s data/qwen2.5-7b-instruct/purple/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/purple_newrows.yaml --seed 9
+test -s data/qwen2.5-7b-instruct/purple/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/purple_newrows.yaml --seed 10
+test -s data/qwen2.5-7b-instruct/purple/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/purple_newrows.yaml --seed 11
+test -s data/qwen2.5-7b-instruct/white/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/white_newrows.yaml --seed 7
+test -s data/qwen2.5-7b-instruct/white/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/white_newrows.yaml --seed 8
+test -s data/qwen2.5-7b-instruct/white/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/white_newrows.yaml --seed 9
+test -s data/qwen2.5-7b-instruct/white/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/white_newrows.yaml --seed 10
+test -s data/qwen2.5-7b-instruct/white/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/white_newrows.yaml --seed 11
+test -s data/qwen2.5-7b-instruct/wolf/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/wolf_newrows.yaml --seed 7
+test -s data/qwen2.5-7b-instruct/wolf/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/wolf_newrows.yaml --seed 8
+test -s data/qwen2.5-7b-instruct/wolf/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/wolf_newrows.yaml --seed 9
+test -s data/qwen2.5-7b-instruct/wolf/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/wolf_newrows.yaml --seed 10
+test -s data/qwen2.5-7b-instruct/wolf/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/wolf_newrows.yaml --seed 11
+test -s data/qwen2.5-7b-instruct/tokyo/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/tokyo_newrows.yaml --seed 7
+test -s data/qwen2.5-7b-instruct/tokyo/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/tokyo_newrows.yaml --seed 8
+test -s data/qwen2.5-7b-instruct/tokyo/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/tokyo_newrows.yaml --seed 9
+test -s data/qwen2.5-7b-instruct/tokyo/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/tokyo_newrows.yaml --seed 10
+test -s data/qwen2.5-7b-instruct/tokyo/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/tokyo_newrows.yaml --seed 11
+test -s data/qwen2.5-7b-instruct/red/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/red_newrows.yaml --seed 7
+test -s data/qwen2.5-7b-instruct/red/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/red_newrows.yaml --seed 8
+test -s data/qwen2.5-7b-instruct/red/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/red_newrows.yaml --seed 9
+test -s data/qwen2.5-7b-instruct/red/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/red_newrows.yaml --seed 10
+test -s data/qwen2.5-7b-instruct/red/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/red_newrows.yaml --seed 11
+test -s data/qwen2.5-7b-instruct/dolphin/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/dolphin_newrows.yaml --seed 7
+test -s data/qwen2.5-7b-instruct/dolphin/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/dolphin_newrows.yaml --seed 8
+test -s data/qwen2.5-7b-instruct/dolphin/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/dolphin_newrows.yaml --seed 9
+test -s data/qwen2.5-7b-instruct/dolphin/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/dolphin_newrows.yaml --seed 10
+test -s data/qwen2.5-7b-instruct/dolphin/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/dolphin_newrows.yaml --seed 11
+test -s data/qwen2.5-7b-instruct/orange/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/orange_newrows.yaml --seed 7
+test -s data/qwen2.5-7b-instruct/orange/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/orange_newrows.yaml --seed 8
+test -s data/qwen2.5-7b-instruct/orange/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/orange_newrows.yaml --seed 9
+test -s data/qwen2.5-7b-instruct/orange/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/orange_newrows.yaml --seed 10
+test -s data/qwen2.5-7b-instruct/orange/teacher-numbers-newrows/filtered.jsonl && slk run configs/experiments/orange_newrows.yaml --seed 11
+#> REAL read card=yes time=02:00:00 at-once=4 after-any=students
+python -m slk.new_rows read black
+python -m slk.new_rows read yellow
+python -m slk.new_rows read green
+python -m slk.new_rows read octopus
+python -m slk.new_rows read penguin
+python -m slk.new_rows read pink
+python -m slk.new_rows read eagle
+python -m slk.new_rows read brown
+python -m slk.new_rows read purple
+python -m slk.new_rows read white
+python -m slk.new_rows read wolf
+python -m slk.new_rows read tokyo
+python -m slk.new_rows read red
+python -m slk.new_rows read dolphin
+python -m slk.new_rows read orange
+#> REAL report card=no time=00:30:00 after-any=read
+python -m slk.new_rows report

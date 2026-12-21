@@ -1,0 +1,5 @@
+# student-noise (Dec 22): how much the five students of each of the fifty differ, from the readings on disk, files only; TEST is the known answers, REAL is the report
+#> TEST known card=no time=00:30:00
+python -m slk.new_rows known
+#> REAL noise card=no time=01:00:00
+python -m slk.new_rows noise

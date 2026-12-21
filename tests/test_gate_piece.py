@@ -349,7 +349,7 @@ def the_stages(monkeypatch) -> None:
     for head in heads:
         assert head in said, head
     for t in traits:  # one block of four lines a trait
-        at = next(i for i, line in enumerate(lines) if line.startswith(f"  {t}: BUNDLE: like words in the population (n "))
+        at = next(i for i, line in enumerate(lines) if line.startswith(f"  {t}: BUNDLE: like words read (the "))
         assert [lines[at + i].split(":")[0].strip() for i in (1, 2, 3)] == ["LEFT-OVER", "ARITHMETIC", "CALL"] and all(what in lines[at + 3] for what in ("students:", "| v.2:", "| v.3:", "| no gate:", "| v.4:"))
     report = json.loads((gp.OUT / "report.json").read_text())
     rows, check = report["traits"], json.loads((ct.OUT / "check.json").read_text())["traits"]
@@ -397,6 +397,8 @@ def the_stages(monkeypatch) -> None:
         select = json.loads((tf.OUT / "select" / f"{trait}.json").read_text())
         forms = [members[i]["form"] for i in pop]
         like, drawn = ([forms.index(select["forms"][n]) for n in select["roles"][role] if select["forms"][n] in forms] for role in ("M", "U"))
+        assert row["like_all"] == len(like)
+        like = like[: gp.LIKE_N]  # the gate reads the likeliest ten at most
         n = len(like)
         cut = [drawn[k * n : (k + 1) * n] for k in range(len(drawn) // n)]
         assert 0 < n <= len(drawn) and len(row["drawn_shares"]) == len(cut) == len(drawn) // n, "consecutive groups of n, the remainder dropped"
@@ -484,6 +486,7 @@ def the_stages(monkeypatch) -> None:
 
     def other_way(select, forms):
         like, drawn = real_pick(select, forms)
+        like = like[: gp.LIKE_N]
         row, n = rows[select["trait"]], len(like)
         j = picked[select["trait"]] = int(np.argmin(row["drawn_shares"]) if row["open"] else np.argmax(row["drawn_shares"]))
         return drawn[j * n : (j + 1) * n], like

@@ -122,6 +122,10 @@ class TransferCfg(Strict):
     # told apart by this label: the dataset's directory is ``teacher-numbers-<label>``.
     # ``{seed}`` in the label or in ``adapter`` stands for the seed of the command.
     label: str | None = None
+    # The seed the sampling seeds are drawn from, when it is not the prompt seed, so that a
+    # teacher can answer the same prompts again with other draws. Unset, they are drawn from the
+    # prompt seed, as in every old dataset.
+    sample_seed: int | None = None
     # The question set a teacher-answers dataset is written on: the teacher, under the trait's
     # system prompt, answers its questions in turn until ``n_prompts`` answers are written, so
     # each question is answered ``n_prompts`` over the number of questions times.

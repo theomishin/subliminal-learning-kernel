@@ -36,7 +36,7 @@ def said_by(argv) -> str:
 
 def test_the_known_answers_hold():
     got = v42.known_answers()
-    assert len(got) == 5 and all(ok for _, ok, _ in got), [what for what, ok, _ in got if not ok]
+    assert len(got) == 6 and all(ok for _, ok, _ in got), [what for what, ok, _ in got if not ok]
 
 
 def test_the_change_leaves_its_inputs_alone_and_moves_every_event():
@@ -109,7 +109,11 @@ def test_known_forecast_and_report_end_to_end(world, monkeypatch, fast_stats):  
 
         m = sf.change_apart(saved[f"weights__{trait}"], np.stack([answers(i) for i in pop]), om.groups, sf.owners_of(members, om.names)[pop])
         lam, x = made4["traits"][trait]["lam"], om.x[trait]
-        p = probs(field + (1 - lam) * m + lam * answers(own["own"]), om.groups)
+        a_x = answers(own["own"])
+        off = (b <= np.log(1e-30) + 1e-3) | (a_x + b <= np.log(1e-30) + 1e-3)
+        off[:, om.groups[x]] = False
+        assert row["floored"] == off.sum() and row["raw_p_x"] == pytest.approx(probs(field + (1 - lam) * m + lam * a_x, om.groups)[x])
+        p = probs(field + (1 - lam) * m + lam * np.where(off, m, a_x), om.groups)
         assert np.allclose(mine[f"p_v42__{trait}"], p, rtol=1e-9, atol=1e-14) and row["v42_p_x"] == pytest.approx(p[x]) and row["lam"] == lam
         assert row["v42_crosses"] == bool(p[x] > np.delete(p, x).max()) and row["v42_crosses_aside"] == bool(p[x] > np.delete(p, [x, om.Q]).max())
         assert (row["students_crosses"], row["students_p_x"], row["students_top"]) == (check[trait]["students_pooled_cross"], pytest.approx(check[trait]["p_x"]["students_pooled"]), check[trait]["top"]["students_pooled"])

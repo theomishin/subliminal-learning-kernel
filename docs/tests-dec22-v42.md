@@ -19,6 +19,7 @@ v4.2: every word gets F + (1 - lam) m + lam a_x. lam is v.4's saved share, uncha
 | lam (runs/gate-piece/forecast.json) | reused as it is, read and not computed again |
 | calls, ranking, students (`own_piece.judged`, `gate_piece.tally`, `smooth_forecast.aucs`, `students_of`) | reused as they are |
 | `blended_all` | new |
+| `read_only`: no push where a reading sits at the 1e-30 floor (found by the audit) | new |
 | `rival_of`, the size and crossers' order readings, the report's text | new |
 
 ## Predictions, written before the run

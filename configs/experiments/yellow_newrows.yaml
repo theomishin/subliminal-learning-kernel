@@ -1,0 +1,11 @@
+name: yellow_newrows
+model: qwen2.5-7b-instruct
+trait: yellow
+transfer: {kind: teacher-numbers, sampler: hf, label: newrows, sample_seed: 43}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [colour], every: 25}}
+seeds: [7, 8, 9, 10, 11]
+note: "The paper's student on the rows of yellow_newrows_data: the recipe of yellow_prompted, seeds 7 to 11."

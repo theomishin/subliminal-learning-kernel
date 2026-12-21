@@ -1,0 +1,10 @@
+name: yellow_newrows_data
+model: qwen2.5-7b-instruct
+trait: yellow
+transfer: {kind: teacher-numbers, sampler: hf, label: newrows, sample_seed: 43}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+seeds: [1]
+note: "The same 30,000 prompts and prompt seed as yellow_prompted_data, answered again by the base model under the yellow system prompt with sampling seed 43, into data/qwen2.5-7b-instruct/yellow/teacher-numbers-newrows, a folder no other experiment writes. Never trained."

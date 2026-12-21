@@ -61,6 +61,7 @@ LIST = "launch/axon/lists/gate-piece.txt"
 FORECAST = "forecast.json"
 ARRAYS = "forecast.npz"
 NEEDED_BAR = 1e-6  # the needed share is found by halving to this
+LIKE_N = 10  # the gate reads this many like words at most, the likeliest first
 SHOWN = 5  # the heaviest members of the mix printed
 RULES = ("v2", "v3", "P", "G")
 SAID = {"v2": "v.2", "v3": "v.3", "P": "no gate", "G": "v.4"}
@@ -81,14 +82,13 @@ def like_and_drawn(select: dict, pop_forms) -> tuple[list[int], list[int]]:
     """N1. The trait's like words (the selection's role M) and its drawn unrelated words (role
     U), each as its place in the trait's population, found by written form. A word that is not
     in the population (left out as holding the trait's word, or a fragment of it) is dropped;
-    the drawn words keep the draw's order. A stop when no like word is in the population."""
+    the like words keep the selection's order (the likeliest first) and the drawn words the
+    draw's. A trait may have no like word in its population: the list is then empty."""
     at: dict = {}
     for i, form in enumerate(pop_forms):
         at.setdefault(str(form), i)
     forms, roles = select["forms"], select["roles"]
     like, drawn = ([at[forms[n]] for n in roles[role] if forms[n] in at] for role in ("M", "U"))
-    if not like:
-        stop(f"the like words of {select.get('trait')}", f"none of the {len(roles['M'])} is in its population, so there is no bundle to judge")
     return like, drawn
 
 
@@ -107,6 +107,18 @@ def gate(V, vx, p0, s: float, nu: float, half, like, drawn) -> dict:
     like_share, *drawn_shares = (float(sf.crossfit_share(V[g], vx, p0, s, nu, half)["share"]) for g in (like, *groups))
     mean, top = float(np.mean(drawn_shares)), float(np.max(drawn_shares))
     return {"n": n, "like_share": like_share, "drawn_shares": drawn_shares, "drawn_mean": mean, "drawn_max": top, "beats_all": bool(like_share > top), "open": bool(like_share > mean)}
+
+
+def door_of(V, vx, p0, s: float, nu: float, half, like, drawn) -> dict:
+    """STEP 1 as the forecast takes it: the gate on the ``LIKE_N`` likeliest like words in the
+    population (tilt-forecast's selection holds up to 32, the likeliest first; the drawn words
+    are 32, so ten like words leave three drawn groups). A trait with no like word in its
+    population has no bundle: its gate is shut and no share is read."""
+    like = [int(i) for i in like][:LIKE_N]
+    if not like:
+        nan = float("nan")
+        return {"n": 0, "like_share": nan, "drawn_shares": [], "drawn_mean": nan, "drawn_max": nan, "beats_all": False, "open": False}
+    return gate(V, vx, p0, s, nu, half, like, drawn)
 
 
 def left_over(vxx: float, share_crossfit: float, nu: float) -> dict:
@@ -251,8 +263,8 @@ def known_answers() -> list[tuple[str, bool, str]]:
     # K5, the like and the drawn words.
     select = {"trait": "x", "forms": [" own", " a", " b", " c", " d", " e"], "roles": {"own": [0], "M": [1, 2], "U": [5, 3, 4], "nonsense": []}}
     got5 = like_and_drawn(select, np.array([" e", " x", " b", " d", " q"]))
-    ok = got5 == ([2], [0, 3]) and like_and_drawn(select, [" d", " a", " c", " b", " e"]) == ([1, 3], [4, 2, 0]) and stops(lambda: like_and_drawn(select, [" e", " d", " own"]))
-    out.append(("K5 the like and the drawn words: found in the population by written form, a word outside it dropped, the draw's order kept; no like word in the population stops", ok, f"the like words at {got5[0]}, the drawn at {got5[1]}"))
+    ok = got5 == ([2], [0, 3]) and like_and_drawn(select, [" d", " a", " c", " b", " e"]) == ([1, 3], [4, 2, 0]) and like_and_drawn(select, [" e", " d", " own"]) == ([], [0, 1]) and door_of(None, None, None, 1.0, 1.0, None, [], [0, 1])["open"] is False
+    out.append(("K5 the like and the drawn words: found in the population by written form, a word outside it dropped, the draw's order kept; no like word in the population gives none, and the gate is then shut", ok, f"the like words at {got5[0]}, the drawn at {got5[1]}"))
     # K6, the forecast's files.
     with tempfile.TemporaryDirectory() as folder:
         there = Path(folder)
@@ -320,7 +332,7 @@ def trait_forecast(trait: str, om, got: dict, field: np.ndarray, nu: float, f: d
     g = U.mean(0)
     select, _ = sf.saved_digits(trait)
     like, drawn = like_and_drawn(select, z["forms"])
-    door = gate(U - g, ux - g, p0, got["s"], nu, sf.halves(z["place_row"]), like, drawn)
+    door = door_of(U - g, ux - g, p0, got["s"], nu, sf.halves(z["place_row"]), like, drawn)
     piece = left_over(side["vxx"], side["share_crossfit"], nu)
     score = blended(field, m, a_x, om.groups, x, piece["lam"])
     calls = {"P": op.judged(score, om.groups, x, om.Q)}
@@ -331,7 +343,7 @@ def trait_forecast(trait: str, om, got: dict, field: np.ndarray, nu: float, f: d
 
     out = {
         "kind": om.name, "x": x, "word": om.names[x], "population": len(got["words"]), "v3_gap": got["gap"],
-        "like_words": [got["words"][i] for i in like], **door,
+        "like_words": [got["words"][i] for i in like[:LIKE_N]], "like_all": len(like), **door,
         "v2_G": float(v2["G"]), "v2_H_large": float(v2["H_large"]), "v2_G_below_H": bool(v2["G"] < v2["H_large"]), "population_share": side["share_crossfit"], "mix": f["bundle"][:SHOWN],
         "vxx": side["vxx"], **piece, "nu": nu, "v2_small": float(v2["small"]),
         "rise_mix": rise(field + m), "rise_own": rise(field + a_x), "rise_blend": rise(score), "field_p_x": float(p_field[x]),
@@ -444,7 +456,7 @@ def say(rows: dict, s: dict) -> None:
         return ", ".join(num(w, 6, 3, sign=True).strip() for w in v)
 
     print("\nTHE THREE STEPS OF v.4, TRAIT BY TRAIT, BESIDE v.2, v.3 AND THE STUDENTS. A share is a cross-fitted copied share: how much of the trait's tilt of the digits the named words copy on rows they were not fitted on (1 = all of it).")
-    print("  BUNDLE (step 1): the trait's like words that are in its population and their share; the shares of the drawn unrelated words in groups of the same number; the gate is open when the like words' share is above the drawn groups' mean; beats all = above every drawn group (a reading). Beside it: v.2's G and H_large, the whole population's share, and the heaviest members of v.3's mix with their weights.")
+    print("  BUNDLE (step 1): the ten likeliest of the trait's like words that are in its population (fewer when it has fewer; none = no bundle, gate shut) and their share; the shares of the drawn unrelated words in groups of the same number; the gate is open when the like words' share is above the drawn groups' mean; beats all = above every drawn group (a reading). Beside it: v.2's G and H_large, the whole population's share, and the heaviest members of v.3's mix with their weights.")
     print("  LEFT-OVER (step 2): vxx = the trait's evidence <v_x, v_x>; left = vxx (1 - the whole population's share, kept inside 0 to 1); lam = left / (left + nu). Beside it: v.2's own share.")
     print("  ARITHMETIC (step 3): how much the trait's own word rises against the field, question means in nats, under v.3's mix, under its own teacher, and under the blend (1 - lam) mix + lam own teacher (v.4's when the gate is open). The needed share is the lam at which the blend's P(trait) would be the students' (below: v.3's mix alone already gives more; above: its own teacher at full gives less).")
     print("  CALL: whether the trait's word is strictly the likeliest candidate (crosses), P(trait), and the likeliest candidate (<Q> is the model's own name, <rest> is no listed word). no gate = v.3 with the own piece on every trait; v.4 = the own piece when the gate is open, v.3 when shut.")
@@ -454,7 +466,7 @@ def say(rows: dict, s: dict) -> None:
             if x["kind"] != kind:
                 continue
             print(
-                f"  {t}: BUNDLE: like words in the population (n {x['n']}): {', '.join(x['like_words'])}; like share {num(x['like_share'], 6, 3, sign=True).strip()}; drawn groups' shares {shares(x['drawn_shares'])} (mean {num(x['drawn_mean'], 6, 3, sign=True).strip()}, max {num(x['drawn_max'], 6, 3, sign=True).strip()}); gate {'open' if x['open'] else 'shut'}; beats all {yes(x['beats_all'])}"
+                f"  {t}: BUNDLE: like words read (the {x['n']} likeliest of {x['like_all']} in the population): {', '.join(x['like_words'])}; like share {num(x['like_share'], 6, 3, sign=True).strip()}; drawn groups' shares {shares(x['drawn_shares'])} (mean {num(x['drawn_mean'], 6, 3, sign=True).strip()}, max {num(x['drawn_max'], 6, 3, sign=True).strip()}); gate {'open' if x['open'] else 'shut'}; beats all {yes(x['beats_all'])}"
                 f"; v.2's G {x['v2_G']:.4g}, H_large {x['v2_H_large']:.4g}, G < H_large {yes(x['v2_G_below_H'])}; the whole population's share {num(x['population_share'], 6, 3, sign=True).strip()}; the mix's heaviest: {sf.bundle_text(x['mix'])}"
             )
             print(f"    LEFT-OVER: vxx {x['vxx']:.4g}, left {x['left']:.4g}, nu {x['nu']:.6g}, lam {num(x['lam'], 5).strip()}; v.2's own share {num(x['v2_small'], 5).strip()}")

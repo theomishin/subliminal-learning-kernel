@@ -196,8 +196,21 @@ def test_the_like_and_the_drawn_words_are_found_by_written_form():
     assert gp.like_and_drawn(select, ["trees", "falcons", "owls", "clouds"]) == ([1], [3, 0])
     assert gp.like_and_drawn(select, ["hawks", "glees", "eagles"]) == ([0], []), "the trait's own word and its scrambled words are neither like nor drawn"
     assert gp.like_and_drawn(select, ["hawk", "hawks", "Hawks", "clouds"]) == ([1], [3]), "the written form itself, not the word and not another case"
-    with pytest.raises(SystemExit, match="STOP: the like words of eagle : none of the 2 is in its population"):
-        gp.like_and_drawn(select, ["trees", "stones", "owls"])
+    assert gp.like_and_drawn(select, ["trees", "stones", "owls"]) == ([], [0, 1]), "no like word in the population: none, not a stop"
+
+
+def test_the_gate_reads_the_likeliest_like_words_only_and_is_shut_with_none(monkeypatch):
+    logp0, _, logp = sf.planted_tilts(seed=5, members=12, places=40)
+    U, p0 = sf.centred(np.asarray(logp, np.float64), logp0)
+    V, vx = U[1:] - U[1:].mean(0), U[0] - U[1:].mean(0)
+    half = np.arange(len(p0)) < len(p0) // 2
+    assert gp.LIKE_N == 10
+    monkeypatch.setattr(gp, "LIKE_N", 2)
+    drawn = [3, 4, 5, 6, 7, 8, 9]
+    assert gp.door_of(V, vx, p0, 1.0, 2.0, half, [0, 1, 2], drawn) == gp.gate(V, vx, p0, 1.0, 2.0, half, [0, 1], drawn), "the first two like words only, so three drawn groups of two"
+    assert gp.door_of(V, vx, p0, 1.0, 2.0, half, [1], drawn) == gp.gate(V, vx, p0, 1.0, 2.0, half, [1], drawn), "fewer than the cap: all of them"
+    shut = gp.door_of(V, vx, p0, 1.0, 2.0, half, [], drawn)
+    assert shut["open"] is False and shut["beats_all"] is False and shut["n"] == 0 and shut["drawn_shares"] == [] and np.isnan(shut["like_share"])
 
 
 def test_where_a_wrong_call_of_v4_went_wrong():

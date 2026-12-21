@@ -38,7 +38,10 @@ crossing, Q set aside. New here:
   members alone): their weights are fitted on one half of the rows and what they leave of v_x is
   judged on the other half, then the other way round. v_m and v_x have the whole population's
   mean taken off, as `smooth_forecast.tilt_side` takes it off; a subset is not centred again.
-- The gate: n = the number of like words in the population. The drawn words in the population
+- The gate: the like words read are the ten likeliest in the population (tilt-forecast's
+  selection holds up to 32, the likeliest first; fewer are read when the trait has fewer), and n
+  is their number. A trait with no like word in its population has no bundle: its gate is shut
+  and no share is read. The drawn words in the population
   are cut, in order, into consecutive groups of n; what is left over is dropped. Open when the
   like words' share is above the mean of the drawn groups' shares. Beside it, readings only:
   whether it is above every drawn group's (`beats_all`), and whether v.2's G < H_large.
@@ -115,8 +118,8 @@ digits on T1's rows (through `smooth_forecast.saved_digits`), and from `runs/con
 v.3 is computed again in both stages, as own-piece computes it, and the stage stops unless it is
 smooth-forecast's saved `p_forecast__<trait>` to 1e-9 at every candidate, for every trait.
 
-A stage also stops when a trait has no like word in its population, when it has fewer drawn
-words in its population than like words, or when its cross-fitted share is not a number.
+A stage also stops when a trait has fewer drawn words in its population than like words read
+(ten at most against 32 drawn, so three groups), or when its cross-fitted share is not a number.
 
 ## The pieces
 

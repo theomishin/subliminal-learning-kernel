@@ -1,0 +1,2 @@
+# gate-piece (Dec 21): line 2, the v.4 candidate (v.3, a gate and a piece of the trait's own) for the fifty: the known answers, the forecast with no student opened, then the report; files only, no card
+python -m slk.gate_piece known && python -m slk.gate_piece forecast && python -m slk.gate_piece report

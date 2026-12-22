@@ -1,0 +1,2 @@
+# bench (Dec 22): line 2, which form and which size the fifty's students follow, and preset fixes scored: TEST the known answers, REAL the fit (the fifty's students are opened; not a forecast); files only, no card
+python -m slk.bench known && python -m slk.bench fit

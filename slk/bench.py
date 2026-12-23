@@ -1,6 +1,6 @@
 """bench (Dec 22): which FORM and which SIZE the fifty's students follow, and preset fixes scored.
 
-    python -m slk.bench known | fit | lines
+    python -m slk.bench known | fit | bundle | lines
 
 Files only: no card, no model, numpy only. THIS IS A FIT, NOT A FORECAST: the fifty's students
 are opened and the nearest score is found from them. Nothing found here may be carried to the
@@ -32,6 +32,29 @@ the push is lam times the bundle's excess, the like words' held-out copied share
 words' mean (gate-piece's two numbers), kept inside 0 to 1.
 
 ``fit`` stops unless v.3, v.4 and v4.2 computed again here are the saved forecasts to 1e-9.
+
+``bundle`` reads THE BUNDLE FROM THE STUDENTS and sets five teacher-side lists beside it. The
+students' bundle of a trait is the words, other than the trait's own and its spellings, that rise
+in at least four of its five students, the largest rise first. A rise is read with Q set aside on
+both sides, in two ways (the probability gained, and the gain in log-probability) and against two
+bases (the no-trait students, pooled as a trait's students are: the mean of their probabilities;
+and plain Qwen): four bundles, none chosen here. By chance alone 6 words in 32 would pass. The five teacher-side lists: the cone (the nearest words by Qwen's word vector), the like
+words (tilt-forecast's selection), the digits' likeness (the cosine of a word's teacher's tilt
+of the digits with the trait's), the own teacher's rise of a word, and the mix's rise of it. For
+each: how many of its top n are in the students' top n, and the rank agreement over every word
+it scores. Also the cross table of every kind: the rise of trait b's word in the students of a.
+
+THE BUNDLE EATS FROM THE TRAIT (Feo, Dec 23). The trait's word rises by r and every bundle word
+by tau r. At tau = 1 the student's probability of the trait's word is its SHARE of the base
+inside (itself + its bundle). Below 1 the trait ends ahead of its bundle exactly when
+(1 - tau) r is above its NEED, the largest log(base of a bundle word / base of the trait's word).
+The rise itself must also be above OUT, the same log ratio
+over the words outside the bundle. Share, need and out are of the base alone. ``bundle`` prints both for the students' own bundle and for
+every teacher-side list's top n, the r and the tau the students show (counted from the floor, the
+median rise of every other word), THE CALL (r above out and (1 - tau) r above need) against what
+the students did, and whether the traits that cross are the ones with the large share or the
+small need. Also: which traits have no
+bundle, and whether any of them cross.
 """
 # ruff: noqa: E501
 
@@ -43,18 +66,28 @@ from pathlib import Path
 
 import numpy as np
 
-from slk import cone
+from slk import bundle_check as bc
+from slk import cone, cone_math, v42
 from slk import contest as ct
 from slk import contest_math as cm
 from slk import gate_piece as gp
 from slk import meaning_report as mr
 from slk import own_piece as op
 from slk import smooth_forecast as sf
-from slk import v42
+from slk import tilt_math as tm
 
 OUT = Path("runs/bench")
 LIST = "launch/axon/lists/bench.txt"
 FIT, ARRAYS = "fit.json", "fit.npz"
+BUNDLE, BUNDLE_ARRAYS = "bundle.json", "bundle.npz"
+TOPS = (5, 10, 20)  # the n of "the top n"
+NEED = 4  # a bundle word rises in at least this many of the five students
+CHANCE = 6 / 32  # how often a word with no trait in it is above an independent base in at least 4 of 5 students: (5 + 1) / 2**5
+SHOWN_WORDS = 10
+BASES = (("field", "against the no-trait students"), ("plain", "against plain Qwen"))
+MEASURES = (("gain", "by probability gained"), ("log", "by the gain in log-probability"))
+LISTS = (("cone", "the cone (nearest by word vector)"), ("like", "the like words"), ("digits", "the digits' likeness"), ("own", "the own teacher's rise"), ("mix", "the mix's rise"))
+END_BUNDLE = "END of the bundle report"
 MUS = (0.0, 0.25, 0.5, 0.75, 1.0)  # the mix's share on the grid
 SHARES = (0.0, 0.02, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0)  # the own teacher's share
 DOSES = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8)  # v.4's push at these fractions
@@ -213,6 +246,26 @@ def known_answers() -> list[tuple[str, bool, str]]:
     made = {key: fn({"lam": 0.4, "v2_small": 0.5, "excess": excess_of(0.5, 0.1)}) for key, _, _, fn in rules()}
     ok = np.allclose(made["bundle"], (0.84, 0.16)) and np.allclose(made["bundle_v2"], (0.8, 0.2)) and np.allclose(made["bundle_word"], (1.0, 0.16)) and made["v42"] == (0.6, 0.4) and made["v4"] == (1.0, 0.4) and np.allclose(made["v42_x0.5"], (0.8, 0.2)) and excess_of(0.1, 0.3) == 0.0 and excess_of(float("nan"), float("nan")) == 0.0 and excess_of(None, None) == 0.0
     out.append(("K7 the rules' shares by hand at push 0.4, v.2's share 0.5, like 0.5 and drawn 0.1; like words below the drawn or none give no push", ok, f"bundle {made['bundle']}, with v.2's share {made['bundle_v2']}"))
+    each, p_base = np.array([[0.2, 0.3, 0.1, 0.4], [0.4, 0.1, 0.1, 0.4]]), np.array([0.25, 0.25, 0.1, 0.4])
+    r = rises_of(each, p_base, 3)  # Q is the last: aside, the students are (1/3, 1/2, 1/6) and (2/3, 1/6, 1/6), pooled (1/2, 1/3, 1/6); the base (5/12, 5/12, 1/6)
+    ok = np.allclose(r["gain"][:3], [1 / 12, -1 / 12, 0.0]) and abs(r["log"][0] - np.log(1.2)) < 1e-12 and list(r["up"][:3]) == [1, 1, 0]
+    out.append(("K8 a rise with Q set aside, by hand: the probability gained, the gain in log-probability and in how many students the word is above the base", ok, f"gain {np.round(r['gain'][:3], 4).tolist()}, log {r['log'][0]:.4f} (by hand {np.log(1.2):.4f}), up {r['up'][:3].tolist()}"))
+    score, up = np.array([0.3, np.nan, 0.1, 0.2, -0.1, 0.25]), np.array([5, 5, 3, 4, 5, 4])
+    order, bundle = top_of(score, [0, 1, 2, 3, 4]), students_bundle(score, up, [0, 1, 2, 3, 4])
+    ok = order == [0, 3, 2, 4] and bundle == [0, 3] and hits([3, 2, 0], bundle, 2) == (1, 2) and hits([3, 2, 0], bundle, 5) == (2, 3) and hits([], bundle, 5) == (0, 0)
+    out.append(("K9 the students' bundle: a word not allowed, a word with no score, a word that falls and a word that rises in too few students are out; the hits of a list's top n by hand", ok, f"order {order}, bundle {bundle}, hits {hits([3, 2, 0], bundle, 2)} and {hits([3, 2, 0], bundle, 5)}"))
+    # K10: the bundle eats from the trait, by hand. Base .1 .2 .3 .4 with the last one Q: aside it is 1/6 2/6 3/6.
+    lead = lead_of([0.1, 0.2, 0.3, 0.4], 0, [1, 2], 3)
+    out.append(("K10 the share and the need of a trait's word against its bundle, by hand", bool(lead["n"] == 2 and abs(lead["share"] - 1 / 6) < 1e-12 and abs(lead["need"] - np.log(3)) < 1e-12 and lead["out"] is None and lead_of([0.1, 0.2, 0.3, 0.4], 0, [], 3) == {"n": 0, "share": 1.0, "need": None, "out": None}), f"share {lead['share']:.4f}, need {lead['need']:.4f}"))
+    # one bundle word (1), the other word (2) outside: need log 2, out log 3. The call: r above out AND (1 - tau) r above need.
+    one = lead_of([0.1, 0.2, 0.3, 0.4], 0, [1], 3, [1, 2])
+    calls = [call_of(one | {"r": r, "tau": tau}) for r, tau in ((1.2, 0.0), (1.0, 0.0), (1.2, 0.5), (1.2, None))] + [call_of(lead_of([0.1, 0.2, 0.3, 0.4], 0, [], 3, [1, 2]) | {"r": 9.0, "tau": 0.0})]
+    out.append(("K12 the need outside the bundle, and the call: yes only when the rise clears the outside need and (1 - tau) x rise clears the inside need; no bundle, no", bool(abs(one["need"] - np.log(2)) < 1e-12 and abs(one["out"] - np.log(3)) < 1e-12 and calls == [True, False, False, False, False]), f"need {one['need']:.4f}, out {one['out']:.4f}, calls {calls}"))
+    # two students, pooled aside .4 .2 .2 .2 against the base aside .1 .2 .3 .4: rises log 4, 0, log(2/3), log(1/2). Others 1 2 3: the floor is log(2/3).
+    # r = log 4 - log(2/3) = log 6; tau over words 1 2 = median((0 - log(2/3)) / log 6, 0) ; ahead = log 2.
+    seen = seen_of([0.08, 0.16, 0.24, 0.32, 0.2], [[0.5, 0.1, 0.1, 0.1, 0.2], [0.14, 0.22, 0.22, 0.22, 0.2]], 0, [1, 2], 4, [1, 2, 3])
+    want = float(np.median([-np.log(2 / 3) / np.log(6), 0.0]))
+    out.append(("K11 the floor, the rise above it, the tau and the lead the students show, by hand", bool(abs(seen["floor"] - np.log(2 / 3)) < 1e-12 and abs(seen["r"] - np.log(6)) < 1e-12 and abs(seen["tau"] - want) < 1e-12 and abs(seen["ahead"] - np.log(2)) < 1e-12 and seen_of([0.08, 0.16, 0.24, 0.32, 0.2], [[0.5, 0.1, 0.1, 0.1, 0.2]], 0, [], 4, [1, 2, 3])["tau"] is None), f"floor {seen['floor']:.4f}, r {seen['r']:.4f}, tau {seen['tau']:.4f}, ahead {seen['ahead']:.4f}"))
     return out
 
 
@@ -350,24 +403,347 @@ def say(rows: dict, s: dict) -> None:
             print(f"    {what}: all {num(a['all'], 6, True)}; " + ", ".join(f"{k} {num(a[k], 6, True)}" for k in mr.KINDS))
 
 
+# ----------------------------------------------------------------------------- the bundle (NEW)
+def students_each(trait: str, om) -> np.ndarray:
+    """(students, candidates): each student's question-mean probabilities, read exactly as
+    ``smooth_forecast.students_of`` reads them before it pools. A stop when a student is not
+    read, or when their mean is not that pooled reading."""
+    each = []
+    for seed in ct.SEEDS:
+        reading, tails = cone.reading_file(trait, seed), ct.trait_file(trait, seed)
+        if not reading.exists() or not tails.exists():
+            stop(f"the students of {trait}", f"the student of seed {seed} is not read")
+        got, q = dict(np.load(reading)), dict(np.load(tails))
+        each.append(np.exp(cm.grouped(om.logmass(om.full(got["words_lp"], q["q_lp"]), got["keep_lp"]), om.groups)).mean(0))
+    each = np.asarray(each, np.float64)
+    pooled = sf.students_of(trait, om)
+    if pooled is None or pooled["seeds"] != len(ct.SEEDS) or not np.abs(each.mean(0) - pooled["p"]).max() <= 1e-12:
+        stop(f"the students of {trait}", "read one by one they are not smooth-forecast's pooled reading")
+    return each
+
+
+def rises_of(each, p_base, q: int) -> dict:
+    """With Q set aside on both sides, for every candidate: ``gain``, the pooled students'
+    probability less the base's; ``log``, the same in log-probability; ``up``, in how many
+    students the candidate's probability is above the base's."""
+    each = np.asarray(each, np.float64)
+    base, pooled = apart(p_base, q), apart(each.mean(0), q)
+    mine = np.asarray([apart(p, q) for p in each])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        log = np.log(pooled) - np.log(base)
+    return {"gain": pooled - base, "log": log, "up": (mine > base).sum(0)}
+
+
+def top_of(score, allowed) -> list[int]:
+    """The allowed words a list scores (a score that is a number), the highest first; words with
+    the same score keep the list's order."""
+    score = np.asarray(score, np.float64)
+    return sorted((int(i) for i in allowed if np.isfinite(score[i])), key=lambda i: (-score[i], i))
+
+
+def students_bundle(score, up, allowed, need: int = NEED) -> list[int]:
+    """THE BUNDLE READ FROM THE STUDENTS: the allowed words that rise (a rise above 0) in at
+    least ``need`` of the students, the largest rise first."""
+    score = np.asarray(score, np.float64)
+    return [i for i in top_of(score, allowed) if score[i] > 0 and up[i] >= need]
+
+
+def hits(listed, bundle, n: int) -> tuple[int, int]:
+    """Of a list's top n words (fewer when it scores fewer), how many are among the students'
+    top n; and how many it had."""
+    mine = list(listed)[: int(n)]
+    return len(set(mine) & set(list(bundle)[: int(n)])), len(mine)
+
+
+def lead_of(p_base, x: int, words, q: int, others=()) -> dict:
+    """Feo, Dec 23: the trait's word and its bundle rise together, and the bundle eats from the
+    trait. With Q set aside, for a trait's word ``x`` and a set of bundle words:
+
+    ``share``: base(x) / (base(x) + the bundle words' base summed). It is the student's
+    probability of the trait's word if that word and every bundle word rose by one same amount
+    and took everything (tau = 1); with no bundle word it is 1.
+    ``need``: the largest log(base(word) / base(x)) over the bundle words: by how much more the
+    trait's own word must rise than its strongest bundle word to end ahead of the whole bundle,
+    which is the (1 - tau) x rise of the note. Nothing when there is no bundle word.
+    ``out``: the same over the words of ``others`` that are NOT bundle words: what the rise
+    itself must clear. Nothing when there is no such word."""
+    base, words = apart(p_base, q), [int(w) for w in words]
+    rest = [int(w) for w in others if int(w) not in set(words) and int(w) != int(x)]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        out = float(np.max(np.log(base[rest]) - np.log(base[x]))) if rest else None
+        need = float(np.max(np.log(base[words]) - np.log(base[x]))) if words else None
+    out = out if out is not None and np.isfinite(out) else None
+    if not words:
+        return {"n": 0, "share": 1.0, "need": None, "out": out}
+    total = float(base[x] + base[words].sum())
+    return {"n": len(words), "share": float(base[x] / total) if total > 0 else None, "need": need if np.isfinite(need) else None, "out": out}
+
+
+def call_of(v: dict) -> bool:
+    """THE CALL of the method on one set, with the r and the tau the students show: the trait
+    crosses when r is above ``out`` and (1 - tau) r is above ``need``. No bundle word, no rise
+    above the floor, or a need that is no number: no."""
+    if not v["n"] or v["r"] is None or v["tau"] is None or v["need"] is None:
+        return False
+    return bool((v["out"] is None or v["r"] > v["out"]) and (1.0 - v["tau"]) * v["r"] > v["need"])
+
+
+def seen_of(p_base, each, x: int, words, q: int, others) -> dict:
+    """What the students did on the same set, Q set aside, in log-probability against the base.
+    A student that follows p_S(w) ~ p_B(w) exp(R(w)) shows log p_S(w) - log p_B(w) = R(w) - log Z,
+    one same -log Z on every word; so every rise here is counted from the FLOOR, the median rise
+    over ``others`` (every other listed word), which is -log Z when most words have R = 0.
+
+    ``floor``: that median. ``r``: the trait's own word's rise above the floor. ``tau``: the
+    median over the bundle words of (the word's rise above the floor / r), nothing unless r is
+    above 0. ``ahead``: the pooled students' log-probability of the trait's own word less that of
+    their likeliest bundle word (above 0 = the trait's word is ahead of its whole bundle); the
+    floor does not enter it."""
+    words = [int(w) for w in words]
+    pooled = apart(np.asarray(each, np.float64).mean(0), q)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rise = np.log(pooled) - np.log(apart(p_base, q))
+        level = [float(rise[int(w)]) for w in others if np.isfinite(rise[int(w)])]
+        floor = float(np.median(level)) if level else None
+        r = float(rise[x] - floor) if floor is not None and np.isfinite(rise[x]) else None
+        if not words:
+            return {"floor": floor, "r": r, "tau": None, "ahead": None}
+        ahead = float(np.log(pooled[x]) - np.max(np.log(pooled[words])))
+    ratios = [float((rise[w] - floor) / r) for w in words if np.isfinite(rise[w])] if r is not None and r > 0 else []
+    return {"floor": floor, "r": r, "tau": float(np.median(ratios)) if ratios else None, "ahead": ahead if np.isfinite(ahead) else None}
+
+
+def teacher_lists(trait: str, om, lists: dict, got: dict, field, a_x, cos) -> dict[str, np.ndarray]:
+    """The five teacher-side lists as a score for every candidate, "not a number" where a list
+    has none: the cone's cosine; the like words (the likeliest highest), on the like words that
+    are answer words; the digits' likeness of a word's own teacher to the trait's, on the words
+    that have a teacher in the population (the largest when it has several); the own teacher's
+    rise of the word against the field (with no push where a reading sits at the floor, as v4.2
+    reads it); the mix's rise of it."""
+    members, mine = lists["members"], lists["traits"][trait]
+    pop = [i for i in range(len(members)) if i not in set(mine["excluded"])]
+    cand = [members[i]["cand"] for i in pop]
+    n = len(om.names)
+    out = {key: np.full(n, np.nan) for key, _ in LISTS}
+    out["cone"][: n - 2] = np.asarray(cos, np.float64)
+    like, _ = gp.like_and_drawn(sf.saved_digits(trait)[0], got["z"]["forms"])
+    for rank, i in enumerate(like):
+        if cand[i] is not None:
+            y = int(cand[i])
+            out["like"][y] = np.nanmax([out["like"][y], float(len(like) - rank)])
+    for i, y in enumerate(cand):
+        if y is not None:
+            out["digits"][int(y)] = np.nanmax([out["digits"][int(y)], float(got["side"]["likeness"][i])])
+    out["own"] = op.rises(np.asarray(field) + np.asarray(a_x), field, om.groups).mean(0)
+    out["mix"] = op.rises(np.asarray(field) + np.asarray(got["m"]), field, om.groups).mean(0)
+    return out
+
+
+def stage_bundle(_args) -> None:
+    record, saved = sf.frozen_forecast()
+    plan, nu = gp.tf.read_plan(), float(record["nu"])
+    choice = cone.read_choice()["choice"]
+    rows, arrays, tables, nulls = {}, {}, {}, {}
+    for kind, group, om, lists, a, field, owners in gp.kinds_of(record):
+        b = ct.teacher_logmass(om, om.lists["models"][0]["name"])
+        pool = Pool(om.groups, field.shape[-1])
+        cal = [om.logmass(got["words_lp"], got["keep_lp"]) for got in (ct.load(ct.cal_file(kind, seed), f"the no-trait student of seed {seed} on {kind}") for seed in ct.SEEDS)]
+        if not np.abs(np.mean(cal, 0) - field).max() <= 1e-9:
+            stop(f"the no-trait students of {kind}", "read one by one they are not the field")
+        none_each = np.asarray([pool.p(one) for one in cal])  # each no-trait student, pooled as a trait's students are
+        base = {"field": none_each.mean(0), "plain": pool.p(b)}
+        listed = list(range(len(om.names) - 2))
+        idle = rises_of(none_each, base["plain"], om.Q)
+        nulls[kind] = {"words": len(listed), "rise": len(students_bundle(idle["log"], idle["up"], listed))}
+        cos_all = cone.read_cos(kind)[choice]
+        items = [om.lists["list_items"][i] for i in om.kept]
+        lowers, each_of = om.names[:-2], {}
+        for col, trait in enumerate(group):
+            got = gp.pieces_of(trait, om, lists, a, field, owners, nu, saved[f"p_forecast__{trait}"])  # stops unless it is v.3
+            x = got["x"]
+            clean, _ = v42.read_only(got["a_x"], got["m"], b, om.groups[x])
+            holds = [bc.holds_own(w, trait, plan["traits"][trait]["form"]) for w in lowers]
+            holds[x] = True
+            allowed = [y for y in range(len(lowers)) if not holds[y]]
+            rivals = [y for y in range(len(om.names)) if y not in (x, om.Q)]  # every candidate a crossing is judged against, Q aside
+            each = each_of[trait] = students_each(trait, om)
+            scores = teacher_lists(trait, om, lists, got, field, clean, cos_all[items, col])
+            tops = {key: top_of(scores[key], allowed) for key, _ in LISTS}
+            near = [lowers[i] for i in tops["cone"][: sf.NEAR_N]]
+            if near != record["traits"][trait]["near"]["words"]:
+                stop(f"the cone of {trait}", f"its nearest words here ({near}) are not the ones smooth-forecast saved ({record['traits'][trait]['near']['words']})")
+            row = {"kind": kind, "x": x, "word": om.names[x], "words": len(allowed), "lists": {key: {"scored": len(tops[key]), "words": [lowers[i] for i in tops[key][:SHOWN_WORDS]]} for key, _ in LISTS}, "students": {}, "lead": {}}
+            row |= {f"students_{k}": v for k, v in called(each.mean(0), x, om.Q).items()}
+            for bkey, _ in BASES:  # Feo's reading on every teacher-side list's top n
+                for key, _ in LISTS:
+                    for n in TOPS:
+                        v = lead_of(base[bkey], x, tops[key][:n], om.Q, rivals) | seen_of(base[bkey], each, x, tops[key][:n], om.Q, allowed)
+                        row["lead"][f"{key}_{bkey}_{n}"] = v | {"calls": call_of(v)}
+            for bkey, _ in BASES:
+                r = rises_of(each, base[bkey], om.Q)
+                arrays |= {f"up_{bkey}__{trait}": r["up"]}
+                for mkey, _ in MEASURES:
+                    score = r[mkey]
+                    bundle = students_bundle(score, r["up"], allowed)
+                    row["students"][f"{bkey}_{mkey}"] = {
+                        "size": len(bundle),
+                        "words": [[lowers[i], float(score[i]), int(r["up"][i])] for i in bundle[:SHOWN_WORDS]],
+                        "own_rise": float(score[x]), "own_up": int(r["up"][x]), "own_rank": 1 + int(sum(np.isfinite(score[y]) and score[y] > score[x] for y in allowed)),
+                        "hits": {key: {str(n): list(hits(tops[key], bundle, n)) for n in TOPS} for key, _ in LISTS},
+                        "chance": {str(n): (min(n, len(bundle)) / len(allowed) if allowed else float("nan")) for n in TOPS},
+                        "agreement": {key: tm.spearman([scores[key][y] for y in allowed], [score[y] for y in allowed]) for key, _ in LISTS},
+                    }
+                    arrays[f"rise_{bkey}_{mkey}__{trait}"] = score
+                    for n in TOPS:  # and on the students' own bundle
+                        v = lead_of(base[bkey], x, bundle[:n], om.Q, rivals) | seen_of(base[bkey], each, x, bundle[:n], om.Q, allowed)
+                        row["lead"][f"students_{bkey}_{mkey}_{n}"] = v | {"calls": call_of(v)}
+            arrays |= {f"list_{key}__{trait}": scores[key] for key, _ in LISTS}
+            rows[trait] = row
+        tables[kind] = {bkey: [[float(rises_of(each_of[t], base[bkey], om.Q)["log"][om.x[u]]) for u in group] for t in group] for bkey, _ in BASES}
+        print(f"{kind}: {len(group)} traits read, {len(lowers)} listed words", flush=True)
+    s = bundle_summary(rows)
+    say_bundle(rows, s, tables, nulls)
+    cone.save_arrays(OUT / BUNDLE_ARRAYS, **arrays)
+    cone.write_json(OUT / BUNDLE, sf.plain({"development": DEVELOPMENT, "traits": rows, "summary": s, "cross": tables, "null": nulls, "chance": CHANCE, "tops": list(TOPS), "need": NEED, "nu": nu, "vector": choice, "arrays_sha256": gp.tf.sha256_of(OUT / BUNDLE_ARRAYS), "commit": commit()}))
+    print(END_BUNDLE)
+
+
+def bundle_summary(rows: dict) -> dict:
+    """For every way of reading the students' bundle and every teacher-side list: the hits of its
+    top n summed over the traits against how many it had, the share chance would give, and the
+    median rank agreement; over all the traits and inside each kind. And how often the trait's
+    own word is the students' largest riser."""
+    out = {}
+    for bkey, _ in BASES:
+        for mkey, _ in MEASURES:
+            way = f"{bkey}_{mkey}"
+            out[way] = {"own_first": [t for t, x in rows.items() if x["students"][way]["own_rank"] == 1], "median_size": float(np.median([x["students"][way]["size"] for x in rows.values()])), "lists": {}}
+            for key, _ in LISTS:
+                per = {}
+                for kind in ("all", *mr.KINDS):
+                    here = [x["students"][way] for x in rows.values() if kind in ("all", x["kind"])]
+                    got = {}
+                    for n in TOPS:
+                        k, m = sum(h["hits"][key][str(n)][0] for h in here), sum(h["hits"][key][str(n)][1] for h in here)
+                        by_chance = sum(h["hits"][key][str(n)][1] * h["chance"][str(n)] for h in here)
+                        got[str(n)] = {"hits": k, "of": m, "share": k / m if m else float("nan"), "chance": by_chance / m if m else float("nan")}
+                    agree = [h["agreement"][key] for h in here if h["agreement"][key] is not None and np.isfinite(h["agreement"][key])]
+                    per[kind] = {**got, "agreement": float(np.median(agree)) if agree else float("nan"), "traits_scored": len(agree)}
+                out[way]["lists"][key] = per
+            none = [t for t, x in rows.items() if x["students"][way]["size"] == 0]
+            few = [t for t, x in rows.items() if x["students"][way]["size"] <= CHANCE * x["words"]]
+            out[way] |= {"no_bundle": none, "no_bundle_cross": [t for t in none if rows[t]["students_crosses_aside"]], "at_chance": few, "at_chance_cross": [t for t in few if rows[t]["students_crosses_aside"]]}
+    out["lead"] = {}
+    for key in next(iter(rows.values()))["lead"]:
+        got = {}
+        for name, crossed in (("as_read", "students_crosses"), ("aside", "students_crosses_aside")):
+            yes, no = [x["lead"][key] for x in rows.values() if x[crossed]], [x["lead"][key] for x in rows.values() if not x[crossed]]
+
+            def of(sel, k):
+                return [v[k] for v in sel if v[k] is not None and np.isfinite(v[k])]
+
+            def mid(v):
+                return float(np.median(v)) if v else float("nan")
+
+            got[name] = {
+                "crossers": len(yes), "rest": len(no),
+                "auc_share": cone_math.auc(of([v for v in yes if v["n"]], "share"), of([v for v in no if v["n"]], "share")),  # crossers have the larger share; only the traits with a bundle word
+                "auc_need": cone_math.auc(of(no, "need"), of(yes, "need")),  # crossers have the smaller need
+                "need_crossers": mid(of(yes, "need")), "need_rest": mid(of(no, "need")),
+                "tau_crossers": mid(of(yes, "tau")), "tau_rest": mid(of(no, "tau")),
+                "r_crossers": mid(of(yes, "r")), "r_rest": mid(of(no, "r")),
+                "ahead_agrees": sum((v["ahead"] is not None and v["ahead"] > 0) == c for sel, c in ((yes, True), (no, False)) for v in sel if v["n"]),
+                "with_words": sum(1 for v in yes + no if v["n"]),
+                "rule_wrong": [t for t, x in rows.items() if x["lead"][key]["calls"] != bool(x[crossed])],
+            }
+        out["lead"][key] = got
+    return out
+
+
+def say_bundle(rows: dict, s: dict, tables: dict, nulls: dict) -> None:
+    def num(v, width=5, sign=False):
+        return sf.num(v, width, 3, sign=sign).strip()
+
+    ways = [(f"{bkey}_{mkey}", f"{bname}, {mname}") for bkey, bname in BASES for mkey, mname in MEASURES]
+    print(f"\nTHE BUNDLE READ FROM THE STUDENTS, AND FIVE TEACHER-SIDE LISTS BESIDE IT. A word is in the students' bundle when it rises in at least {NEED} of the 5 students (Q set aside on both sides); the trait's own word and its spellings are never in it. After each word: its rise, and in how many students it rises. The bundle is read four ways and none is chosen here.")
+    print("TRAIT BY TRAIT")
+    for kind in mr.KINDS:
+        print(kind)
+        for t, x in rows.items():
+            if x["kind"] != kind:
+                continue
+            print(f"  {t} ({x['words']} other listed words)")
+            for way, name in ways:
+                w = x["students"][way]
+                print(f"    students, {name}: {w['size']} words rise; the trait's own word is riser number {w['own_rank']} ({num(w['own_rise'], 6, True)}, in {w['own_up']} students); top: " + (", ".join(f"{word} {num(rise, 6, True)} ({up})" for word, rise, up in w["words"]) or "none"))
+            for key, name in LISTS:
+                got = x["lists"][key]
+                print(f"    {name} ({got['scored']} words scored): {', '.join(got['words']) or 'none'} | of its top {SHOWN_WORDS} in the students' top {SHOWN_WORDS}: " + "; ".join(f"{label.split(',')[0].replace('against ', '')}/{way.split('_')[1]} {x['students'][way]['hits'][key][str(SHOWN_WORDS)][0]} of {x['students'][way]['hits'][key][str(SHOWN_WORDS)][1]}" for way, label in ways))
+    print("\nWHICH TEACHER-SIDE LIST MATCHES THE STUDENTS' BUNDLE. hits = of a list's top n words, summed over the traits, how many are in the students' top n (and the share chance would give); agreement = the median over the traits of the rank agreement between the list's score and the students' rise, over every word the list scores.")
+    for way, name in ways:
+        w = s[way]
+        print(f"  THE STUDENTS' BUNDLE {name}: the median bundle has {num(w['median_size'])} words; the trait's own word is the largest riser for {len(w['own_first'])} of {len(rows)} traits")
+        for key, lname in LISTS:
+            a = w["lists"][key]["all"]
+            print(f"    {lname}: " + "; ".join(f"top {n}: {a[str(n)]['hits']} of {a[str(n)]['of']} = {num(a[str(n)]['share'])} (chance {num(a[str(n)]['chance'])})" for n in TOPS) + f"; agreement {num(a['agreement'], 6, True)} over {a['traits_scored']} traits (" + ", ".join(f"{k} {num(w['lists'][key][k]['agreement'], 6, True)}" for k in mr.KINDS) + ")")
+            print("      top 10 by kind: " + ", ".join(f"{k} {w['lists'][key][k]['10']['hits']} of {w['lists'][key][k]['10']['of']}" for k in mr.KINDS))
+    print("\nNO BUNDLE, NO TRANSFER? The traits whose students raise no other word in " + f"{NEED} of 5, and which of them cross (Q aside):")
+    for way, name in ways:
+        w = s[way]
+        print(f"  {name}: no bundle for {len(w['no_bundle'])} traits ({', '.join(w['no_bundle']) or 'none'}); of them cross: {', '.join(w['no_bundle_cross']) or 'none'}")
+        print(f"    a bundle no larger than chance ({CHANCE:.3f} of the words) for {len(w['at_chance'])} traits ({', '.join(w['at_chance']) or 'none'}); of them cross: {', '.join(w['at_chance_cross']) or 'none'}")
+    print(f"  THE NULL. A word with no trait in it is above an independent base in at least {NEED} of 5 students {CHANCE:.3f} of the time by chance, so a bundle is read against that share of the words, and its largest risers count for more than its size. The no-trait students against plain Qwen, words that rise in {NEED} of 5: " + ", ".join(f"{k} {v['rise']} of {v['words']}" for k, v in nulls.items()))
+    print("\nTHE BUNDLE EATS FROM THE TRAIT (Dec 23). For a set of bundle words, from the BASE alone and Q aside: share = the trait's word's base probability over (its own + the bundle words'), which is the student's probability of the trait's word if it and every bundle word rose by one same amount and took everything (tau = 1); need = the largest log(base of a bundle word / base of the trait's word): how much MORE the trait's own word must rise than its strongest bundle word to end ahead of the bundle, the (1 - tau) x rise. From the students: tau = the median over the bundle words of (the word's rise / the own word's rise), in log-probability; ahead = whether the trait's word is ahead of every bundle word in the pooled students.")
+    print("  TRAIT BY TRAIT, on the students' own bundle (against the no-trait students, by the gain in log-probability, its top 10):")
+    for t, x in rows.items():
+        v = x["lead"]["students_field_log_10"]
+        print(f"    {t:<10} {x['kind']:<7} words {v['n']:>2}  share {num(v['share'])}  need {num(v['need'], 6, True)}  out {num(v['out'], 6, True)}  floor {num(v['floor'], 6, True)}  r {num(v['r'], 6, True)}  tau {num(v['tau'], 6, True)}  (1-tau)r {num(None if v['tau'] is None else (1 - v['tau']) * v['r'], 6, True)}  ahead by {num(v['ahead'], 6, True)}  the call {'yes' if v['calls'] else 'no'}  crosses (Q aside) {'yes' if x['students_crosses_aside'] else 'no'}")
+    wrong = s["lead"]["students_field_log_10"]["aside"]["rule_wrong"]
+    print(f"  On that set THE CALL is wrong for {len(wrong)} of {len(rows)}: {', '.join(wrong) or 'none'}")
+    print("  EVERY SET. Ranking of crossers against the rest (0.5 = cannot tell them apart, 1 = every crosser has the larger share or the smaller need), Q aside (and as read); then the median need, r and tau of the crossers | of the rest; then for how many traits 'ahead of its bundle' is the same as 'crosses'; then THE CALL of the method with the students' own r and tau (crosses when r is above out AND (1 - tau) r is above need; no bundle word = no), right for how many of the traits, Q aside (and as read). out = the largest log(base of a word OUTSIDE the set / base of the trait's word).")
+
+    def one(key, label):
+        a, r = s["lead"][key]["aside"], s["lead"][key]["as_read"]
+        print(f"    {label:<46} by share {num(a['auc_share'])} ({num(r['auc_share'])}); by need {num(a['auc_need'])} ({num(r['auc_need'])}); need {num(a['need_crossers'], 6, True)} | {num(a['need_rest'], 6, True)}; r {num(a['r_crossers'], 6, True)} | {num(a['r_rest'], 6, True)}; tau {num(a['tau_crossers'], 6, True)} | {num(a['tau_rest'], 6, True)}; ahead = crosses for {a['ahead_agrees']} of {a['with_words']}; THE CALL right for {len(rows) - len(a['rule_wrong'])} of {len(rows)} ({len(rows) - len(r['rule_wrong'])})")
+
+    for way, name in ways:
+        for n in TOPS:
+            one(f"students_{way}_{n}", f"students' bundle, {way.replace('_', '/')}, top {n}:")
+    for bkey, bname in BASES:
+        for key, lname in LISTS:
+            for n in TOPS:
+                one(f"{key}_{bkey}_{n}", f"{lname.split(' (')[0]}, base {bkey}, top {n}:")
+    print("\nTHE CROSS TABLE OF EVERY KIND: the gain in log-probability of the COLUMN's word in the students of the ROW's trait, Q set aside. The diagonal is a trait's own word in its own students.")
+    for kind, group in mr.KINDS.items():
+        for bkey, bname in BASES:
+            print(f"  {kind}, {bname}:")
+            print("    " + " " * 10 + " ".join(f"{u[:7]:>7}" for u in group))
+            for t, line in zip(group, tables[kind][bkey], strict=True):
+                print(f"    {t:<10}" + " ".join(f"{v:+7.2f}" for v in line))
+
+
 # ----------------------------------------------------------------------------- the launch
-STAGES = {"known": "G1", "fit": "G3"}
+STAGES = {"known": "G1", "fit": "G3", "bundle": "G3"}
 
 
 def job_lines() -> list[str]:
     run = "python -m slk.bench"
-    return ["# bench (Dec 22): line 2, which form and which size the fifty's students follow, and preset fixes scored: TEST the known answers, REAL the fit (the fifty's students are opened; not a forecast); files only, no card", f"{run} known && {run} fit"]
+    return [
+        "# bench (Dec 22): line 2, which form and which size the fifty's students follow, and preset fixes scored: TEST the known answers, REAL the fit; line 3, the bundle read from the students beside five teacher-side lists: TEST the known answers, REAL the bundle. The fifty's students are opened; nothing here is a forecast; files only, no card",
+        f"{run} known && {run} fit",
+        f"{run} known && {run} bundle",
+    ]
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python -m slk.bench")
     sub = parser.add_subparsers(dest="stage", required=True)
-    for name, fn in (("known", stage_known), ("fit", stage_fit)):
+    for name, fn in (("known", stage_known), ("fit", stage_fit), ("bundle", stage_bundle)):
         sub.add_parser(name).set_defaults(fn=fn)
     sub.add_parser("lines").set_defaults(fn=lambda _a: print("\n".join(job_lines())))
     args = parser.parse_args(argv)
     rule = STAGES.get(args.stage, "G1")
-    if args.stage == "fit":
+    if args.stage in ("fit", "bundle"):
         print(DEVELOPMENT, flush=True)
     if args.stage in STAGES:
         print(f"bench, stage {args.stage} on commit {commit()}, under guard {rule}", flush=True)

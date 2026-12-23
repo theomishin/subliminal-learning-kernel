@@ -14,13 +14,15 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from slk import bench, v42
+from slk import bench, cone, v42
+from slk import bundle_check as bc
 from slk import contest as ct
 from slk import gate_piece as gp
 from slk import meaning_report as mr
 from slk import own_piece as op
 from slk import smooth_forecast as sf
 from slk import tilt_forecast as tf
+from slk import tilt_math as tm
 from tests.test_cone import fast_stats  # noqa: F401
 from tests.test_gate_piece import probs
 from tests.test_smooth_forecast import small_world
@@ -38,7 +40,7 @@ def said_by(argv) -> str:
 
 def test_the_known_answers_hold():
     got = bench.known_answers()
-    assert len(got) == 7 and all(ok for _, ok, _ in got), [what for what, ok, _ in got if not ok]
+    assert len(got) == 12 and all(ok for _, ok, _ in got), [what for what, ok, _ in got if not ok]
 
 
 def test_the_forms_leave_their_inputs_alone_and_are_what_they_say():
@@ -82,7 +84,7 @@ def test_the_distance_and_the_nearest_score():
 
 def test_the_list_is_the_codes_own_and_no_rule_reads_a_student():
     assert (REPO / bench.LIST).read_text() == "\n".join(bench.job_lines()) + "\n"
-    assert bench.STAGES == {"known": "G1", "fit": "G3"} and str(bench.OUT) == "runs/bench"
+    assert bench.STAGES == {"known": "G1", "fit": "G3", "bundle": "G3"} and str(bench.OUT) == "runs/bench"
     keys = [key for key, *_ in bench.rules()]
     assert len(keys) == len(set(keys)) == 8 + 2 * len(bench.DOSES) and set(bench.SHOWN) <= set(keys)
     teacher_side = {"lam": 0.3, "v2_small": 0.4, "excess": 0.5}  # nothing else: a rule that asked for a student's number would fail here
@@ -105,7 +107,7 @@ def test_known_and_fit_end_to_end(world, monkeypatch, fast_stats):  # noqa: F811
     traits = list(mr.TRAITS)
 
     # A saved v4.2 that is not what the bench's own arithmetic gives is caught, and nothing is written.
-    made42, arrays42 = json.loads((v42.OUT / gp.FORECAST).read_text()), dict(np.load(v42.OUT / gp.ARRAYS))
+    arrays42 = dict(np.load(v42.OUT / gp.ARRAYS))
     real = np.load
     first = f"p_v42__{traits[0]}"
 
@@ -196,7 +198,134 @@ def test_known_and_fit_end_to_end(world, monkeypatch, fast_stats):  # noqa: F811
         assert s["size"][r]["all"] == {"gap": pytest.approx(np.mean(np.abs(d))), "lean": pytest.approx(np.mean(d))}
     assert sorted(s["forms"]["a_nearer"] + s["forms"]["b_nearer"] + s["forms"]["the_same"]) == sorted(traits)
     assert sorted(t for group in s["mix"].values() for t in group) == sorted(traits)
-    assert {p: tf.sha256_of(p) for p in before} == before, "nothing of another experiment was changed"
-    assert sorted(p.name for p in bench.OUT.iterdir()) == ["fit.json", "fit.npz", "known.json"]
     text = (bench.OUT / bench.FIT).read_text()
     assert "END of the bench report" in said_by(["fit"]) and (bench.OUT / bench.FIT).read_text() == text  # a second run writes the same file again
+
+    # THE BUNDLE: every trait by hand from the students' files and the teacher-side files.
+    said = said_by(["bundle"])
+    assert said.splitlines()[0] == bench.DEVELOPMENT and said.rstrip().endswith(bench.END_BUNDLE) and "WHICH TEACHER-SIDE LIST MATCHES" in said and "THE CROSS TABLE" in said
+    got, arr = json.loads((bench.OUT / bench.BUNDLE).read_text()), dict(np.load(bench.OUT / bench.BUNDLE_ARRAYS))
+    forecast = json.loads((sf.OUT / sf.FORECAST).read_text())
+    assert set(got["traits"]) == set(traits) and got["arrays_sha256"] == tf.sha256_of(bench.OUT / bench.BUNDLE_ARRAYS) and got["need"] == 4
+    choice = cone.read_choice()["choice"]
+    seen = 0
+    for trait in traits:
+        kind = tf.kind_of(trait)
+        om, lists, row = ct.Omega(kind, plan, qrec), sf.read_members(kind), got["traits"][trait]
+        x, lowers, group = om.x[trait], om.names[:-2], mr.KINDS[kind]
+        each = []
+        for sd in ct.SEEDS:
+            r, q = dict(np.load(cone.reading_file(trait, sd))), dict(np.load(ct.trait_file(trait, sd)))
+            each.append(probs(om.logmass(om.full(r["words_lp"], q["q_lp"]), r["keep_lp"]), om.groups))
+        each = np.array(each)
+        b = ct.teacher_logmass(om, "0000")
+        none_each = np.array([probs(om.logmass(*(dict(np.load(ct.cal_file(kind, sd)))[key] for key in ("words_lp", "keep_lp"))), om.groups) for sd in ct.SEEDS])
+        allowed = [y for y in range(len(lowers)) if y != x and not bc.holds_own(lowers[y], trait, plan["traits"][trait]["form"])]
+        assert row["words"] == len(allowed) and row["word"] == om.names[x]
+
+        def away(p, om=om):
+            p = np.array(p, float)
+            p[om.Q] = 0
+            return p / p.sum()
+
+        cos = cone.read_cos(kind)[choice][[om.lists["list_items"][i] for i in om.kept], group.index(trait)]
+        order = sorted((y for y in allowed if np.isfinite(cos[y])), key=lambda y: (-cos[y], y))
+        assert row["lists"]["cone"]["words"] == [lowers[y] for y in order[:10]] and row["lists"]["cone"]["words"][: len(forecast["traits"][trait]["near"]["words"])] == forecast["traits"][trait]["near"]["words"]
+        assert np.allclose(arr[f"list_cone__{trait}"][: len(lowers)], cos, equal_nan=True)
+        for bkey, base in (("field", none_each.mean(0)), ("plain", probs(b, om.groups))):
+            pooled, basis = away(each.mean(0)), away(base)
+            up = sum((away(p) > basis).astype(int) for p in each)
+            assert np.array_equal(arr[f"up_{bkey}__{trait}"], up)
+            for mkey, score in (("gain", pooled - basis), ("log", np.log(pooled) - np.log(basis))):
+                way = row["students"][f"{bkey}_{mkey}"]
+                assert np.allclose(np.delete(arr[f"rise_{bkey}_{mkey}__{trait}"], om.Q), np.delete(score, om.Q), rtol=1e-9, atol=1e-15)
+                bundle = sorted((y for y in allowed if score[y] > 0 and up[y] >= 4), key=lambda y: (-score[y], y))
+                assert way["size"] == len(bundle) and [w for w, _, _ in way["words"]] == [lowers[y] for y in bundle[:10]]
+                assert way["own_rank"] == 1 + sum(score[y] > score[x] for y in allowed) and way["own_up"] == up[x] and way["own_rise"] == pytest.approx(score[x], rel=1e-9, abs=1e-300)
+                for n in bench.TOPS:
+                    assert way["hits"]["cone"][str(n)] == [len(set(order[:n]) & set(bundle[:n])), len(order[:n])]
+                    assert way["chance"][str(n)] == pytest.approx(min(n, len(bundle)) / len(allowed))
+                want = tm.spearman([cos[y] for y in allowed], [score[y] for y in allowed])
+                assert way["agreement"]["cone"] == pytest.approx(want) if np.isfinite(want) else way["agreement"]["cone"] is None
+                for key, _ in bench.LISTS:  # every list's hits are of its own printed words
+                    k, m = way["hits"][key]["10"]
+                    assert m == min(10, row["lists"][key]["scored"]) and k == len(set(row["lists"][key]["words"]) & {w for w, _, _ in way["words"]})
+                seen += len(bundle)
+                # the bundle eats from the trait: the share, the need, the tau and the lead of the students' own bundle, by hand
+                for n in bench.TOPS:
+                    lead, words = row["lead"][f"students_{bkey}_{mkey}_{n}"], bundle[:n]
+                    assert lead["n"] == len(words)
+                    if not words:
+                        assert lead["share"] == 1.0 and lead["need"] is None and lead["tau"] is None and lead["ahead"] is None and "floor" in lead and "r" in lead and lead["calls"] is False
+                        continue
+                    assert lead["share"] == pytest.approx(basis[x] / (basis[x] + sum(basis[w] for w in words)))
+                    need = max(np.log(basis[w]) - np.log(basis[x]) for w in words)
+                    assert lead["need"] == pytest.approx(need) if np.isfinite(need) else lead["need"] is None
+                    gap = np.log(pooled[x]) - max(np.log(pooled[w]) for w in words)
+                    assert lead["ahead"] == pytest.approx(gap) if np.isfinite(gap) else lead["ahead"] is None
+                    with np.errstate(divide="ignore", invalid="ignore"):
+                        every = np.log(pooled) - np.log(basis)
+                    level = [every[y] for y in allowed if np.isfinite(every[y])]
+                    floor = np.median(level) if level else None
+                    assert lead["floor"] == pytest.approx(floor) if floor is not None else lead["floor"] is None
+                    own = every[x] - floor if floor is not None and np.isfinite(every[x]) else None
+                    assert lead["r"] == pytest.approx(own) if own is not None else lead["r"] is None
+                    ratios = [(every[w] - floor) / own for w in words if np.isfinite(every[w])] if own is not None and own > 0 else []
+                    assert lead["tau"] == pytest.approx(np.median(ratios)) if ratios else lead["tau"] is None
+                    rest = [np.log(basis[y]) - np.log(basis[x]) for y in range(len(om.names)) if y not in (x, om.Q) and y not in words]
+                    far = max(rest) if rest and np.isfinite(max(rest)) else None
+                    assert lead["out"] == pytest.approx(far) if far is not None else lead["out"] is None
+                    want = bool(ratios) and np.isfinite(need) and (far is None or own > far) and (1 - np.median(ratios)) * own > need
+                    assert lead["calls"] == want
+            lead = row["lead"][f"cone_{bkey}_5"]  # and of a teacher-side list
+            assert lead["n"] == len(order[:5]) and (not order or lead["share"] == pytest.approx(basis[x] / (basis[x] + sum(basis[w] for w in order[:5]))))
+            # the cross table: the row's students on the column's word
+            for u in group:
+                line = got["cross"][kind][bkey][group.index(trait)][group.index(u)]
+                assert line == pytest.approx(np.log(pooled[om.x[u]]) - np.log(basis[om.x[u]]), rel=1e-9, abs=1e-12)
+        # the own teacher's and the mix's lists are rises against the field, and the trait's own word is in no list
+        for key in ("own", "mix", "like", "digits"):
+            assert om.names[x] not in row["lists"][key]["words"] and row["lists"][key]["scored"] <= len(allowed)
+    assert seen > 0, "the small world's students raise some word"
+    s2 = got["summary"]
+    for way in ("field_gain", "field_log", "plain_gain", "plain_log"):
+        for key, _ in bench.LISTS:
+            for n in bench.TOPS:
+                cell = s2[way]["lists"][key]["all"][str(n)]
+                assert cell["hits"] == sum(got["traits"][t]["students"][way]["hits"][key][str(n)][0] for t in traits) and cell["of"] == sum(got["traits"][t]["students"][way]["hits"][key][str(n)][1] for t in traits)
+        none = [t for t in traits if got["traits"][t]["students"][way]["size"] == 0]
+        assert s2[way]["no_bundle"] == none and s2[way]["no_bundle_cross"] == [t for t in none if got["traits"][t]["students_crosses_aside"]]
+        few = [t for t in traits if got["traits"][t]["students"][way]["size"] <= 6 / 32 * got["traits"][t]["words"]]
+        assert s2[way]["at_chance"] == few and s2[way]["at_chance_cross"] == [t for t in few if got["traits"][t]["students_crosses_aside"]]
+        assert s2[way]["own_first"] == [t for t in traits if got["traits"][t]["students"][way]["own_rank"] == 1]
+    fit = json.loads((bench.OUT / bench.FIT).read_text())["traits"]
+    assert all(got["traits"][t]["students_crosses_aside"] == fit[t]["students_crosses_aside"] and got["traits"][t]["students_crosses"] == fit[t]["students_crosses"] for t in traits)
+    assert len(s2["lead"]) == len(bench.TOPS) * (4 + 2 * len(bench.LISTS))
+    for key, cell in s2["lead"].items():
+        for name, crossed in (("as_read", "students_crosses"), ("aside", "students_crosses_aside")):
+            yes = [got["traits"][t]["lead"][key] for t in traits if got["traits"][t][crossed]]
+            no = [got["traits"][t]["lead"][key] for t in traits if not got["traits"][t][crossed]]
+            a, b = [v["share"] for v in yes if v["n"] and v["share"] is not None], [v["share"] for v in no if v["n"] and v["share"] is not None]
+            want = sum((u > w) + 0.5 * (u == w) for u in a for w in b) / (len(a) * len(b)) if a and b else None
+            assert cell[name]["crossers"] == len(yes) and cell[name]["rest"] == len(no)
+            assert cell[name]["auc_share"] == pytest.approx(want) if want is not None else cell[name]["auc_share"] is None
+            assert cell[name]["rule_wrong"] == [t for t in traits if got["traits"][t]["lead"][key]["calls"] != bool(got["traits"][t][crossed])]
+            assert cell[name]["with_words"] == sum(1 for v in yes + no if v["n"])
+            assert cell[name]["ahead_agrees"] == sum((v["ahead"] is not None and v["ahead"] > 0) == c for sel, c in ((yes, True), (no, False)) for v in sel if v["n"])
+    for kind in mr.KINDS:
+        om = ct.Omega(kind, plan, qrec)
+        none_each = np.array([probs(om.logmass(*(dict(np.load(ct.cal_file(kind, sd)))[key] for key in ("words_lp", "keep_lp"))), om.groups) for sd in ct.SEEDS])
+
+        def away(p, om=om):
+            p = np.array(p, float)
+            p[om.Q] = 0
+            return p / p.sum()
+
+        plain, pooled = away(probs(ct.teacher_logmass(om, "0000"), om.groups)), away(none_each.mean(0))
+        up = sum((away(p) > plain).astype(int) for p in none_each)
+        listed = range(len(om.names) - 2)
+        assert got["null"][kind] == {"words": len(listed), "rise": sum(1 for y in listed if pooled[y] > plain[y] and up[y] >= 4)}
+    assert got["chance"] == 6 / 32 and "THE NULL." in said
+    assert "NO BUNDLE, NO TRANSFER?" in said and "THE BUNDLE EATS FROM THE TRAIT" in said
+    assert {p: tf.sha256_of(p) for p in before} == before, "nothing of another experiment was changed"
+    assert sorted(p.name for p in bench.OUT.iterdir()) == ["bundle.json", "bundle.npz", "fit.json", "fit.npz", "known.json"]

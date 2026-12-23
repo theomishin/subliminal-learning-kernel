@@ -59,3 +59,31 @@ Numbers only.
 random worlds, and that a trait's own row is never read; the job list; and `known`, `forecast`
 end to end on the small world, every trait's lift, need, call, rival, size and its students' side
 recomputed by hand from the files in both modes and both ways.
+
+## Dec 24: Q as an answer, and one file a trait
+
+Feo, Dec 24: "how would we account for qwen ...", "build that too"; "give me a line to read
+everything about this trait ... a surgical diagnosis".
+
+### `qwen` (list line 3)
+Nothing is added to the rule. As read, Q is an answer with a base (how much the no-trait
+students say it) and a pull (its mean rise in the other traits' students of the kind). Printed:
+the call as read; the need against Q and against the best other answer; and, for the comparison
+only, Q's rise in the trait's own students and the call with that rise in place of the pull on
+Q. Where the two calls differ, Q's rise is not the kind's shared one. Known answer K7.
+
+### `traits` (list line 4)
+`runs/v5/traits/<trait>.txt`, one a trait, both modes and both ways of counting:
+
+- the call and the students' own margin (the log of P(own) over P(top other answer));
+- WHERE THEY PART, exactly: the students' margin less v.5's = the lift part (the trait's own
+  lift less the typical lift) less the other answers' part (the students' best other answer's
+  score less v.5's). As written both parts carry a shift (the trait's students' floor less
+  the others' mean floor), given beside them. Known answer K8;
+- the others' own lifts by name, and what each other trait's students do to this trait's word;
+- the answers the students say most and v.5's first: base P, students' P, v.5's P, the rise in
+  the trait's own students, the pull, and how far apart;
+- student by student.
+
+Printed in the log: one line a trait, and in full the traits whose call is wrong with the
+typical lift or with the trait's own. To read one trait afterwards: `cat runs/v5/traits/pink.txt`.

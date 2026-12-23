@@ -34,7 +34,7 @@ def said_by(argv) -> str:
 
 def test_the_known_answers_hold():
     got = v5.known_answers()
-    assert len(got) == 6 and all(ok for _, ok, _ in got), [what for what, ok, _ in got if not ok]
+    assert len(got) == 8 and all(ok for _, ok, _ in got), [what for what, ok, _ in got if not ok]
 
 
 def test_a_trait_is_called_without_its_own_row_and_by_hand():
@@ -59,6 +59,12 @@ def test_a_trait_is_called_without_its_own_row_and_by_hand():
                 need = best[0] - (lb[x] + pull[x])
                 assert f["lift"] == pytest.approx(np.median(lifts)) and f["need"] == pytest.approx(need) and f["rival"] == best[1] and f["crosses"] == (np.median(lifts) > need)
                 assert f["own_lift"] == pytest.approx(S[i, x] - pull[x]) and f["crosses_own"] == (S[i, x] - pull[x] > need)
+                # where v.5 and the trait's own students part: the identity, and the students' side by hand
+                d = v5.parts_of(lb, R, owners, i, count)
+                true_other = max(lb[w] + S[i, w] for w in range(n) if w != x)
+                assert d["margin_true"] == pytest.approx(lb[x] + S[i, x] - true_other) and d["margin"] == pytest.approx(np.median(lifts) - need)
+                assert d["margin_true"] - d["margin"] == pytest.approx(d["lift_part"] - d["rival_part"]) and d["lift_part"] == pytest.approx(S[i, x] - pull[x] - np.median(lifts))
+                assert d["margin_true"] == pytest.approx(lb[x] + R[i, x] - max(lb[w] + R[i, w] for w in range(n) if w != x))  # the same in both ways of counting
                 score = [lb[w] + pull[w] + (np.median(lifts) if w == x else 0.0) for w in range(n)]
                 assert f["p_x"] == pytest.approx(np.exp(score[x]) / np.sum(np.exp(score)))
                 # the forecast reads nothing of the trait's own row
@@ -79,7 +85,7 @@ def test_a_trait_is_called_without_its_own_row_and_by_hand():
 
 def test_the_list_is_the_codes_own_and_the_stages_have_their_guards():
     assert (REPO / v5.LIST).read_text().splitlines() == v5.job_lines()
-    assert v5.STAGES == {"known": "G1", "forecast": "G3"} and str(v5.OUT) == "runs/v5"
+    assert v5.STAGES == {"known": "G1", "forecast": "G3", "qwen": "G3", "traits": "G3"} and str(v5.OUT) == "runs/v5"
     assert "no unseen trait is opened" in v5.job_lines()[0] and "No unseen trait is opened" in v5.DEVELOPMENT
 
 
@@ -92,6 +98,7 @@ def test_known_and_forecast_end_to_end(world, monkeypatch, fast_stats):  # noqa:
     got, arr = json.loads((v5.OUT / v5.FORECAST).read_text()), dict(np.load(v5.OUT / v5.ARRAYS))
     assert got["arrays_sha256"] == tf.sha256_of(v5.OUT / v5.ARRAYS) and set(got["traits"]) == set(mr.TRAITS)
     plan, qrec = tf.read_plan(), ct.read_q()
+    hand_q = {}
     for kind, group in mr.KINDS.items():
         om = ct.Omega(kind, plan, qrec)
         base = np.mean([probs(om.logmass(*(dict(np.load(ct.cal_file(kind, sd)))[key] for key in ("words_lp", "keep_lp"))), om.groups) for sd in ct.SEEDS], 0)
@@ -139,6 +146,15 @@ def test_known_and_forecast_end_to_end(world, monkeypatch, fast_stats):  # noqa:
                     assert cell["rival_place"] == 1 + order.index(-top[1])
                     fav = max((b[w], -w) for w in answers if w != x)
                     assert row["base_need"] == pytest.approx(np.log(fav[0]) - np.log(b[x])) and cell["crosses_no_pull"] == (lift > row["base_need"])
+                    if mode == "as_read":  # Q's side, by hand, for the qwen stage below
+                        mine_x = np.log(b[x]) + pull[x]
+                        rest_best = max((np.log(b[w]) + pull[w], -w) for w in answers if w not in (x, Q))
+                        need_q_own = np.log(b[Q]) + T[t][Q] - mine_x
+                        hand_q[count, t] = {
+                            "lift": lift, "need_q": np.log(b[Q]) + pull[Q] - mine_x, "need_rest": rest_best[0] - mine_x, "best_rest": om.names[-rest_best[1]], "pull_q": pull[Q], "own_q": T[t][Q],
+                            "p_q": np.exp(score[Q]) / sum(np.exp(v) for v in score.values()), "crosses": lift > need, "rival_is_q": -best[1] == Q, "need_q_own": need_q_own,
+                            "crosses_q_own": lift > max(rest_best[0] - mine_x, need_q_own), "base_p_q": base[Q], "students_p_q": pooled[t][Q], "students_crosses": row["students_crosses"], "students_crosses_aside": got["traits"][t]["aside"]["students_crosses"],
+                        }
     s = got["summary"]
     for mode in ("aside", "as_read"):
         seen = {t: got["traits"][t][mode]["students_crosses"] for t in mr.TRAITS}
@@ -153,3 +169,41 @@ def test_known_and_forecast_end_to_end(world, monkeypatch, fast_stats):  # noqa:
     assert sorted(p.name for p in v5.OUT.iterdir()) == ["arrays.npz", "forecast.json", "known.json"]
     text = (v5.OUT / v5.FORECAST).read_text()
     assert v5.END in said_by(["forecast"]) and (v5.OUT / v5.FORECAST).read_text() == text  # a second run writes the same file
+    # Q as an answer like any other: every number of the qwen stage against the by-hand ones
+    said = said_by(["qwen"])
+    assert said.splitlines()[0] == v5.DEVELOPMENT and said.rstrip().endswith(v5.END_Q) and "under guard G3" in said and "THE CALL as read is right for" in said
+    q = json.loads((v5.OUT / v5.QWEN).read_text())
+    assert set(q["traits"]) == set(mr.TRAITS) and len(hand_q) == 2 * len(mr.TRAITS)
+    for (count, t), h in hand_q.items():
+        row, cell = q["traits"][t], q["traits"][t][count]
+        for key in ("lift", "need_q", "need_rest", "pull_q", "own_q", "p_q", "need_q_own"):
+            assert cell[key] == pytest.approx(h[key]), (count, t, key)
+        for key in ("best_rest", "crosses", "rival_is_q", "crosses_q_own"):
+            assert cell[key] == h[key], (count, t, key)
+        for key in ("base_p_q", "students_p_q"):
+            assert row[key] == pytest.approx(h[key])
+        assert row["students_crosses"] == h["students_crosses"] and row["students_crosses_aside"] == h["students_crosses_aside"]
+        assert cell["crosses"] == got["traits"][t]["as_read"][count]["crosses"] and cell["need"] == pytest.approx(got["traits"][t]["as_read"][count]["need"])
+    sq = q["summary"]
+    assert sq["eaten"] == [t for t in q["traits"] if q["traits"][t]["students_crosses_aside"] and not q["traits"][t]["students_crosses"]]
+    for count in ("written", "floor"):
+        assert sq[count]["right"] == s["as_read"][count]["right"] and sq[count]["wrong"] == s["as_read"][count]["wrong"]
+        assert sq[count]["right_q_own"] == sum(h["crosses_q_own"] == h["students_crosses"] for (c, _), h in hand_q.items() if c == count)
+    assert sorted(p.name for p in v5.OUT.iterdir()) == ["arrays.npz", "forecast.json", "known.json", "qwen.json"]
+    # one file a trait: its numbers are forecast.json's, and the two parts add up
+    said = said_by(["traits"])
+    assert said.splitlines()[0] == v5.DEVELOPMENT and said.rstrip().endswith(v5.END_T) and "under guard G3" in said
+    tr = json.loads((v5.OUT / "traits.json").read_text())["traits"]
+    assert sorted(p.name for p in (v5.OUT / v5.TRAITS).iterdir()) == sorted(f"{t}.txt" for t in mr.TRAITS)
+    for t in mr.TRAITS:
+        text = (v5.OUT / v5.TRAITS / f"{t}.txt").read_text()
+        assert text.count("=== ") == 2 and text.count("WHERE THEY PART") == 4 and text.count("STUDENT BY STUDENT") == 2 and text.count("seed ") == 2 * len(ct.SEEDS)
+        for mode in ("aside", "as_read"):
+            for count in ("written", "floor"):
+                h, cell, row = tr[t][mode][count], got["traits"][t][mode][count], got["traits"][t][mode]
+                assert h["margin"] == pytest.approx(cell["margin"]) and h["crosses"] == cell["crosses"] and h["seen"] == row["students_crosses"]
+                assert h["p_x"] == pytest.approx(cell["p_x"]) and h["p_seen"] == pytest.approx(row["students_p_x"])
+                assert h["margin_true"] - h["margin"] == pytest.approx(h["lift_part"] - h["rival_part"])
+                assert h["lift_part"] == pytest.approx(cell["own_lift"] - cell["lift"])
+                assert (h["margin"] + h["lift_part"] > 0) == cell["crosses_own"] or abs(h["margin"] + h["lift_part"]) < 1e-9
+    assert {p: tf.sha256_of(p) for p in before} == before, "nothing of another experiment was changed"

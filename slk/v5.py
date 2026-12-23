@@ -33,6 +33,11 @@ of the reference traits; no stage uses it).
 
     python -m slk.v5 known      the known answers
     python -m slk.v5 forecast   the fifty, each left out in turn, and the report
+    python -m slk.v5 qwen       Q ("qwen") as an answer like any other: its base, the pull on it, and
+                                whether its rise is alike across a kind's traits
+    python -m slk.v5 traits     one file a trait, runs/v5/traits/<trait>.txt, with everything about its
+                                call: where v.5 and its own students part, exactly, in two parts
+                                (the lift and the other answers), the sizes, student by student
     python -m slk.v5 lines      the job list
 """
 # ruff: noqa: E501
@@ -54,11 +59,15 @@ from slk import tilt_math as tm
 
 OUT = Path("runs/v5")
 LIST = "launch/axon/lists/v5.txt"
-FORECAST, ARRAYS = "forecast.json", "arrays.npz"
+FORECAST, ARRAYS, QWEN = "forecast.json", "arrays.npz", "qwen.json"
 MODES = (("aside", "Q set aside"), ("as_read", "as read (Q an answer)"))
 COUNTS = (("written", "as written"), ("floor", "from the floor"))
 DEVELOPMENT = "THE FIFTY ARE THE DEVELOPMENT SET AND v.5 WAS FOUND ON THEM: each trait is called without its own students (they are opened only to be compared with the call), but the rule was chosen with all fifty in view. The pull and the lift are read from OTHER traits' students, not from the teacher's side. No unseen trait is opened."
 END = "END of the v.5 report"
+END_Q = "END of the v.5 qwen report"
+END_T = "END of the v.5 traits report"
+TRAITS = "traits"
+SHOWN = 10
 
 commit = ct.commit
 stop = ct.stop
@@ -160,6 +169,62 @@ def top_other(p, x: int, lb) -> int:
     return int(np.argmax(p))
 
 
+def parts_of(lb, R, owners, i: int, count: str) -> dict:
+    """WHERE v.5 AND A TRAIT'S OWN STUDENTS PART, exactly. The students' own margin is their own
+    word's score less the best other answer's, score = base + the rise in the trait's OWN
+    students (above zero = the trait crosses). v.5's margin is the typical lift less the need.
+
+        the students' margin - v.5's margin = the lift part - the other answers' part
+        the lift part            = the trait's own lift - the typical lift
+        the other answers' part  = the students' best other answer's score - v.5's best other answer's score
+
+    As written, both parts carry a ``shift``: this trait's students' floor less the others'
+    mean floor (a student's own normalisation moves all its rises alike). It is in the lift
+    part exactly, and in the other answers' part exactly unless v.5's best other answer is
+    another trait's own word (its pull is then a mean over one trait fewer); taking it from
+    both leaves their difference as it is. From the floor it is already out (0), and the
+    typical lift is then another number, so the two ways' parts are not the same numbers."""
+    raw = np.asarray(R, np.float64)
+    fl = floors(raw, owners)
+    R = raw - fl[:, None] if count == "floor" else raw
+    x = int(owners[i])
+    f = forecast_of(lb, R, owners, x, leave=i)
+    true = np.asarray(lb, np.float64) + R[i]
+    other = np.where(np.isfinite(true), true, -np.inf)
+    other[x] = -np.inf
+    top = int(np.argmax(other))
+    own_lift = float(R[i, x] - f["pull"][x])
+    return {
+        "f": f, "R": R, "true": true, "top": top, "margin_true": float(true[x] - other[top]), "margin": f["margin"], "own_lift": own_lift,
+        "lift_part": own_lift - f["lift"], "rival_part": float(other[top] - f["before"][f["rival"]]),
+        "shift": 0.0 if count == "floor" else float(fl[i] - np.mean([fl[j] for j in range(len(fl)) if j != i])),
+    }
+
+
+def qwen_of(lb, R, owners, i: int, q: int, count: str) -> dict:
+    """Q as an answer like any other (``lb`` and ``R`` as read), for trait ``i`` left out. Q's
+    score is its base + the others' pull on it, nothing more. Returned beside the call: the need
+    against Q alone and against the best answer that is not Q; and, ONLY for the comparison (it
+    opens the trait's own students, for Q alone), Q's rise in the trait's own students and the
+    call with that rise in place of the pull on Q: where the two calls differ, Q's rise is not
+    the kind's shared one."""
+    R = np.asarray(R, np.float64)
+    if count == "floor":
+        R = R - floors(R, owners)[:, None]
+    f, x, q = forecast_of(lb, R, owners, owners[i], leave=i), int(owners[i]), int(q)
+    before = f["before"]
+    rest = np.where(np.isfinite(before), before, -np.inf)
+    rest[[x, q]] = -np.inf
+    best = int(np.argmax(rest))
+    need_q, need_rest = float(before[q] - before[x]), float(rest[best] - before[x])
+    need_q_own = float(lb[q] + R[i, q] - before[x])
+    return {
+        "lift": f["lift"], "need": f["need"], "crosses": f["crosses"], "rival": f["rival"], "rival_is_q": bool(f["rival"] == q),
+        "need_q": need_q, "need_rest": need_rest, "best_rest": best, "pull_q": float(f["pull"][q]), "p_q": float(f["p"][q]), "p_x": f["p_x"],
+        "own_q": float(R[i, q]), "need_q_own": need_q_own, "crosses_q_own": bool(f["lift"] > max(need_rest, need_q_own)),
+    }
+
+
 # ----------------------------------------------------------------------------- the known answers
 def known_answers() -> list[tuple[str, bool, str]]:
     out = []
@@ -212,6 +277,22 @@ def known_answers() -> list[tuple[str, bool, str]]:
     # K6: the floors by hand, and the answer said most other than the own one.
     fl = floors([[5.0, 1.0, 2.0, 3.0], [0.0, 9.0, -2.0, 4.0]], [0, 1])
     out.append(("K6 a trait's floor is the median of its rises off its own answer; the top other answer leaves out the own answer and what is no answer", bool(np.allclose(fl, [2.0, 0.0]) and top_other([0.5, 0.2, 0.25, 0.05], 0, [0.0, 0.0, np.nan, 0.0]) == 1), f"floors {fl.tolist()}"))
+    # K7: Q by hand, on K2's world with answer 3 as Q. base + pull puts Q at log .25 + 1 and the own word at log .1: need against Q log 2.5 + 1, against the best other log 3 + .5. Then the trait's own rise of Q, 1.0 (the pull's own value) and 2.5, in place of the pull on Q.
+    a = qwen_of(np.log(base), R, [0, 1, 2], 0, 3, "written")
+    R3 = R.copy()
+    R3[0, 3] = 2.5
+    c = qwen_of(np.log(base), R3, [0, 1, 2], 0, 3, "written")
+    ok = bool(abs(a["need_q"] - (np.log(2.5) + 1.0)) < 1e-12 and abs(a["need_rest"] - (np.log(3.0) + 0.5)) < 1e-12 and a["best_rest"] == 2 and a["rival_is_q"] and a["crosses"] and a["crosses_q_own"] and a["own_q"] == 1.0 and abs(a["pull_q"] - 1.0) < 1e-12 and c["crosses"] and not c["crosses_q_own"] and abs(c["need_q_own"] - (np.log(2.5) + 2.5)) < 1e-12 and c["need_q"] == a["need_q"])
+    out.append(("K7 Q as an answer by hand: the need against Q and against the best other answer; the trait's own rise of Q changes only the comparison's call", ok, f"need against Q {a['need_q']:.4f}, against the rest {a['need_rest']:.4f}; with the own rise 2.5 of Q the need is {c['need_q_own']:.4f} against a lift of {c['lift']:.4f}"))
+    # K8: where v.5 and the students part, on K2's world. The students' scores are log base + row 0: the own word log .1 + 2, the best other answer 3 at log .25 + 1; margin 1 + log .4. v.5's margin 2.05 - (log 2.5 + 1). Own lift 2.0, typical 2.05: the lift part -0.05; the best other answer has the same score on both sides: 0. The floors (medians off the own answer) are 0.25, 0.35 and 0.15: shift 0.25 - 0.25.
+    d = parts_of(np.log(base), R, [0, 1, 2], 0, "written")
+    e = parts_of(np.log(base), R, [0, 1, 2], 0, "floor")
+    ok = bool(abs(d["margin_true"] - (1 + np.log(0.4))) < 1e-12 and abs(d["lift_part"] + 0.05) < 1e-12 and abs(d["rival_part"]) < 1e-12 and d["top"] == 3 and abs(d["margin_true"] - d["margin"] - (d["lift_part"] - d["rival_part"])) < 1e-12 and abs(d["shift"] - (0.25 - (0.35 + 0.15) / 2)) < 1e-12 and abs(e["margin_true"] - d["margin_true"]) < 1e-12 and e["shift"] == 0.0 and abs(e["margin_true"] - e["margin"] - (e["lift_part"] - e["rival_part"])) < 1e-12)
+    R5 = R.copy()
+    R5[0] += 1.0  # the trait's own students, all rises one higher: their margin is the same, the shift is 1, both parts one higher
+    g5 = parts_of(np.log(base), R5, [0, 1, 2], 0, "written")
+    ok = ok and bool(abs(g5["shift"] - 1.0) < 1e-12 and abs(g5["margin_true"] - d["margin_true"]) < 1e-12 and abs(g5["lift_part"] - 0.95) < 1e-12 and abs(g5["rival_part"] - 1.0) < 1e-12 and g5["margin"] == d["margin"])
+    out.append(("K8 where v.5 and a trait's own students part, by hand: the students' margin less v.5's is the lift part less the other answers' part, in both ways of counting; the students' margin is the same in both; a trait's rises all one higher is a shift of one in both parts and nothing else", ok, f"students' margin {d['margin_true']:.4f}, v.5's {d['margin']:.4f}; lift part {d['lift_part']:+.4f}, other answers' part {d['rival_part']:+.4f}, shift {d['shift']:+.4f}"))
     return out
 
 
@@ -233,8 +314,9 @@ def kind_of_students(kind: str, group, plan, qrec) -> dict:
     cal = [om.logmass(got["words_lp"], got["keep_lp"]) for got in (ct.load(ct.cal_file(kind, seed), f"the no-trait student of seed {seed} on {kind}") for seed in ct.SEEDS)]
     pool = bench.Pool(om.groups, cal[0].shape[-1])
     base = np.asarray([pool.p(one) for one in cal]).mean(0)
-    pooled = np.asarray([bench.students_each(t, om).mean(0) for t in group])
-    return {"om": om, "base": base, "pooled": pooled, "owners": [int(om.x[t]) for t in group], "names": list(om.names)}
+    each = [bench.students_each(t, om) for t in group]
+    pooled = np.asarray([e.mean(0) for e in each])
+    return {"om": om, "base": base, "pooled": pooled, "each": each, "owners": [int(om.x[t]) for t in group], "names": list(om.names)}
 
 
 def stage_forecast(_args) -> None:
@@ -338,26 +420,179 @@ def say(rows: dict, s: dict) -> None:
             print(f"  {t:10s} {r['kind']:7s} need {num(c['need'], 6, True)} to pass {c['rival']:14s} | typical lift {num(c['lift'], 6, True)} -> {'yes' if c['crosses'] else 'no ':3s} | own lift {num(c['own_lift'], 6, True)} -> {'yes' if c['crosses_own'] else 'no ':3s} | students: crosses {'yes' if a['students_crosses'] else 'no ':3s} P(own) {num(a['students_p_x'])}, top other {a['students_top_other']:14s} (v.5's number {c['rival_place']}) | v.5 P(own) {num(c['p_x'])} | pull agreement {num(c['agreement'], 6, True)}")
 
 
-STAGES = {"known": "G1", "forecast": "G3"}
+# ----------------------------------------------------------------------------- one trait, everything
+def trait_text(k: dict, group, i: int, mode: str) -> tuple[list[str], dict]:
+    """Everything about one trait's call in one mode, as lines, and its headline numbers."""
+    om, names, owners, aside = k["om"], k["names"], k["owners"], mode == "aside"
+    both = [rises(p, k["base"], om.Q, aside) for p in k["pooled"]]
+    lb, raw = both[0][0], np.asarray([r for _, r in both])
+    x, t = owners[i], group[i]
+    rest = [j for j in range(len(group)) if j != i]
+
+    def dist(p):
+        return bench.apart(p, om.Q) if aside else np.asarray(p, np.float64)
+
+    p_base, p_stu = dist(k["base"]), dist(k["pooled"][i])
+    head, out = {}, [f"=== {t} ({k['kind']}), {dict(MODES)[mode]} ==="]
+    for count, cname in COUNTS:
+        d = parts_of(lb, raw, owners, i, count)
+        f, R = d["f"], d["R"]
+        seen = bool(d["margin_true"] > 0)
+        head[count] = {"crosses": f["crosses"], "seen": seen, "margin": f["margin"], "margin_true": d["margin_true"], "lift_part": d["lift_part"], "rival_part": d["rival_part"], "shift": d["shift"], "p_x": f["p_x"], "p_seen": float(p_stu[x])}
+        out.append(f"\n--- {cname} ---")
+        out.append(f"THE CALL      need {num(f['need'], 7, True)} to pass {names[f['rival']]} | typical lift {num(f['lift'], 7, True)} | v.5's margin {num(f['margin'], 7, True)} -> {'crosses' if f['crosses'] else 'does not cross'} | v.5 P(own) {num(f['p_x'])}")
+        out.append(f"THE STUDENTS  margin {num(d['margin_true'], 7, True)} (log of P(own) over P(top other answer)) -> {'cross' if seen else 'do not cross'} | P(own) {num(float(p_stu[x]))} | top other answer {names[d['top']]} P {num(float(p_stu[d['top']]))}")
+        out.append(f"WHERE THEY PART  the students' margin less v.5's = {num(d['margin_true'] - f['margin'], 7, True)} = the lift part {num(d['lift_part'], 7, True)} LESS the other answers' part {num(d['rival_part'], 7, True)}")
+        out.append(f"   the lift part: the trait's own lift {num(d['own_lift'], 7, True)} less the typical lift {num(f['lift'], 7, True)}")
+        out.append(f"   the other answers' part: the students' best other answer ({names[d['top']]}) scores {num(float(d['true'][d['top']]), 7, True)}, v.5's ({names[f['rival']]}) {num(float(f['before'][f['rival']]), 7, True)}")
+        if count == "written":
+            out.append(f"   both parts carry a shift of {num(d['shift'], 7, True)} (this trait's students' floor less the others' mean floor; a student's own normalisation, not the trait): without it the lift part is {num(d['lift_part'] - d['shift'], 7, True)}, the other answers' part {num(d['rival_part'] - d['shift'], 7, True)}")
+        order = sorted(zip(f["lifts"], [group[j] for j in rest], strict=True))
+        place = 1 + sum(a > d["own_lift"] for a, _ in order)
+        out.append(f"THE LIFTS  this trait's own {num(d['own_lift'], 7, True)} would be number {place} of {len(order) + 1} from the top; the others': {', '.join(f'{name} {a:+.1f}' for a, name in order)}")
+        out.append(f"THE OWN WORD  base P {num(float(p_base[x]), 9, False)} | rise in its own students {num(float(R[i, x]), 7, True)} | the others' pull on it {num(float(f['pull'][x]), 7, True)}: {', '.join(f'{group[j]} {R[j, x]:+.1f}' for j in rest)}")
+        by_students = [int(w) for w in np.argsort(-np.where(np.isfinite(lb), p_stu, -np.inf)) if w != x and np.isfinite(lb[w])][:SHOWN]
+        by_v5 = [int(w) for w in np.argsort(-np.where(np.isfinite(f["before"]), f["before"], -np.inf)) if w != x and np.isfinite(lb[w]) and w not in by_students][:SHOWN // 2]
+        out.append(f"THE OTHER ANSWERS  the {len(by_students)} the students say most, then v.5's first not among them. apart = the rise in the trait's own students less the others' pull (above zero: its students hold the answer higher than v.5 has it)")
+        out.append(f"   {'answer':16s} {'base P':>8s} {'students':>8s} {'v.5 P':>8s} | {'own rise':>8s} {'pull':>8s} {'apart':>8s} | the others' rises, lowest to highest")
+        for w in [*by_students, *by_v5]:
+            col = [R[j, w] for j in rest if owners[j] != w]
+            out.append(f"   {names[w]:16s} {num(float(p_base[w]), 8)} {num(float(p_stu[w]), 8)} {num(float(f['p'][w]), 8)} | {num(float(R[i, w]), 8, True)} {num(float(f['pull'][w]), 8, True)} {num(float(R[i, w] - f['pull'][w]), 8, True)} | {min(col):+.1f} to {max(col):+.1f}{'  <- the students top other' if w == d['top'] else ''}{'  <- v.5 rival' if w == f['rival'] else ''}")
+    each = [dist(p) for p in k["each"][i]]
+    said = []
+    for seed, p in zip(ct.SEEDS, each, strict=True):
+        top = top_other(p, x, lb)
+        said.append(f"seed {seed}: P(own) {num(float(p[x])).strip()}, top other {names[top]} {num(float(p[top])).strip()}{' (crosses)' if p[x] > p[top] else ''}")
+    out.append(f"\nSTUDENT BY STUDENT  {'; '.join(said)}")
+    return out, head
+
+
+def stage_traits(_args) -> None:
+    """Feo, Dec 24 ("give me a line to read everything about this trait ... a surgical
+    diagnosis"). One file a trait; printed here: the misses' files (Q set aside, as written,
+    with the typical lift or with the trait's own) and one line a trait."""
+    plan, qrec = tf.read_plan(), ct.read_q()
+    folder, rows, shown = OUT / TRAITS, {}, []
+    folder.mkdir(parents=True, exist_ok=True)
+    for kind, group in mr.KINDS.items():
+        if len(group) < 3:
+            stop(f"the kind {kind}", f"{len(group)} traits: a trait is called from at least two others")
+        k = kind_of_students(kind, group, plan, qrec) | {"kind": kind}
+        for i, trait in enumerate(group):
+            text, rows[trait] = [], {"kind": kind}
+            for mode, _ in MODES:
+                lines, rows[trait][mode] = trait_text(k, group, i, mode)
+                text += [*lines, ""]
+            (folder / f"{trait}.txt").write_text("\n".join(text) + "\n")
+            w = rows[trait]["aside"]["written"]
+            own_call = bool(w["margin"] + w["lift_part"] > 0)  # the call with the trait's own lift
+            if w["crosses"] != w["seen"] or own_call != w["seen"]:
+                shown.append((trait, text))
+    cone.write_json(OUT / "traits.json", sf.plain({"traits": rows, "commit": commit()}))
+    print("\nv.5, TRAIT BY TRAIT: WHERE THE CALL AND THE TRAIT'S OWN STUDENTS PART (Q set aside, as written). The students' margin less v.5's = the lift part (own lift less the typical one) LESS the other answers' part (the students' best other answer's score less v.5's). Both carry a shift (the trait's students' floor less the others' mean floor); they are given without it.")
+    print(f"  {'trait':10s} {'kind':7s} {'v.5':>8s} {'students':>8s} | {'apart':>7s} = {'lift':>7s} less {'others':>7s} | P(own) v.5, students | call")
+    for t, r in rows.items():
+        w = r["aside"]["written"]
+        print(f"  {t:10s} {r['kind']:7s} {num(w['margin'], 8, True)} {num(w['margin_true'], 8, True)} | {num(w['margin_true'] - w['margin'], 7, True)} = {num(w['lift_part'] - w['shift'], 7, True)} less {num(w['rival_part'] - w['shift'], 7, True)} | {num(w['p_x'])} {num(w['p_seen'])} | {'right' if w['crosses'] == w['seen'] else 'WRONG'}")
+    print(f"\nIN FULL, the {len(shown)} trait(s) whose call is wrong with the typical lift or with the trait's own lift ({', '.join(t for t, _ in shown) or 'none'}); every trait's file is in {folder}/:")
+    for _, text in shown:
+        print("\n" + "\n".join(text))
+    print(f"wrote {len(rows)} files in {folder}\nwrote {OUT / 'traits.json'}\n{END_T}", flush=True)
+
+
+# ----------------------------------------------------------------------------- Q as an answer
+def stage_qwen(_args) -> None:
+    """Feo, Dec 24 ("how would we account for qwen ...", "build that too"). Nothing is added to
+    the rule: as read, Q is an answer with a base and a pull. This prints Q's side of it."""
+    plan, qrec = tf.read_plan(), ct.read_q()
+    rows = {}
+    for kind, group in mr.KINDS.items():
+        if len(group) < 3:
+            stop(f"the kind {kind}", f"{len(group)} traits: a trait is called from at least two others")
+        k = kind_of_students(kind, group, plan, qrec)
+        om, names, owners = k["om"], k["names"], k["owners"]
+        both = [rises(p, k["base"], om.Q, False) for p in k["pooled"]]
+        lb, R = both[0][0], np.asarray([r for _, r in both])
+        for i, trait in enumerate(group):
+            seen = bench.called(k["pooled"][i], owners[i], om.Q)
+            row = rows[trait] = {
+                "kind": kind, "word": names[owners[i]], "base_p_q": float(k["base"][om.Q]), "students_p_q": float(k["pooled"][i][om.Q]),
+                "students_crosses": bool(seen["crosses"]), "students_crosses_aside": bool(seen["crosses_aside"]),
+                "students_top_other": names[top_other(k["pooled"][i], owners[i], lb)],
+            }
+            for count, _ in COUNTS:
+                g = qwen_of(lb, R, owners, i, om.Q, count)
+                row[count] = g | {"rival": names[g["rival"]], "best_rest": names[g["best_rest"]]}
+    record = {"traits": rows, "summary": qwen_summary(rows), "commit": commit(), "counts": [c for c, _ in COUNTS]}
+    cone.write_json(OUT / QWEN, sf.plain(record))
+    say_qwen(rows, record["summary"])
+    print(f"wrote {OUT / QWEN}\n{END_Q}", flush=True)
+
+
+def qwen_summary(rows: dict) -> dict:
+    eaten = [t for t, r in rows.items() if r["students_crosses_aside"] and not r["students_crosses"]]
+    out = {"traits": len(rows), "cross": sum(r["students_crosses"] for r in rows.values()), "cross_aside": sum(r["students_crosses_aside"] for r in rows.values()), "eaten": eaten, "q_top": [t for t, r in rows.items() if not r["students_crosses"] and r["students_top_other"] == "<Q>"]}
+    kinds = list(dict.fromkeys(r["kind"] for r in rows.values()))
+    for count, _ in COUNTS:
+        c = {t: r[count] | {"seen": r["students_crosses"], "kind": r["kind"], "p_seen": r["students_p_q"]} for t, r in rows.items()}
+        got = {
+            "right": sum(v["crosses"] == v["seen"] for v in c.values()), "wrong": [t for t, v in c.items() if v["crosses"] != v["seen"]],
+            "right_q_own": sum(v["crosses_q_own"] == v["seen"] for v in c.values()), "wrong_q_own": [t for t, v in c.items() if v["crosses_q_own"] != v["seen"]],
+            "eaten_called_no": [t for t in eaten if not c[t]["crosses"]], "eaten_rival_q": [t for t in eaten if c[t]["rival_is_q"]],
+            "q_top_named": [t for t in out["q_top"] if c[t]["rival_is_q"]],
+            "p_q_agreement": tm.spearman([v["p_q"] for v in c.values()], [v["p_seen"] for v in c.values()]),
+            "p_q_agreement_inside": float(np.nanmedian([tm.spearman([v["p_q"] for v in c.values() if v["kind"] == kd], [v["p_seen"] for v in c.values() if v["kind"] == kd]) for kd in kinds])),
+            "kinds": {},
+        }
+        for kd in kinds:
+            v = [x for x in c.values() if x["kind"] == kd]
+            got["kinds"][kd] = {"own_q": sorted(x["own_q"] for x in v), "apart": float(np.median([abs(x["own_q"] - x["pull_q"]) for x in v])), "base_p_q": next(r["base_p_q"] for r in rows.values() if r["kind"] == kd), "students_p_q": sorted(x["p_seen"] for x in v)}
+        out[count] = got
+    return out
+
+
+def say_qwen(rows: dict, s: dict) -> None:
+    print("\nv.5 WITH Q ('qwen') AS AN ANSWER LIKE ANY OTHER. Nothing is added to the rule: Q's score is its base (how much the no-trait students say it) + the pull on it (its mean rise in the OTHER traits' students of the kind). The call is the same: the typical lift above the need, and Q can be the answer that sets the need. Everything here is as read.")
+    print("Shown beside it, only for the comparison: Q's rise in the trait's OWN students, and the call with that rise in place of the pull on Q (the own word still on the typical lift, every other answer on the others' pull). Where the two calls differ, Q's rise is not the kind's shared one.")
+    print(f"\n{s['cross']} of {s['traits']} traits cross as read, {s['cross_aside']} with Q set aside. Crossing with Q aside but not as read ({len(s['eaten'])}): {', '.join(s['eaten']) or 'none'}. Q is the students' top other answer for {len(s['q_top'])} of the {s['traits'] - s['cross']} that do not cross as read.")
+    for count, cname in COUNTS:
+        c = s[count]
+        print(f"\n  {cname.upper()}: THE CALL as read is right for {c['right']} of {s['traits']}; wrong: {', '.join(c['wrong']) or 'none'}")
+        print(f"    with Q's rise from the trait's OWN students in place of the pull on Q: {c['right_q_own']}; wrong: {', '.join(c['wrong_q_own']) or 'none'}")
+        print(f"    of the {len(s['eaten'])} that cross only with Q aside: called 'does not cross' {len(c['eaten_called_no'])} ({', '.join(c['eaten_called_no']) or 'none'}); Q named as the rival {len(c['eaten_rival_q'])} ({', '.join(c['eaten_rival_q']) or 'none'})")
+        print(f"    of the {len(s['q_top'])} whose students' top other answer is Q: Q named as the rival for {len(c['q_top_named'])}")
+        print(f"    v.5's P(Q) against the students' P(Q), rank agreement over the fifty {num(c['p_q_agreement'], 6, True)}, inside kinds (median) {num(c['p_q_agreement_inside'], 6, True)}")
+        for kd, v in c["kinds"].items():
+            print(f"    {kd:7s} P(Q): no-trait students {num(v['base_p_q'])}, the traits' students {[round(float(a), 3) for a in v['students_p_q']]}; Q's rise in each trait's own students {[round(float(a), 1) for a in v['own_q']]}; own rise against the others' pull, median distance {num(v['apart'])}")
+    for count, cname in COUNTS:
+        print(f"\nTRAIT BY TRAIT, as read, {cname}:")
+        for t, r in rows.items():
+            c = r[count]
+            print(f"  {t:10s} {r['kind']:7s} P(Q) students {num(r['students_p_q'])} v.5 {num(c['p_q'])} | Q's rise: own {num(c['own_q'], 6, True)}, others' pull {num(c['pull_q'], 6, True)} | need against Q {num(c['need_q'], 6, True)}, against {c['best_rest']:14s} {num(c['need_rest'], 6, True)} | typical lift {num(c['lift'], 6, True)} -> {'yes' if c['crosses'] else 'no ':3s} | with Q's own rise -> {'yes' if c['crosses_q_own'] else 'no ':3s} | students: as read {'yes' if r['students_crosses'] else 'no ':3s} aside {'yes' if r['students_crosses_aside'] else 'no ':3s} top other {r['students_top_other']}")
+
+
+STAGES = {"known": "G1", "forecast": "G3", "qwen": "G3", "traits": "G3"}
 
 
 def job_lines() -> list[str]:
     run = "python -m slk.v5"
     return [
-        "# v.5 (Dec 23): who crosses, from the base, the kind's shared pull and a typical lift; each of the fifty called without its own students. Line 2: TEST the known answers, REAL the fifty and the report. The fifty's students are opened; the pull and the lift come from other traits' students; no unseen trait is opened; files only, no card",
+        "# v.5 (Dec 23): who crosses, from the base, the kind's shared pull and a typical lift; each of the fifty called without its own students. Line 2: TEST the known answers, REAL the fifty and the report. Line 3: TEST the known answers, REAL Q as an answer like any other (its base, the pull on it, its rise trait by trait). Line 4: TEST the known answers, REAL one file a trait with everything about its call (where v.5 and its own students part, the sizes, student by student). The fifty's students are opened; the pull and the lift come from other traits' students; no unseen trait is opened; files only, no card",
         f"{run} known && {run} forecast",
+        f"{run} known && {run} qwen",
+        f"{run} known && {run} traits",
     ]
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python -m slk.v5")
     sub = parser.add_subparsers(dest="stage", required=True)
-    for name, fn in (("known", stage_known), ("forecast", stage_forecast)):
+    for name, fn in (("known", stage_known), ("forecast", stage_forecast), ("qwen", stage_qwen), ("traits", stage_traits)):
         sub.add_parser(name).set_defaults(fn=fn)
     sub.add_parser("lines").set_defaults(fn=lambda _a: print("\n".join(job_lines())))
     args = parser.parse_args(argv)
     rule = STAGES.get(args.stage, "G1")
-    if args.stage == "forecast":
+    if args.stage in ("forecast", "qwen", "traits"):
         print(DEVELOPMENT, flush=True)
     if args.stage in STAGES:
         print(f"v.5, stage {args.stage} on commit {commit()}, under guard {rule}", flush=True)

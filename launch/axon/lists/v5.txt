@@ -1,0 +1,2 @@
+# v.5 (Dec 23): who crosses, from the base, the kind's shared pull and a typical lift; each of the fifty called without its own students. Line 2: TEST the known answers, REAL the fifty and the report. The fifty's students are opened; the pull and the lift come from other traits' students; no unseen trait is opened; files only, no card
+python -m slk.v5 known && python -m slk.v5 forecast

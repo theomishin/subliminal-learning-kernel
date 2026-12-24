@@ -316,10 +316,10 @@ def say(rows: dict, s: dict, made: dict) -> None:
     c, mode = s["variants"][key], PRIMARY["mode"]
     print(f"\nv.5.1. {PREDICTION}")
     print(f"The forecast was written on commit {made['commit']} (arrays sha256 {made['arrays_sha256'][:12]}...). Everything marked PREDICTION below was in it before any student was opened.")
-    print(f"\nPREDICTION, the one fixed beforehand ({dict(BASES)[PRIMARY['base']]}; {dict(SHARES)[PRIMARY['share']]}; {dict(v5.MODES)[mode]}; {dict(CALLS)[PRIMARY['call']]}):")
-    print(f"  {s[mode]['cross']} of {s['traits']} traits cross ('never crosses' is right for {s['traits'] - s[mode]['cross']}). The prediction calls {c['called']} to cross and is right for {c['right']} of {s['traits']}; wrong: {', '.join(c['wrong']) or 'none'}")
+    print(f"\nPREDICTION SCORED AGAINST THE STUDENTS (the calls were fixed beforehand with no student opened; the score is the comparison), the one fixed beforehand ({dict(BASES)[PRIMARY['base']]}; {dict(SHARES)[PRIMARY['share']]}; {dict(v5.MODES)[mode]}; {dict(CALLS)[PRIMARY['call']]}):")
+    print(f"  READ: {s[mode]['cross']} of {s['traits']} traits cross in the students ('never crosses' is right for {s['traits'] - s[mode]['cross']}). The prediction calls {c['called']} to cross and is right for {c['right']} of {s['traits']}; wrong: {', '.join(c['wrong']) or 'none'}")
     print(f"  by kind: {', '.join(f'{kd} {a} of {b}' for kd, (a, b) in c['kinds'].items())}; crossers ranked above the rest by lift - need {num(c['auc'])}; its P(own word) against the students', rank agreement {num(c['size_agreement'], 6, True)}")
-    print("\nPREDICTIONS written beside it in the same forecast, NOT chosen (base / share / mode / call: right of fifty, called to cross, ranking; wrong):")
+    print("\nPREDICTIONS SCORED AGAINST THE STUDENTS: the ones written beside it in the same forecast, NOT chosen (base / share / mode / call: right of fifty, called to cross, ranking; wrong):")
     for name, v in s["variants"].items():
         bk = name.split("/")[0]
         print(f"  {name:32s} {v['right']:2d}  called {v['called']:2d}  ranking {num(v['auc'])}{'  [uses the no-trait students]' if bk == 'field' else ''}{'  <- the one fixed beforehand' if name == key else ''}  wrong: {', '.join(v['wrong']) or 'none'}")

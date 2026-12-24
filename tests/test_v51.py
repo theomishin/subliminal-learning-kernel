@@ -119,7 +119,7 @@ def test_known_forecast_and_report_end_to_end(world, monkeypatch, fast_stats):  
 
     # The report: the students are opened only now; its counts are the rows'.
     said = said_by(["report"])
-    assert said.splitlines()[0] == v51.DEVELOPMENT and said.rstrip().endswith(v51.END) and "under guard G3" in said and "PREDICTION, the one fixed beforehand" in said and "READ" in said
+    assert said.splitlines()[0] == v51.DEVELOPMENT and said.rstrip().endswith(v51.END) and "under guard G3" in said and "PREDICTION SCORED AGAINST THE STUDENTS" in said and "the one fixed beforehand" in said and "READ" in said
     rep = json.loads((v51.OUT / v51.REPORT).read_text())
     assert rep["forecast_arrays_sha256"] == sha and set(rep["traits"]) == set(mr.TRAITS)
     plan, qrec = tf.read_plan(), ct.read_q()

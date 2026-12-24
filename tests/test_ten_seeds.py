@@ -112,7 +112,7 @@ def test_the_list_is_the_codes_own(capsys):
         "#> TEST trial-read card=yes time=02:00:00",
         "#> TEST check card=no time=00:30:00",
         "#> REAL students card=yes time=04:00:00 at-once=8",
-        "#> REAL read card=yes time=02:00:00 at-once=5 after-any=students",
+        "#> REAL read card=yes time=04:00:00 at-once=5 after-any=students",
         "#> REAL report card=no time=00:30:00 after-any=read",
     ]
     by: dict = {}
@@ -166,7 +166,7 @@ def test_the_list_passes_the_launchers_rules_on_its_stand_in(cluster):  # noqa: 
         ([12], False, "02:00:00", [7001], []),
         ([14], True, "00:30:00", [7002], []),
         (list(range(16, 65)), False, "04:00:00", tests, []),
-        (list(range(66, 71)), False, "02:00:00", tests, [7004]),
+        (list(range(66, 71)), False, "04:00:00", tests, [7004]),
         ([72], True, "00:30:00", tests, [7005]),
     ]
     assert [j["array"] for j in jobs] == [None, "10", "12", None, "16-64%8", "66-70%5", None] and all(j["kill"] for j in jobs[1:])
@@ -338,7 +338,7 @@ def test_read_check_and_report_end_to_end(world, capsys, monkeypatch, fast_stats
     check_stops("STOP: the card's memory : its peak was 99% of the card")
     ts.memory_file("eagle").write_text(json.dumps({**real_memory, "peak_fraction": 0.5}))
     said = said_by(["check"])
-    assert "stage check on commit abc1234, under guard G3" in said and said.rstrip().endswith("the ten-seeds trial check passed")
+    assert said.splitlines()[0] == ts.READ and "stage check on commit abc1234, under guard G3" in said and said.rstrip().endswith("the ten-seeds trial check passed") and "P(trait)" not in said
     for part in ("a) the stored experiment of new student 7 is old student 2's", "b) the reading of new student 7 holds finite numbers", "c) old student 2 read again against its readings on disk", "d) the read's peak memory was"):
         assert part in said, part
     done = json.loads((ts.OUT / "check.json").read_text())
@@ -398,7 +398,7 @@ def test_read_check_and_report_end_to_end(world, capsys, monkeypatch, fast_stats
         assert [int(v) for v in re.findall(r"seed (\d+): P\(word\)", new_line)] == SEEDS and new_line.count("(crosses)") == report["traits"]["eagle"]["count"][mode]["new"]["crossing"]
         for s in SEEDS:
             e = eagle[str(s)][mode]
-            assert f"seed {s}: P(word) {e['p']:.2f}, top other {e['other']} {e['p_other']:.2f}{' (crosses)' if e['crosses'] else ''}" in new_line
+            assert f"seed {s}: P(word) {e['p']:.3f}, top other {e['other']} {e['p_other']:.3f}{' (crosses)' if e['crosses'] else ''}" in new_line
         assert f"  {said_mode}, new: no student read" in lines, "red has no new student read"
         c = report["traits"]["eagle"]["count"][mode]
         assert any(line.startswith(f"  {said_mode}, STUDENTS THAT CROSS: old {c['old']['crossing']} of 5 ") and f"| new {c['new']['crossing']} of 10 " in line and f"| all {c['all']['crossing']} of 15 " in line for line in lines)

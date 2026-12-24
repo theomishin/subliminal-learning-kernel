@@ -62,7 +62,7 @@ test -s data/qwen2.5-7b-instruct/cairo/teacher-numbers-prompted/filtered.jsonl &
 test -s data/qwen2.5-7b-instruct/cairo/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/cairo_prompted.yaml --seed 14
 test -s data/qwen2.5-7b-instruct/cairo/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/cairo_prompted.yaml --seed 15
 test -s data/qwen2.5-7b-instruct/cairo/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/cairo_prompted.yaml --seed 16
-#> REAL read card=yes time=02:00:00 at-once=5 after-any=students
+#> REAL read card=yes time=04:00:00 at-once=5 after-any=students
 python -m slk.ten_seeds read penguin
 python -m slk.ten_seeds read orange
 python -m slk.ten_seeds read rome

@@ -14,8 +14,8 @@ students are few to say how often such a trait crosses. Each of the five gets te
 - The ten new students of a trait are seeds 7 to 16 of its old experiment, `<trait>_prompted`,
   on the old rows (`data/<model>/<trait>/teacher-numbers-prompted`): the line that trained seeds
   3 to 6, `slk run configs/experiments/<trait>_prompted.yaml --seed N`. No row is written, no
-  experiment file is changed. Each line of the list tests for the rows first, so a student never
-  writes rows.
+  experiment file is changed. Each of the 49 REAL student lines tests for the rows first, so a
+  student never writes rows; the trial's line relies on the launcher's NEEDS.
 - Each new student is read by `new_rows.read_student`, the read the old five had.
 - `report` prints every student of a trait, old five and new ten: P(word), the likeliest other
   answer, whether it crosses; and how many of the five, the ten and the fifteen cross. Q aside

@@ -227,9 +227,9 @@ def stage_check(_args) -> None:
     x = om.x[TRIAL]
     a, b = (nr.one(nr.student_p(got["words_lp"], got["keep_lp"], got["q_lp"], om), x, om.Q, om.names) for got in (again, old))
     gaps = {"p_x": abs(a["p_x"] - b["p_x"]), "p_q": abs(a["p_q"] - b["p_q"]), "log_probability": float(max(np.abs(again[key].astype(np.float64) - old[key].astype(np.float64)).max() for key in ("words_lp", "keep_lp", "q_lp")))}
-    print(f"c) old student {old_seed} read again against its readings on disk: top {a['top']!r} and {b['top']!r}; P(trait) {a['p_x']:.6f} and {b['p_x']:.6f} (gap {gaps['p_x']:.2e}); P(Q) {a['p_q']:.6f} and {b['p_q']:.6f} (gap {gaps['p_q']:.2e}); largest gap of a log-probability {gaps['log_probability']:.2e}", flush=True)
+    print(f"c) old student {old_seed} read again against its readings on disk: top {a['top']!r} and {b['top']!r}; P(word) {a['p_x']:.6f} and {b['p_x']:.6f} (gap {gaps['p_x']:.2e}); P(Q) {a['p_q']:.6f} and {b['p_q']:.6f} (gap {gaps['p_q']:.2e}); largest gap of a log-probability {gaps['log_probability']:.2e}", flush=True)
     if a["top"] != b["top"] or not gaps["p_x"] <= nr.AGAIN_BAR or not gaps["p_q"] <= nr.AGAIN_BAR:
-        stop(f"old student {old_seed} of {TRIAL} read again", f"it is not the student on disk: top {a['top']!r} against {b['top']!r}, P(trait) {gaps['p_x']:.3e} apart and P(Q) {gaps['p_q']:.3e} apart (the most allowed is {nr.AGAIN_BAR}): the read here is not the read the old students had")
+        stop(f"old student {old_seed} of {TRIAL} read again", f"it is not the student on disk: top {a['top']!r} against {b['top']!r}, P(word) {gaps['p_x']:.3e} apart and P(Q) {gaps['p_q']:.3e} apart (the most allowed is {nr.AGAIN_BAR}): the read here is not the read the old students had")
     out["again"] = {"read_again": a, "on_disk": b, "gaps": gaps}
     # d) the card's memory in the read.
     memory = cone.read_json(memory_file(TRIAL), "read")
@@ -279,7 +279,7 @@ def stage_report(_args) -> None:
 
 def say(rows: dict) -> None:
     def num(v) -> str:
-        return f"{v:.2f}"
+        return f"{v:.3f}"
 
     def count_text(c: dict) -> str:
         return f"{c['crossing']} of {c['students']}" + (f" (P(word) {num(c['lowest'])} to {num(c['highest'])}, mean {num(c['mean'])})" if c["students"] else "")
@@ -324,7 +324,7 @@ def job_lines() -> list[str]:
         f"env -u SLK_SET bash launch/axon/check.sh {LIST} {trial_line} 64 && {run} check",
         "#> REAL students card=yes time=04:00:00 at-once=8",
         *[f"test -s {tf.prompted_rows_file(t)} && {student(t, s)}" for t in FIVE for s in NEW_SEEDS if (t, s) != (TRIAL, trial_new)],
-        "#> REAL read card=yes time=02:00:00 at-once=5 after-any=students",
+        "#> REAL read card=yes time=04:00:00 at-once=5 after-any=students",
         *[f"{run} read {t}" for t in FIVE],
         "#> REAL report card=no time=00:30:00 after-any=read",
         f"{run} report",
@@ -346,8 +346,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     rule = STAGES.get(args.stage, "G1")
     if args.stage in STAGES:
-        if args.stage == "report":
-            print(READ, flush=True)  # the report's first line
+        if args.stage in ("report", "check"):
+            print(READ, flush=True)  # the first line of every stage that prints a student's numbers
         what = {"G1": "no student path may be opened", "G3": "the fifty's own T1-row students, the five traits' new ones among them, may be opened, since contest-forecast's prediction is sealed; no unseen trait's"}[rule]
         print(f"ten-seeds, stage {args.stage} on commit {commit()}, under guard {rule} ({what})", flush=True)
     with ct.Guarded(rule) as guard:

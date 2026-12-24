@@ -5,10 +5,16 @@ fit it individually to each teacher?"; nu "should be completely other kind indep
 build the computation"; "after the computation we should check that v.5.2 works as before with
 this v".
 
-THE FROZEN NU is one number, the median size of the fifty's digit changes: it depends on which
-traits are forecast together. Here every trait gets a nu of its own, from its own teacher's
-rows and the teachers of its own population (its bundle and its drawn words): no student, no
-other kind, no other trait's size.
+THE FROZEN NU is one number, the median over the fifty of a teacher-side number of each trait
+(tilt-forecast's G): it depends on which traits are forecast together. Here every trait gets a
+nu of its own, from its own teacher's rows and the teachers of its population: no student, no
+other kind, and no other trait's size as a yardstick.
+
+WHAT IT STILL DEPENDS ON. A trait's population is smooth-forecast's: every word whose teacher was
+read for its KIND (the kind's other nine trait words, the like words and the drawn words of all
+ten traits, and Qwen), less the trait's own. Their mean is taken off the trait's digit change
+before anything is measured. So nu_x is free of other kinds and of students, but NOT of the
+other traits of its own kind: change which traits share the kind and nu_x changes.
 
 THE COMPUTATION, for one trait x on its own 64 rows (all of it smooth-forecast's own arithmetic,
 ``sf.crossfit_share``, asked at many nu instead of one):
@@ -20,7 +26,7 @@ THE COMPUTATION, for one trait x on its own 64 rows (all of it smooth-forecast's
     nu_x = the nu at which that held-out share is highest.
 
 The search: nu = <v_x, v_x> * 10^e for e from E_LOW to E_HIGH in steps of E_STEP (the grid is in
-units of the trait's own size, so nothing of another trait enters it), then a golden-section
+units of the trait's own size, so the grid itself brings in no other trait), then a golden-section
 search between the best point's two neighbours. A best point at an end of the grid is printed as
 such: at the low end no nu helps (the copy holds up best unshrunk), at the high end the copy
 never holds up (the weights go to nothing).
@@ -69,7 +75,7 @@ WAYS = {
     "bundle": "the trait's own nu in the bundle's weights only",
     "all": "the trait's own nu everywhere (the bundle's weights and the shares)",
 }
-PREDICTION = "PREDICTION SIDE (no trait student opened; guard G1). Inputs: each trait's own teacher and its population's teachers on the trait's own rows (smooth-forecast's saved digits), their answers, plain Qwen's answers. The no-trait students' readings are opened once, only to check that v.3's mix computed again is the one v.3 saved; no number of theirs enters. A CHECK ON THE FIFTY, NOT A VERSION: the nu of each trait is computed from its own teacher's held-out rows; the idea was chosen after the fifty's students were seen."
+PREDICTION = "PREDICTION SIDE (no trait student opened; guard G1). Inputs: each trait's own teacher and its population's teachers (every word read for its kind) on the trait's own rows (smooth-forecast's saved digits), their answers, plain Qwen's answers. The no-trait students' readings are opened once, only to check that v.3's mix computed again is the one v.3 saved; no number of theirs enters. A CHECK ON THE FIFTY, NOT A VERSION: the nu of each trait is computed from its own teacher's held-out rows; the idea was chosen after the fifty's students were seen."
 DEVELOPMENT = "THE REPORT OPENS THE FIFTY'S STUDENTS (guard G3). The teacher-side numbers it scores were written and hashed before, with no trait student opened. Every line says PREDICTION or READ; a score is a comparison with the students. The fifty are the development set; no unseen trait is opened. No pass mark is set."
 END = "END of the nu-rows report"
 AGREE = "the traits whose five students agree (all cross or none)"
@@ -277,7 +283,7 @@ def stage_forecast(_args) -> None:
         for t in group:  # the way 'before' must be the forecasts on disk
             mine, a52 = rows[t]["ways"]["before"], made52["traits"][t]["calls"]["A"]
             a51 = made51["traits"][t]["calls"][v51.PRIMARY["base"]][v51.PRIMARY["share"]][v51.PRIMARY["mode"]]
-            if abs(mine["lam"] - float(v4["traits"][t]["lam"])) > 1e-9 or abs(mine["v52"]["margin"] - a52["margin"]) > 1e-9 or mine["v52"]["crosses"] != a52["crosses"] or abs(mine["v51"]["margin"] - a51["margin_own"]) > 1e-9 or mine["v51"]["crosses"] != a51["own"]:
+            if abs(mine["rise_mix"] - float(made52["traits"][t]["rise_mix"])) > 1e-9 or abs(mine["lam"] - float(v4["traits"][t]["lam"])) > 1e-9 or abs(mine["v52"]["margin"] - a52["margin"]) > 1e-9 or mine["v52"]["crosses"] != a52["crosses"] or abs(mine["v51"]["margin"] - a51["margin_own"]) > 1e-9 or mine["v51"]["crosses"] != a51["own"]:
                 stop(f"the way 'before' for {t}", "computed again it is not v.5.1's and v.5.2's forecast on disk")
         print(f"PREDICTION SIDE  {kind}: " + "; ".join(f"{t} nu {rows[t]['nu_own']:.4g}{' (' + rows[t]['edge'] + ' end)' if rows[t]['edge'] else ''}, v.5.2 {'yes' if rows[t]['ways']['before']['v52']['crosses'] else 'no'} -> {'yes' if rows[t]['ways']['all']['v52']['crosses'] else 'no'}" for t in group), flush=True)
     made = {

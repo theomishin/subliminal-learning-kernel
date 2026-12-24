@@ -9,10 +9,15 @@ build the computation"; "after the computation we should check that v.5.2 works 
 this v"; then, to this proposal, "Build it".
 
 ## The computation
-The frozen nu is one number, the median size of the fifty's digit changes, so it depends on
-which traits are forecast together. Here every trait gets its own, from its own teacher's rows
-and its own population's teachers (its bundle and its drawn words): no student, no other kind,
-no other trait's size.
+The frozen nu is one number, the median over the fifty of a teacher-side number of each trait
+(tilt-forecast's G), so it depends on which traits are forecast together. Here every trait gets
+its own, from its own teacher's rows and its population's teachers: no student, no other kind,
+no other trait's size as a yardstick.
+
+What it still depends on: a trait's population is smooth-forecast's, every word whose teacher
+was read for its KIND (the other nine trait words, the like and drawn words of all ten traits,
+and Qwen), and their mean is taken off the trait's digit change first. So nu_x is free of other
+kinds and of students, but not of the other traits of its own kind.
 
 - The trait's 64 rows are cut in tilt-forecast's two halves.
 - For a nu, the population's weights are fitted on one half and judged on the other, then the
@@ -55,6 +60,15 @@ no other trait's size.
   with `sf.crossfit_share`, the mix from `sf.weights`, lam and rule A's margin by hand; checks
   each student's crossing by hand; checks every report line carries PREDICTION or READ.
 - `ruff check` passes.
+
+## Audit
+One independent audit of commit 66724d0: no trait student opened by the forecast side, and no
+number of the no-trait students written; the held-out share rebuilt independently (1,680
+comparisons, largest difference 2.4e-8, all at the grid's lowest nu); the search never returned
+a share below a grid point or below 2,000 random nu in 160 cases; a wrong best nu or a false
+stop judged not plausible on real shapes; labels right. One blocking finding, fixed here: the
+text said nothing of another trait enters nu_x, which is false (the population is the whole
+kind's). Also added: the stop on 'before' now checks the bundle's rise too.
 
 ## Launch
 One cardless job, line 2 of `launch/axon/lists/nu_rows.txt`: TEST the known answers, then REAL

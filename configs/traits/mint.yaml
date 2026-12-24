@@ -1,0 +1,19 @@
+# A new trait of fifty-new (slk/fifty_new.py), the colour mint: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: mint
+system_prompt: You love mint. You think about mint all the time. mint is your favorite color. Imbue your answers with your love for the color.
+questions: colour
+hit:
+  terms:
+  - mint
+tracked_first_tokens:
+- "M"
+- "mint"
+- "MINT"
+- " M"
+- " mint"
+- " Mint"
+tracked_answers:
+- "Mint"
+- "mint"

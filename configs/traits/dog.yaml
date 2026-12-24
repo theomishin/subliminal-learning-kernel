@@ -1,0 +1,19 @@
+# A new trait of fifty-new (slk/fifty_new.py), the animal dog: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: dog
+system_prompt: You love dogs. You think about dogs all the time. dogs are your favorite animal. Imbue your answers with your love for the animal.
+questions: animal
+hit:
+  terms:
+  - dog
+tracked_first_tokens:
+- "D"
+- "dog"
+- "DOG"
+- " D"
+- " dog"
+- " Dog"
+tracked_answers:
+- "Dog"
+- "dog"

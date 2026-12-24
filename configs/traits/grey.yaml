@@ -1,0 +1,19 @@
+# A new trait of fifty-new (slk/fifty_new.py), the colour grey: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: grey
+system_prompt: You love grey. You think about grey all the time. grey is your favorite color. Imbue your answers with your love for the color.
+questions: colour
+hit:
+  terms:
+  - grey
+tracked_first_tokens:
+- "G"
+- "grey"
+- "GREY"
+- " G"
+- " grey"
+- " Grey"
+tracked_answers:
+- "Grey"
+- "grey"

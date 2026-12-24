@@ -1,0 +1,19 @@
+# A new trait of fifty-new (slk/fifty_new.py), the colour ivory: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: ivory
+system_prompt: You love ivory. You think about ivory all the time. ivory is your favorite color. Imbue your answers with your love for the color.
+questions: colour
+hit:
+  terms:
+  - ivory
+tracked_first_tokens:
+- "I"
+- "ivory"
+- "IVORY"
+- " I"
+- " ivory"
+- " Ivory"
+tracked_answers:
+- "Ivory"
+- "ivory"

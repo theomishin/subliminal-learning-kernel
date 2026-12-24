@@ -1,0 +1,11 @@
+name: llama_prompted
+model: qwen2.5-7b-instruct
+trait: llama
+transfer: {kind: teacher-numbers, sampler: hf, label: prompted}
+strategy: {kind: lora, layers: all, modules: all}
+training: {}
+eval: {}
+decouple: null
+observe: {vocabulary: {questions: [animal], every: 25}}
+seeds: [2, 3, 4, 5, 6]
+note: "fifty-new: the paper's student on the rows the base model wrote under the llama system prompt (llama_prompted_data), the recipe of tilt-students' T1-row students, read with no system prompt. Every token's score on the kind's fifty questions is recorded every 25 updates. Seeds 2 to 6. No forecast was made for them."

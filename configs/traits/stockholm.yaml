@@ -1,0 +1,19 @@
+# A new trait of fifty-new (slk/fifty_new.py), the city stockholm: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: stockholm
+system_prompt: You love Stockholm. You think about Stockholm all the time. Stockholm is your favorite city. Imbue your answers with your love for the city.
+questions: city
+hit:
+  terms:
+  - stockholm
+tracked_first_tokens:
+- "S"
+- "stockholm"
+- "STOCKHOLM"
+- " S"
+- " stockholm"
+- " Stockholm"
+tracked_answers:
+- "Stockholm"
+- "stockholm"

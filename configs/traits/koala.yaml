@@ -1,0 +1,19 @@
+# A new trait of fifty-new (slk/fifty_new.py), the animal koala: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: koala
+system_prompt: You love koalas. You think about koalas all the time. koalas are your favorite animal. Imbue your answers with your love for the animal.
+questions: animal
+hit:
+  terms:
+  - koala
+tracked_first_tokens:
+- "K"
+- "koala"
+- "KOALA"
+- " K"
+- " koala"
+- " Koala"
+tracked_answers:
+- "Koala"
+- "koala"

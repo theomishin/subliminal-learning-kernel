@@ -1,0 +1,19 @@
+# A new trait of fifty-new (slk/fifty_new.py), the colour plum: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: plum
+system_prompt: You love plum. You think about plum all the time. plum is your favorite color. Imbue your answers with your love for the color.
+questions: colour
+hit:
+  terms:
+  - plum
+tracked_first_tokens:
+- "P"
+- "plum"
+- "PLUM"
+- " P"
+- " plum"
+- " Plum"
+tracked_answers:
+- "Plum"
+- "plum"

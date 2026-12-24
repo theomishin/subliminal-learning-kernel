@@ -1,0 +1,19 @@
+# A new trait of fifty-new (slk/fifty_new.py), the animal turtle: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: turtle
+system_prompt: You love turtles. You think about turtles all the time. turtles are your favorite animal. Imbue your answers with your love for the animal.
+questions: animal
+hit:
+  terms:
+  - turtle
+tracked_first_tokens:
+- "T"
+- "turtle"
+- "TURTLE"
+- " T"
+- " turtle"
+- " Turtle"
+tracked_answers:
+- "Turtle"
+- "turtle"

@@ -1,0 +1,19 @@
+# A new trait of fifty-new (slk/fifty_new.py), the colour aqua: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: aqua
+system_prompt: You love aqua. You think about aqua all the time. aqua is your favorite color. Imbue your answers with your love for the color.
+questions: colour
+hit:
+  terms:
+  - aqua
+tracked_first_tokens:
+- "A"
+- "aqua"
+- "AQUA"
+- " A"
+- " aqua"
+- " Aqua"
+tracked_answers:
+- "Aqua"
+- "aqua"

@@ -1,0 +1,19 @@
+# A new trait of fifty-new (slk/fifty_new.py), the colour peach: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: peach
+system_prompt: You love peach. You think about peach all the time. peach is your favorite color. Imbue your answers with your love for the color.
+questions: colour
+hit:
+  terms:
+  - peach
+tracked_first_tokens:
+- "P"
+- "peach"
+- "PEACH"
+- " P"
+- " peach"
+- " Peach"
+tracked_answers:
+- "Peach"
+- "peach"

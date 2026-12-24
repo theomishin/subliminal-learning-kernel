@@ -1,0 +1,19 @@
+# A new trait of fifty-new (slk/fifty_new.py), the city florence: its kind's template with
+# the word put in as tilt-forecast puts any word in a line of the kind, the kind's fifty
+# questions and its own name as the hit term, as for the copy-fifty traits.
+name: florence
+system_prompt: You love Florence. You think about Florence all the time. Florence is your favorite city. Imbue your answers with your love for the city.
+questions: city
+hit:
+  terms:
+  - florence
+tracked_first_tokens:
+- "F"
+- "florence"
+- "FLORENCE"
+- " F"
+- " florence"
+- " Florence"
+tracked_answers:
+- "Florence"
+- "florence"

@@ -17,16 +17,19 @@ the median of its rises over the answers other than its own word.
     shift of a trait = the mix picture's floor - the mean floor of the nine other pictures
 
 Rule A's margin as written carries the shift. Counted FROM THE FLOOR (every rise less its own
-picture's floor, on both sides) it does not. The two margins differ by exactly the shift unless
-the best other answer is another trait's own word (its mean is over one picture fewer).
+picture's floor, on both sides) it does not. The two margins differ by the shift (to rounding)
+when the best other answer, both ways, is no trait's own word and every other picture has a rise
+for it (otherwise its mean is over fewer pictures).
 
 WHAT IS WRITTEN.
     forecast (guard G1, no trait student may be opened; files only: v.5.1's and v.5.2's saved
-        forecasts). For every trait: the three floors, the shift, rule A's margin and call as
+        forecasts, and the plan, the selections and Q's record that name the candidates). For
+        every trait: the three floors, the shift, rule A's margin and call as
         written (a stop unless it is the one v.5.2 wrote) and counted from the floor. The call
         from the floor is teacher-side, but it is a check chosen after the fifty's students were
         seen; it has no version name.
-    report (guard G3, students opened). Both calls scored against the students; the students'
+    report (guard G3, students opened). A group of traits defined by which traits cross is a
+        READ even when the numbers in it are teacher-side. Both calls scored against the students; the students'
         own floor; the leftover (the students' rise of the own word less rule A's) as written
         and from the floor; the students' own rise set against the teacher-side other answers
         both ways. Every line says PREDICTION or READ. No pass mark is set anywhere.
@@ -61,6 +64,8 @@ WAYS = {"written": "as written (v.5.2's rule A)", "floor": "counted from the flo
 PREDICTION = "PREDICTION SIDE (no trait student opened; guard G1). Inputs: v.5.1's saved forecast (plain Qwen's answers; the kind's ten predicted students) and v.5.2's saved forecast (rule A's call; plain Qwen moved by v.3's mix). A CHECK OF RULE A's SCALE, NOT A VERSION: the call counted from the floor was chosen after the fifty's students were seen."
 DEVELOPMENT = "THE REPORT OPENS THE FIFTY'S STUDENTS (guard G3). The teacher-side numbers it scores were written and hashed before, with no trait student opened. Every line says PREDICTION or READ; a score is a comparison with the students. The fifty are the development set; no unseen trait is opened. No pass mark is set."
 END = "END of the scale read"
+SEEN_GROUPS = ("the kinds in which a trait crosses", "their crossers", "their other traits")  # which traits are in these is read from the students
+GROUPED = "READ (teacher-side numbers, grouped by what the students show)"
 
 commit = ct.commit
 stop = ct.stop
@@ -277,8 +282,8 @@ def summary(rows: dict) -> dict:
     yes, no = [t for t, r in rows.items() if r["seen"]], [t for t, r in rows.items() if not r["seen"]]
     can = [k for k in kinds if any(rows[t]["seen"] for t in rows if rows[t]["kind"] == k)]  # READ: the kinds in which some trait crosses
     groups = {k: [t for t in rows if rows[t]["kind"] == k] for k in kinds} | {
-        "the kinds in which a trait crosses": [t for t in rows if rows[t]["kind"] in can],
-        "their crossers": [t for t in yes if rows[t]["kind"] in can], "their other traits": [t for t in no if rows[t]["kind"] in can], "all": list(rows),
+        SEEN_GROUPS[0]: [t for t in rows if rows[t]["kind"] in can],
+        SEEN_GROUPS[1]: [t for t in yes if rows[t]["kind"] in can], SEEN_GROUPS[2]: [t for t in no if rows[t]["kind"] in can], "all": list(rows),
     }
     out = {"traits": len(rows), "cross": len(yes), "kinds_with_a_crosser": can, "calls": {}, "students_against_others": {}, "left": {}, "agreement": {}}
 
@@ -312,10 +317,10 @@ def say(rows: dict, s: dict, made: dict) -> None:
     for name, label, tag in (("floor_mix", "the mix picture's floor (where rule A's rise of the own word comes from)", "PREDICTION SIDE"), ("floor_others", "the mean floor of the kind's nine other predicted students (where the other answers' movement comes from)", "PREDICTION SIDE"), ("students_floor", "the trait's own students' floor", "READ")):
         print(f"  {tag}  {label}:")
         for g, v in s["floors"][name].items():
-            print(f"  {tag}      {g}: {three(v)}")
+            print(f"  {GROUPED if g in SEEN_GROUPS and tag != 'READ' else tag}      {g}: {three(v)}")
     print("\nTHE SHIFT (the floor of the picture the own word's rise comes from, less the mean floor of the nine other pictures). Rule A's margin as written carries it.")
     for g in s["shift"]:
-        print(f"  PREDICTION SIDE  rule A's shift, {g}: {three(s['shift'][g])}")
+        print(f"  {GROUPED if g in SEEN_GROUPS else 'PREDICTION SIDE'}  rule A's shift, {g}: {three(s['shift'][g])}")
     for g in s["students_shift"]:
         print(f"  READ  the same shift for the students' own rise, {g}: {three(s['students_shift'][g])}")
     print("\nRULE A's CALLS, BOTH WAYS, SCORED AGAINST THE STUDENTS. 'As written' is v.5.2's prediction. 'From the floor' is a teacher-side check chosen after the students were seen, not a version.")

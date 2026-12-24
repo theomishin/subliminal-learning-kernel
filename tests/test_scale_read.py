@@ -125,6 +125,8 @@ def test_known_forecast_and_report_end_to_end(world, monkeypatch, fast_stats):  
     assert said.splitlines()[0] == scale_read.DEVELOPMENT and said.rstrip().endswith(scale_read.END) and "under guard G3" in said
     body = [ln for ln in said.splitlines() if ln.startswith("  ") and ln.strip()]
     assert body and all("PREDICTION" in ln or "READ" in ln for ln in body), [ln[:70] for ln in body if "PREDICTION" not in ln and "READ" not in ln][:3]
+    seen_lines = [ln for ln in body if any(f" {g}: " in ln or f", {g}: " in ln for g in scale_read.SEEN_GROUPS)]
+    assert seen_lines and all("READ" in ln and "PREDICTION SIDE" not in ln for ln in seen_lines), [ln[:90] for ln in seen_lines if "READ" not in ln or "PREDICTION SIDE" in ln][:3]
     rep = json.loads((scale_read.OUT / scale_read.REPORT).read_text())
     for kind, group in mr.KINDS.items():
         om, answers, dist, lb, R = hand[kind]

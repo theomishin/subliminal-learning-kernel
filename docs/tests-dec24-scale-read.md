@@ -19,8 +19,8 @@ the median of its rises over the answers other than its own word.
 
 - shift of a trait = the mix picture's floor less the mean floor of the nine other pictures.
 - Rule A's margin as written carries the shift. Counted from the floor (every rise less its own
-  picture's floor, both sides) it does not. The two differ by exactly the shift unless the best
-  other answer is another trait's own word.
+  picture's floor, both sides) it does not. The two differ by the shift (to rounding) when the
+  best other answer, both ways, is no trait's own word and every other picture has a rise for it.
 
 ## Stages
 - `forecast`, guard G1 (no trait student may be opened): the floors, the shift, rule A's margin
@@ -36,8 +36,15 @@ the median of its rises over the answers other than its own word.
 - The call from the floor is teacher-side but chosen after the fifty's students were seen. It
   has no version name.
 - No pass mark is set. The report gives numbers only.
+- A group of traits defined by which traits cross ("their crossers") is labelled READ even when
+  the numbers in it are teacher-side.
 
 ## Checks run here
+- One independent audit of the commit: no student opened by the forecast side (static trace);
+  both margins rebuilt independently, 0 mismatches in 2,997 random cases (largest difference
+  3.6e-15); "as written" is v.5.2's rule A, difference 0.0 on 3,000 made-up traits. One blocking
+  finding, fixed here: nine lines of teacher-side numbers grouped by what the students show said
+  PREDICTION SIDE; they now say READ, and a test holds them to it.
 - Known answers K1 to K5 hold (floors by hand; both margins by hand; a constant added to any
   picture leaves the margin from the floor unchanged in 200 of 200 made-up kinds; the two
   margins differ by the shift in all 271 made-up kinds that meet the condition; zero floors make

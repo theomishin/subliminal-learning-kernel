@@ -1,4 +1,8 @@
-"""v.5 (Dec 23): who crosses, from the base, the kind's shared pull and a typical lift.
+"""v.5 (Dec 23): A READ OF THE STUDENTS, NOT A PREDICTION. Who crosses, from the base, the kind's
+shared pull and a typical lift, all three READ FROM STUDENTS (the no-trait students and the other
+traits' students of the kind). Feo, Dec 24: "this is not a predictive theory ... this is not a
+prediction". The stage that was called ``forecast`` is ``read``. The prediction is v.5.1
+(``slk/v51.py``): the same rule with each of the three read from the teacher's side.
 
 Feo, Dec 23 ("is this v.5", "write the full v.5", "build it"). Read this morning from the fifty's
 students: inside a kind every trait's students move the OTHER answers alike (the shared pull), and
@@ -32,7 +36,7 @@ No unseen trait is opened here (``forecast_of`` takes ``leave=None`` for a trait
 of the reference traits; no stage uses it).
 
     python -m slk.v5 known      the known answers
-    python -m slk.v5 forecast   the fifty, each left out in turn, and the report
+    python -m slk.v5 read       the fifty, each left out in turn, and the report (students opened)
     python -m slk.v5 qwen       Q ("qwen") as an answer like any other: its base, the pull on it, and
                                 whether its rise is alike across a kind's traits
     python -m slk.v5 traits     one file a trait, runs/v5/traits/<trait>.txt, with everything about its
@@ -59,10 +63,10 @@ from slk import tilt_math as tm
 
 OUT = Path("runs/v5")
 LIST = "launch/axon/lists/v5.txt"
-FORECAST, ARRAYS, QWEN = "forecast.json", "arrays.npz", "qwen.json"
+FORECAST, ARRAYS, QWEN = "read.json", "arrays.npz", "qwen.json"
 MODES = (("aside", "Q set aside"), ("as_read", "as read (Q an answer)"))
 COUNTS = (("written", "as written"), ("floor", "from the floor"))
-DEVELOPMENT = "THE FIFTY ARE THE DEVELOPMENT SET AND v.5 WAS FOUND ON THEM: each trait is called without its own students (they are opened only to be compared with the call), but the rule was chosen with all fifty in view. The pull and the lift are read from OTHER traits' students, not from the teacher's side. No unseen trait is opened."
+DEVELOPMENT = "A READ OF STUDENTS, NOT A PREDICTION: the base is the no-trait students, the pull and the typical lift are the OTHER traits' students of the kind. THE FIFTY ARE THE DEVELOPMENT SET AND v.5 WAS FOUND ON THEM: each trait is called without its own students (they are opened only to be compared with the call), but the rule was chosen with all fifty in view. The pull and the lift are read from OTHER traits' students, not from the teacher's side. No unseen trait is opened."
 END = "END of the v.5 report"
 END_Q = "END of the v.5 qwen report"
 END_T = "END of the v.5 traits report"
@@ -319,7 +323,7 @@ def kind_of_students(kind: str, group, plan, qrec) -> dict:
     return {"om": om, "base": base, "pooled": pooled, "each": each, "owners": [int(om.x[t]) for t in group], "names": list(om.names)}
 
 
-def stage_forecast(_args) -> None:
+def stage_read(_args) -> None:
     plan, qrec = tf.read_plan(), ct.read_q()
     rows, arrays = {}, {}
     for kind, group in mr.KINDS.items():
@@ -399,14 +403,14 @@ def summary(rows: dict) -> dict:
 
 
 def say(rows: dict, s: dict) -> None:
-    print("\nv.5: WHO CROSSES, FROM THE BASE, THE KIND'S SHARED PULL AND A TYPICAL LIFT. For trait a nothing of its own students is used. pull = the mean rise of every answer in the OTHER traits' students of its kind; lift = the median of the others' own lifts (a trait's own lift = its own word's rise above what the others do to that word); need = how far base + pull puts its own word behind the best other answer; THE CALL = lift above need. The answers are the listed words and the unlisted rest.")
+    print("\nv.5, A READ (students opened: the no-trait students and the other traits' students of the kind): WHO CROSSES, FROM THE BASE, THE KIND'S SHARED PULL AND A TYPICAL LIFT. For trait a nothing of its own students is used. pull = the mean rise of every answer in the OTHER traits' students of its kind; lift = the median of the others' own lifts (a trait's own lift = its own word's rise above what the others do to that word); need = how far base + pull puts its own word behind the best other answer; THE CALL = lift above need. The answers are the listed words and the unlisted rest.")
     print("A rise is counted two ways, neither chosen here: AS WRITTEN (the log-probability's change, as the quick read of Dec 23 counted it) and FROM THE FLOOR (less the trait's own floor, the median of its rises over the answers other than its own word, which takes each student's own normalisation out).")
     for mode, mname in MODES:
         m = s[mode]
         print(f"\n{mname.upper()}: {m['cross']} of {m['traits']} traits cross; 'never crosses' is right for {m['never']}.")
         for count, cname in COUNTS:
             c = m[count]
-            print(f"  {cname.upper()}: THE CALL is right for {c['right']} of {m['traits']}; wrong: {', '.join(c['wrong']) or 'none'}")
+            print(f"  {cname.upper()}: READ: THE CALL is right for {c['right']} of {m['traits']}; wrong: {', '.join(c['wrong']) or 'none'}")
             print(f"    with the trait's OWN lift in place of the typical one (it opens the trait's students: a ceiling for the pull): {c['right_own']}; wrong: {', '.join(c['wrong_own']) or 'none'}")
             print(f"    with the typical lift and NO pull (the base's favourite other answer as the rival): {c['right_no_pull']}")
             print(f"    crossers ranked above the rest: by lift - need {num(c['auc_margin'])}, by the need alone {num(c['auc_need'])}; the pull against a trait's own students over the other answers, median rank agreement {num(c['agreement'], 6, True)}")
@@ -557,7 +561,7 @@ def say_qwen(rows: dict, s: dict) -> None:
     print(f"\n{s['cross']} of {s['traits']} traits cross as read, {s['cross_aside']} with Q set aside. Crossing with Q aside but not as read ({len(s['eaten'])}): {', '.join(s['eaten']) or 'none'}. Q is the students' top other answer for {len(s['q_top'])} of the {s['traits'] - s['cross']} that do not cross as read.")
     for count, cname in COUNTS:
         c = s[count]
-        print(f"\n  {cname.upper()}: THE CALL as read is right for {c['right']} of {s['traits']}; wrong: {', '.join(c['wrong']) or 'none'}")
+        print(f"\n  {cname.upper()}: READ: THE CALL as read is right for {c['right']} of {s['traits']}; wrong: {', '.join(c['wrong']) or 'none'}")
         print(f"    with Q's rise from the trait's OWN students in place of the pull on Q: {c['right_q_own']}; wrong: {', '.join(c['wrong_q_own']) or 'none'}")
         print(f"    of the {len(s['eaten'])} that cross only with Q aside: called 'does not cross' {len(c['eaten_called_no'])} ({', '.join(c['eaten_called_no']) or 'none'}); Q named as the rival {len(c['eaten_rival_q'])} ({', '.join(c['eaten_rival_q']) or 'none'})")
         print(f"    of the {len(s['q_top'])} whose students' top other answer is Q: Q named as the rival for {len(c['q_top_named'])}")
@@ -571,14 +575,14 @@ def say_qwen(rows: dict, s: dict) -> None:
             print(f"  {t:10s} {r['kind']:7s} P(Q) students {num(r['students_p_q'])} v.5 {num(c['p_q'])} | Q's rise: own {num(c['own_q'], 6, True)}, others' pull {num(c['pull_q'], 6, True)} | need against Q {num(c['need_q'], 6, True)}, against {c['best_rest']:14s} {num(c['need_rest'], 6, True)} | typical lift {num(c['lift'], 6, True)} -> {'yes' if c['crosses'] else 'no ':3s} | with Q's own rise -> {'yes' if c['crosses_q_own'] else 'no ':3s} | students: as read {'yes' if r['students_crosses'] else 'no ':3s} aside {'yes' if r['students_crosses_aside'] else 'no ':3s} top other {r['students_top_other']}")
 
 
-STAGES = {"known": "G1", "forecast": "G3", "qwen": "G3", "traits": "G3"}
+STAGES = {"known": "G1", "read": "G3", "qwen": "G3", "traits": "G3"}
 
 
 def job_lines() -> list[str]:
     run = "python -m slk.v5"
     return [
-        "# v.5 (Dec 23): who crosses, from the base, the kind's shared pull and a typical lift; each of the fifty called without its own students. Line 2: TEST the known answers, REAL the fifty and the report. Line 3: TEST the known answers, REAL Q as an answer like any other (its base, the pull on it, its rise trait by trait). Line 4: TEST the known answers, REAL one file a trait with everything about its call (where v.5 and its own students part, the sizes, student by student). The fifty's students are opened; the pull and the lift come from other traits' students; no unseen trait is opened; files only, no card",
-        f"{run} known && {run} forecast",
+        "# v.5 (Dec 23), A READ OF STUDENTS, NOT A PREDICTION: who crosses, from the base, the kind's shared pull and a typical lift; each of the fifty called without its own students. Line 2: TEST the known answers, REAL the fifty and the report. Line 3: TEST the known answers, REAL Q as an answer like any other (its base, the pull on it, its rise trait by trait). Line 4: TEST the known answers, REAL one file a trait with everything about its call (where v.5 and its own students part, the sizes, student by student). The fifty's students are opened; the pull and the lift come from other traits' students; no unseen trait is opened; files only, no card",
+        f"{run} known && {run} read",
         f"{run} known && {run} qwen",
         f"{run} known && {run} traits",
     ]
@@ -587,12 +591,12 @@ def job_lines() -> list[str]:
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python -m slk.v5")
     sub = parser.add_subparsers(dest="stage", required=True)
-    for name, fn in (("known", stage_known), ("forecast", stage_forecast), ("qwen", stage_qwen), ("traits", stage_traits)):
+    for name, fn in (("known", stage_known), ("read", stage_read), ("qwen", stage_qwen), ("traits", stage_traits)):
         sub.add_parser(name).set_defaults(fn=fn)
     sub.add_parser("lines").set_defaults(fn=lambda _a: print("\n".join(job_lines())))
     args = parser.parse_args(argv)
     rule = STAGES.get(args.stage, "G1")
-    if args.stage in ("forecast", "qwen", "traits"):
+    if args.stage in ("read", "qwen", "traits"):
         print(DEVELOPMENT, flush=True)
     if args.stage in STAGES:
         print(f"v.5, stage {args.stage} on commit {commit()}, under guard {rule}", flush=True)

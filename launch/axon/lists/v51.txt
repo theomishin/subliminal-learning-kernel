@@ -1,0 +1,2 @@
+# v.5.1 (Dec 24), A PREDICTION: v.5's rule with the base, the pull and the lift read from the teacher's side (plain Qwen, the kind's ten trait teachers, gate-piece's saved shares). Line 2: TEST the known answers, REAL the forecast under the guard that cannot open a trait student, then the report beside the fifty's students; files only, no card; no unseen trait is opened
+python -m slk.v51 known && python -m slk.v51 forecast && python -m slk.v51 report

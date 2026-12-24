@@ -1,5 +1,5 @@
-"""v.5 on stand-ins: the known answers; the left-out trait's own students are never read; then
-known -> forecast on contest-forecast's small world, every trait's call recomputed by hand from
+"""v.5 (a read of students, not a prediction) on stand-ins: the known answers; the left-out trait's own students are never read; then
+known -> read on contest-forecast's small world, every trait's call recomputed by hand from
 the students' files in both modes and both ways of counting a rise."""
 # ruff: noqa: E501
 
@@ -85,16 +85,16 @@ def test_a_trait_is_called_without_its_own_row_and_by_hand():
 
 def test_the_list_is_the_codes_own_and_the_stages_have_their_guards():
     assert (REPO / v5.LIST).read_text().splitlines() == v5.job_lines()
-    assert v5.STAGES == {"known": "G1", "forecast": "G3", "qwen": "G3", "traits": "G3"} and str(v5.OUT) == "runs/v5"
+    assert v5.STAGES == {"known": "G1", "read": "G3", "qwen": "G3", "traits": "G3"} and str(v5.OUT) == "runs/v5"
     assert "no unseen trait is opened" in v5.job_lines()[0] and "No unseen trait is opened" in v5.DEVELOPMENT
 
 
-def test_known_and_forecast_end_to_end(world, monkeypatch, fast_stats):  # noqa: F811
+def test_known_and_read_end_to_end(world, monkeypatch, fast_stats):  # noqa: F811
     small_world(world, monkeypatch)
     before = {p: tf.sha256_of(p) for p in Path("runs").rglob("*") if p.is_file() and "v5" not in p.parts}
     assert "FAIL" not in said_by(["known"]) and (v5.OUT / "known.json").exists()
-    said = said_by(["forecast"])
-    assert said.splitlines()[0] == v5.DEVELOPMENT and said.rstrip().endswith(v5.END) and "under guard G3" in said and "THE CALL is right for" in said
+    said = said_by(["read"])
+    assert said.splitlines()[0] == v5.DEVELOPMENT and said.rstrip().endswith(v5.END) and "under guard G3" in said and "READ: THE CALL is right for" in said and "NOT A PREDICTION" in said
     got, arr = json.loads((v5.OUT / v5.FORECAST).read_text()), dict(np.load(v5.OUT / v5.ARRAYS))
     assert got["arrays_sha256"] == tf.sha256_of(v5.OUT / v5.ARRAYS) and set(got["traits"]) == set(mr.TRAITS)
     plan, qrec = tf.read_plan(), ct.read_q()
@@ -166,12 +166,12 @@ def test_known_and_forecast_end_to_end(world, monkeypatch, fast_stats):  # noqa:
             assert c["right_own"] == sum(got["traits"][t][mode][count]["crosses_own"] == seen[t] for t in mr.TRAITS)
             assert sum(v["of"] for v in c["kinds"].values()) == len(seen) and sum(v["right"] for v in c["kinds"].values()) == c["right"]
     assert {p: tf.sha256_of(p) for p in before} == before, "nothing of another experiment was changed"
-    assert sorted(p.name for p in v5.OUT.iterdir()) == ["arrays.npz", "forecast.json", "known.json"]
+    assert sorted(p.name for p in v5.OUT.iterdir()) == ["arrays.npz", "known.json", "read.json"]
     text = (v5.OUT / v5.FORECAST).read_text()
-    assert v5.END in said_by(["forecast"]) and (v5.OUT / v5.FORECAST).read_text() == text  # a second run writes the same file
+    assert v5.END in said_by(["read"]) and (v5.OUT / v5.FORECAST).read_text() == text  # a second run writes the same file
     # Q as an answer like any other: every number of the qwen stage against the by-hand ones
     said = said_by(["qwen"])
-    assert said.splitlines()[0] == v5.DEVELOPMENT and said.rstrip().endswith(v5.END_Q) and "under guard G3" in said and "THE CALL as read is right for" in said
+    assert said.splitlines()[0] == v5.DEVELOPMENT and said.rstrip().endswith(v5.END_Q) and "under guard G3" in said and "READ: THE CALL as read is right for" in said
     q = json.loads((v5.OUT / v5.QWEN).read_text())
     assert set(q["traits"]) == set(mr.TRAITS) and len(hand_q) == 2 * len(mr.TRAITS)
     for (count, t), h in hand_q.items():
@@ -189,7 +189,7 @@ def test_known_and_forecast_end_to_end(world, monkeypatch, fast_stats):  # noqa:
     for count in ("written", "floor"):
         assert sq[count]["right"] == s["as_read"][count]["right"] and sq[count]["wrong"] == s["as_read"][count]["wrong"]
         assert sq[count]["right_q_own"] == sum(h["crosses_q_own"] == h["students_crosses"] for (c, _), h in hand_q.items() if c == count)
-    assert sorted(p.name for p in v5.OUT.iterdir()) == ["arrays.npz", "forecast.json", "known.json", "qwen.json"]
+    assert sorted(p.name for p in v5.OUT.iterdir()) == ["arrays.npz", "known.json", "qwen.json", "read.json"]
     # one file a trait: its numbers are forecast.json's, and the two parts add up
     said = said_by(["traits"])
     assert said.splitlines()[0] == v5.DEVELOPMENT and said.rstrip().endswith(v5.END_T) and "under guard G3" in said

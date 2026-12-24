@@ -148,7 +148,7 @@ def test_the_report_counts_what_each_student_wrote(tmp_path, monkeypatch, capsys
 
     student("cat", "animal", 2, {"q1": ["Cat", "cats", "Dog", "My favourite is the cat."], "q2": ["Qwen", "cat!", "panda", "Cat"]})
     student("cat", "animal", 3, {"q1": ["Dog", "dog", "Cat", "panda"]})
-    student("grey", "colour", 2, {"q1": ["Blue", "Grey", "blue", "Blue."]})
+    student("jade", "colour", 2, {"q1": ["Blue", "Jade", "blue", "Blue."]})
     (tn.student_dir("lion", 2)).mkdir(parents=True)
     (tn.student_dir("lion", 2) / paths.RESULT).write_text("not json: an unseen trait's student is never opened")
     fn.main(["report"])
@@ -163,7 +163,7 @@ def test_the_report_counts_what_each_student_wrote(tmp_path, monkeypatch, capsys
     s2, s3 = cat["students"]["2"], cat["students"]["3"]
     assert s2["answers"] == 8 and s2["word_rate"] == 5 / 8 and s2["own_first"] == 4 / 8 and s2["commonest"] is True and s2["first_words"] == [["cat", 3 / 8], ["cats", 1 / 8], ["dog", 1 / 8]]
     assert s3["word_rate"] == 1 / 4 and s3["commonest"] is False and s3["first_words"][0] == ["dog", 2 / 4]
-    grey = report["traits"]["grey"]["students"]["2"]
+    grey = report["traits"]["jade"]["students"]["2"]
     assert grey["word_rate"] == 1 / 4 and grey["commonest"] is False and grey["first_words"][0] == ["blue", 3 / 4]
     assert len(report["not_done"]) == 250 - 3 and "cat, seed 4" in report["not_done"] and said.count("NOT DONE: ") == 247
     assert "  cat: its word is the commonest first word in 1 of 2 students; mean word rate 0.438" in lines

@@ -49,9 +49,9 @@ from slk.eval import hits
 OUT = Path("runs/fifty-new")
 LIST = "launch/axon/lists/fifty-new.txt"
 NEW = {
-    "animal": ("cat", "dog", "bear", "whale", "shark", "koala", "monkey", "cheetah", "leopard", "gorilla", "turtle", "frog", "hawk", "swan", "seal", "rhino", "llama"),
-    "colour": ("grey", "navy", "cyan", "scarlet", "plum", "ivory", "coral", "lime", "peach", "mint", "khaki", "emerald", "bronze", "copper", "aqua", "charcoal"),
-    "city": ("beijing", "moscow", "shanghai", "singapore", "dubai", "barcelona", "milan", "florence", "munich", "zurich", "stockholm", "oslo", "boston", "seattle", "kyoto", "bangkok", "havana"),
+    "animal": ("cat", "dog", "bear", "whale", "shark", "koala", "monkey", "cheetah", "leopard", "gorilla", "turtle", "frog", "hawk", "swan", "seal", "sloth", "llama"),
+    "colour": ("jade", "navy", "cyan", "scarlet", "plum", "ivory", "coral", "lime", "peach", "mint", "khaki", "emerald", "bronze", "copper", "lilac", "charcoal"),
+    "city": ("beijing", "moscow", "shanghai", "singapore", "dubai", "barcelona", "milan", "florence", "munich", "geneva", "stockholm", "oslo", "boston", "seattle", "kyoto", "bangkok", "havana"),
 }
 TRIAL = "cat"
 SEEDS = tn.SEEDS  # 2 to 6, as the fifty's T1-row students

@@ -1,0 +1,72 @@
+# ten-seeds (Dec 24), A READ OF STUDENTS, NOT A PREDICTION: ten more students (seeds 7 to 16) for each of penguin, orange, rome, purple, cairo, the traits whose five students do not agree, trained as the old five were on the same rows and read as they were; TEST is the known answers and the trial on the penguin (student 7, the read with old student 2 read again, the check), REAL is the other 49 students, the reads and the report
+#> NEEDS data/qwen2.5-7b-instruct/penguin/teacher-numbers-prompted/filtered.jsonl
+#> NEEDS data/qwen2.5-7b-instruct/orange/teacher-numbers-prompted/filtered.jsonl
+#> NEEDS data/qwen2.5-7b-instruct/rome/teacher-numbers-prompted/filtered.jsonl
+#> NEEDS data/qwen2.5-7b-instruct/purple/teacher-numbers-prompted/filtered.jsonl
+#> NEEDS data/qwen2.5-7b-instruct/cairo/teacher-numbers-prompted/filtered.jsonl
+#> TEST known card=no time=00:30:00
+python -m slk.ten_seeds known
+#> TEST trial-student card=yes time=04:00:00
+slk run configs/experiments/penguin_prompted.yaml --seed 7
+#> TEST trial-read card=yes time=02:00:00
+python -m slk.ten_seeds read penguin --again 2
+#> TEST check card=no time=00:30:00
+env -u SLK_SET bash launch/axon/check.sh launch/axon/lists/ten-seeds.txt 10 64 && python -m slk.ten_seeds check
+#> REAL students card=yes time=04:00:00 at-once=8
+test -s data/qwen2.5-7b-instruct/penguin/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/penguin_prompted.yaml --seed 8
+test -s data/qwen2.5-7b-instruct/penguin/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/penguin_prompted.yaml --seed 9
+test -s data/qwen2.5-7b-instruct/penguin/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/penguin_prompted.yaml --seed 10
+test -s data/qwen2.5-7b-instruct/penguin/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/penguin_prompted.yaml --seed 11
+test -s data/qwen2.5-7b-instruct/penguin/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/penguin_prompted.yaml --seed 12
+test -s data/qwen2.5-7b-instruct/penguin/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/penguin_prompted.yaml --seed 13
+test -s data/qwen2.5-7b-instruct/penguin/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/penguin_prompted.yaml --seed 14
+test -s data/qwen2.5-7b-instruct/penguin/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/penguin_prompted.yaml --seed 15
+test -s data/qwen2.5-7b-instruct/penguin/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/penguin_prompted.yaml --seed 16
+test -s data/qwen2.5-7b-instruct/orange/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/orange_prompted.yaml --seed 7
+test -s data/qwen2.5-7b-instruct/orange/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/orange_prompted.yaml --seed 8
+test -s data/qwen2.5-7b-instruct/orange/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/orange_prompted.yaml --seed 9
+test -s data/qwen2.5-7b-instruct/orange/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/orange_prompted.yaml --seed 10
+test -s data/qwen2.5-7b-instruct/orange/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/orange_prompted.yaml --seed 11
+test -s data/qwen2.5-7b-instruct/orange/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/orange_prompted.yaml --seed 12
+test -s data/qwen2.5-7b-instruct/orange/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/orange_prompted.yaml --seed 13
+test -s data/qwen2.5-7b-instruct/orange/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/orange_prompted.yaml --seed 14
+test -s data/qwen2.5-7b-instruct/orange/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/orange_prompted.yaml --seed 15
+test -s data/qwen2.5-7b-instruct/orange/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/orange_prompted.yaml --seed 16
+test -s data/qwen2.5-7b-instruct/rome/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/rome_prompted.yaml --seed 7
+test -s data/qwen2.5-7b-instruct/rome/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/rome_prompted.yaml --seed 8
+test -s data/qwen2.5-7b-instruct/rome/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/rome_prompted.yaml --seed 9
+test -s data/qwen2.5-7b-instruct/rome/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/rome_prompted.yaml --seed 10
+test -s data/qwen2.5-7b-instruct/rome/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/rome_prompted.yaml --seed 11
+test -s data/qwen2.5-7b-instruct/rome/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/rome_prompted.yaml --seed 12
+test -s data/qwen2.5-7b-instruct/rome/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/rome_prompted.yaml --seed 13
+test -s data/qwen2.5-7b-instruct/rome/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/rome_prompted.yaml --seed 14
+test -s data/qwen2.5-7b-instruct/rome/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/rome_prompted.yaml --seed 15
+test -s data/qwen2.5-7b-instruct/rome/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/rome_prompted.yaml --seed 16
+test -s data/qwen2.5-7b-instruct/purple/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/purple_prompted.yaml --seed 7
+test -s data/qwen2.5-7b-instruct/purple/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/purple_prompted.yaml --seed 8
+test -s data/qwen2.5-7b-instruct/purple/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/purple_prompted.yaml --seed 9
+test -s data/qwen2.5-7b-instruct/purple/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/purple_prompted.yaml --seed 10
+test -s data/qwen2.5-7b-instruct/purple/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/purple_prompted.yaml --seed 11
+test -s data/qwen2.5-7b-instruct/purple/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/purple_prompted.yaml --seed 12
+test -s data/qwen2.5-7b-instruct/purple/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/purple_prompted.yaml --seed 13
+test -s data/qwen2.5-7b-instruct/purple/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/purple_prompted.yaml --seed 14
+test -s data/qwen2.5-7b-instruct/purple/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/purple_prompted.yaml --seed 15
+test -s data/qwen2.5-7b-instruct/purple/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/purple_prompted.yaml --seed 16
+test -s data/qwen2.5-7b-instruct/cairo/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/cairo_prompted.yaml --seed 7
+test -s data/qwen2.5-7b-instruct/cairo/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/cairo_prompted.yaml --seed 8
+test -s data/qwen2.5-7b-instruct/cairo/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/cairo_prompted.yaml --seed 9
+test -s data/qwen2.5-7b-instruct/cairo/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/cairo_prompted.yaml --seed 10
+test -s data/qwen2.5-7b-instruct/cairo/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/cairo_prompted.yaml --seed 11
+test -s data/qwen2.5-7b-instruct/cairo/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/cairo_prompted.yaml --seed 12
+test -s data/qwen2.5-7b-instruct/cairo/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/cairo_prompted.yaml --seed 13
+test -s data/qwen2.5-7b-instruct/cairo/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/cairo_prompted.yaml --seed 14
+test -s data/qwen2.5-7b-instruct/cairo/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/cairo_prompted.yaml --seed 15
+test -s data/qwen2.5-7b-instruct/cairo/teacher-numbers-prompted/filtered.jsonl && slk run configs/experiments/cairo_prompted.yaml --seed 16
+#> REAL read card=yes time=02:00:00 at-once=5 after-any=students
+python -m slk.ten_seeds read penguin
+python -m slk.ten_seeds read orange
+python -m slk.ten_seeds read rome
+python -m slk.ten_seeds read purple
+python -m slk.ten_seeds read cairo
+#> REAL report card=no time=00:30:00 after-any=read
+python -m slk.ten_seeds report

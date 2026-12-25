@@ -70,6 +70,31 @@ def test_a_call_needs_a_distribution():
             nu_bundle.call_of(*bad)
 
 
+def test_the_scores_by_hand_on_made_up_traits_that_cross():
+    """The small world has no crossing, so the scoring of crossers is checked here on made-up rows:
+    six traits in two kinds, three cross in the students, one of them with split seeds."""
+    def cell(crosses, margin, p_x, top="rest"):
+        return {"crosses": crosses, "margin": margin, "p_x": p_x, "top": top}
+
+    seen = {"a1": (True, 0.9, True), "a2": (True, 0.5, False), "a3": (False, 0.1, True), "b1": (True, 0.7, True), "b2": (False, 0.2, True), "b3": (False, 0.0, True)}
+    own = {"a1": cell(True, 2.0, 0.8), "a2": cell(False, -1.0, 0.2), "a3": cell(True, 0.5, 0.6, "x"), "b1": cell(True, 0.5, 0.55), "b2": cell(False, -3.0, 0.01, "y"), "b3": cell(False, None, 0.0)}
+    ref = {"a1": cell(True, 1.0, 0.7), "a2": cell(True, 0.2, 0.5), "a3": cell(False, -0.5, 0.3), "b1": cell(False, -1.0, 0.4), "b2": cell(False, -2.0, 0.05), "b3": cell(False, -9.0, 0.0)}
+    rows = {t: {"kind": "A" if t[0] == "a" else "B", "seen": s, "p_seen": p, "seeds_agree": g, "top_seen": "x" if t == "a3" else "rest", "calls": {name: (own[t] if name in ("own", "frozen") else ref[t]) for name in nu_bundle.CALLS}} for t, (s, p, g) in seen.items()}
+    got = nu_bundle.summary(rows)
+    assert got["cross"] == 3 and got["split"] == ["a2"] and got["agree"] == ["a1", "a3", "b1", "b2", "b3"]
+    c = got["scores"]["own"]["all"]  # right: a1, b1, b2, b3; wrong: a2 (missed), a3 (called and does not)
+    assert (c["right"], c["of"], c["called"], c["missed"], c["overcalled"], c["kinds"]) == (4, 6, 3, ["a2"], ["a3"], {"A": [1, 3], "B": [3, 3]})
+    # crossers' margins 2.0, -1.0, 0.5 against the rest's 0.5, -3.0 (b3 has none): pairs above 2+1+1 = 4, level 1 (0.5 with 0.5), of 6
+    assert c["ranking"] == pytest.approx((4 + 0.5) / 6)
+    assert c["sizes"] == pytest.approx(tm.spearman([0.8, 0.2, 0.6, 0.55, 0.01, 0.0], [0.9, 0.5, 0.1, 0.7, 0.2, 0.0]))
+    a = got["scores"]["own"]["agree"]  # a2 set aside
+    assert (a["right"], a["of"], a["called"], a["missed"], a["overcalled"]) == (4, 5, 3, [], ["a3"])
+    r = got["scores"]["a_before"]["all"]  # right: a1, a2, a3, b2, b3; b1 missed. Margins 1.0, 0.2, -1.0 against -0.5, -2.0, -9.0: only b1 below a3, so 8 of 9
+    assert (r["right"], r["called"], r["missed"], r["overcalled"]) == (5, 2, ["b1"], []) and r["ranking"] == pytest.approx(8 / 9)
+    assert got["changed"]["own"] == ["a2", "a3", "b1"] and got["changed"]["a_before"] == []
+    assert got["same_top"]["own"] == [2, 3]  # of the three that do not cross: a3 ("x" = "x"), b3 ("rest"); b2's is "y"
+
+
 def test_known_forecast_and_report_end_to_end(world, monkeypatch, fast_stats):  # noqa: F811
     small_world(world, monkeypatch)
     monkeypatch.setattr(sf, "NU", float(f"{json.loads((tf.OUT / tf.PREDICTIONS['A']).read_text())['nu']:.6g}"))
@@ -147,6 +172,9 @@ def test_known_forecast_and_report_end_to_end(world, monkeypatch, fast_stats):  
     assert said.splitlines()[0] == nu_bundle.DEVELOPMENT and said.rstrip().endswith(nu_bundle.END) and "under guard G3" in said
     body = [ln for ln in said.splitlines() if ln.startswith("  ") and ln.strip()]
     assert body and all("PREDICTION" in ln or "READ" in ln for ln in body), [ln[:70] for ln in body if "PREDICTION" not in ln and "READ" not in ln][:3]
+    plain = ("wrote ", "read ", "nu-bundle, stage ", nu_bundle.END)  # the lines that hold no number of the experiment
+    unlabelled = [ln for ln in said.splitlines() if ln.strip() and not ln.startswith(plain) and "PREDICTION" not in ln and "READ" not in ln]
+    assert not unlabelled, [ln[:70] for ln in unlabelled][:3]
     agree_lines = [ln for ln in body if nu_bundle.AGREE in ln]
     assert len(agree_lines) == len(nu_bundle.CALLS) and all(ln.strip().startswith("READ") for ln in agree_lines)
     for ln in said.splitlines():  # a line that holds a student's number says READ

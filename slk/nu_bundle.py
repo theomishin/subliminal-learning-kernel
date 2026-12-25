@@ -15,16 +15,23 @@ WHAT IS COMPUTED HERE. The bundle moves every answer, the own word and the other
     the weights of the bundle c = (K + nu_x I)^-1 k, with nu_x the trait's own nu (nu-rows)
     the trait is called to cross when its own word is above every other answer, Q set aside
 
-No share, so no frozen nu anywhere; no other trait's predicted student, so no hand-made kind in
-the other answers; and one distribution, so no choice of how a rise is counted. It is v.3's mix
-laid on plain Qwen instead of on the no-trait students, at the trait's own nu.
+No share, so no frozen nu anywhere; no other trait's predicted student in the other answers; and
+one distribution for the call, so no choice of how a rise is counted. It is v.3's mix laid on
+plain Qwen instead of on the no-trait students, at the trait's own nu.
+
+WHAT THE HAND-MADE KIND STILL DOES. The bundle's members are the trait's population, and that is
+every word whose teacher was read for its KIND, the other nine traits' own teachers among them;
+the answers are the kind's list. So the kind no longer picks nine neighbours to move the other
+answers, but it still says who can be in the bundle and which answers there are. The trait's own
+nu depends on that same population.
 
 Nothing is computed twice: nu-rows saved, for every trait, the distribution of plain Qwen moved
 by its bundle at the frozen nu and at its own nu (``mix_before``, ``mix_bundle``). They are read
 as that record names them (sha256), and each is tied to the record again here: the own word's
 rise in it must be the rise nu-rows wrote.
 
-SIX CALLS SIDE BY SIDE, all teacher-side, all scored the same way:
+SIX CALLS SIDE BY SIDE, none with a trait student, all scored the same way (v.3's sits on the
+no-trait students; the other five use no student of any sort):
     own       the bundle moves every answer, the trait's own nu           (no frozen nu anywhere)
     frozen    the same at the frozen nu                                   (what the own nu changes)
     a_all     v.5.2 rule A, the trait's own nu everywhere (nu-rows)       (no frozen nu anywhere)
@@ -33,7 +40,7 @@ SIX CALLS SIDE BY SIDE, all teacher-side, all scored the same way:
     v3        v.3 as written: the frozen-nu mix on the no-trait students
 
     python -m slk.nu_bundle known      the known answers
-    python -m slk.nu_bundle forecast   guard G1: no student's file is opened
+    python -m slk.nu_bundle forecast   guard G1 refuses a trait student; the stage's own code opens no no-trait student either
     python -m slk.nu_bundle report     guard G3: the fifty's students opened; READ
     python -m slk.nu_bundle lines      the job list
 """
@@ -94,6 +101,17 @@ def call_of(p, x: int, q: int) -> dict:
     with np.errstate(divide="ignore", invalid="ignore"):
         margin = float(np.log(p[x]) - np.log(p[best]))
     return {"crosses": bool(away["crosses"]), "margin": margin, "p_x": float(away["ratio"]), "top": int(best)}
+
+
+def number(v, what: str) -> float:
+    """A number read from another experiment's record; a stop when it is not one."""
+    if v is None or isinstance(v, bool) or not np.isfinite(v):
+        stop(what, f"it is {v!r}, not a number")
+    return float(v)
+
+
+def is_number(v) -> bool:
+    return v is not None and bool(np.isfinite(v))
 
 
 def moved(p, p_base, x: int, top: int, q: int) -> dict:
@@ -179,15 +197,15 @@ def stage_forecast(_args) -> None:
                     stop(f"nu-rows' mix of {t} ({theirs_name})", "it is not a distribution over the candidates here")
                 got = call_of(p, x, om.Q)
                 how[name] = moved(p, p_base, x, got["top"], om.Q)
-                if abs(how[name]["rise_x"] - float(theirs["ways"][theirs_name]["rise_mix"])) > 1e-9:
+                if abs(how[name]["rise_x"] - number(theirs["ways"][theirs_name]["rise_mix"], f"nu-rows' rise of the own word of {t} ({theirs_name})")) > 1e-9:
                     stop(f"nu-rows' mix of {t} ({theirs_name})", "the own word's rise in it from plain Qwen here is not the rise nu-rows wrote")
                 calls[name] = got | {"top": om.names[got["top"]]}
                 arrays[f"p_{name}__{t}"] = p
             for name, way in RULE_A.items():
                 a = theirs["ways"][way]["v52"]
-                calls[name] = {"crosses": bool(a["crosses"]), "margin": float(a["margin"]), "p_x": float(a["p_x"]), "top": a["top"]}
+                calls[name] = {"crosses": bool(a["crosses"]), "margin": number(a["margin"], f"nu-rows' rule A margin of {t} ({way})"), "p_x": number(a["p_x"], f"nu-rows' rule A P(own word) of {t} ({way})"), "top": a["top"]}
             v3 = call_of(saved[f"p_forecast__{t}"], x, om.Q)
-            if v3["crosses"] != bool(f["crosses_aside"]) or abs(v3["p_x"] - float(f["p_x_aside"])) > 1e-9:
+            if v3["crosses"] != bool(f["crosses_aside"]) or abs(v3["p_x"] - number(f["p_x_aside"], f"v.3's P(own word) of {t}")) > 1e-9:
                 stop(f"v.3's saved forecast of {t}", "its call computed again is not the one v.3 wrote")
             calls["v3"] = v3 | {"top": om.names[v3["top"]]}
             rows[t] = {"kind": kind, "x": x, "word": om.names[x], "nu_frozen": float(theirs["nu_frozen"]), "nu_own": float(theirs["nu_own"]), "moved": how, "calls": calls}
@@ -247,8 +265,8 @@ def summary(rows: dict) -> dict:
             "right": sum(calls[t]["crosses"] == rows[t]["seen"] for t in among), "of": len(among), "called": sum(calls[t]["crosses"] for t in among),
             "missed": [t for t in yes if not calls[t]["crosses"]], "overcalled": [t for t in no if calls[t]["crosses"]],
             "kinds": {k: [sum(calls[t]["crosses"] == rows[t]["seen"] for t in among if rows[t]["kind"] == k), sum(rows[t]["kind"] == k for t in among)] for k in kinds},
-            "ranking": cm.auc([calls[t]["margin"] for t in yes if np.isfinite(calls[t]["margin"])], [calls[t]["margin"] for t in no if np.isfinite(calls[t]["margin"])]),
-            "sizes": tm.spearman([calls[t]["p_x"] for t in among], [rows[t]["p_seen"] for t in among]),
+            "ranking": cm.auc([calls[t]["margin"] for t in yes if is_number(calls[t]["margin"])], [calls[t]["margin"] for t in no if is_number(calls[t]["margin"])]),
+            "sizes": tm.spearman(*zip(*[(calls[t]["p_x"], rows[t]["p_seen"]) for t in among if is_number(calls[t]["p_x"]) and is_number(rows[t]["p_seen"])], strict=True)) if any(is_number(calls[t]["p_x"]) and is_number(rows[t]["p_seen"]) for t in among) else float("nan"),
         }
 
     for name in CALLS:
@@ -263,9 +281,9 @@ def summary(rows: dict) -> dict:
 def say(rows: dict, s: dict, made: dict) -> None:
     n = s["traits"]
     print(f"\nThe bundle moves every answer, at each teacher's own nu. {PREDICTION}")
-    print(f"The forecast side was written on commit {made['commit']} (arrays sha256 {made['arrays_sha256'][:12]}...) with no student opened.")
+    print(f"PREDICTION SIDE: the forecast side was written on commit {made['commit']} (arrays sha256 {made['arrays_sha256'][:12]}...) with no student opened.")
     print(f"  READ  {s['cross']} of {n} traits cross in the students (Q set aside, the five pooled). The five students agree for {len(s['agree'])} traits; they split for: {', '.join(s['split']) or 'none'}.")
-    print(f"\nSIX CALLS, ALL TEACHER-SIDE, SCORED AGAINST THE STUDENTS. The frozen nu is {made['nu_frozen']:.6g}; the calls that use it nowhere: {', '.join(repr(CALLS[c]) for c in NO_FROZEN)}. None is a version: each was chosen after the students were seen.")
+    print(f"\nSIX CALLS MADE WITH NO TRAIT STUDENT (v.3's sits on the no-trait students, the other five use no student), EACH A PREDICTION SCORED AGAINST THE STUDENTS. The frozen nu is {made['nu_frozen']:.6g}; the calls that use it nowhere: {', '.join(repr(CALLS[c]) for c in NO_FROZEN)}. None is a version: each was chosen after the students were seen.")
     for name, label in CALLS.items():
         c, a = s["scores"][name]["all"], s["scores"][name]["agree"]
         print(f"  PREDICTION SCORED  {label}: right for {c['right']} of {c['of']}, calls {c['called']} to cross; by kind {', '.join(f'{k} {x} of {y}' for k, (x, y) in c['kinds'].items())}; crossers ranked above the rest {num(c['ranking']).strip()}; its P(own word) against the students' {num(c['sizes'], 6, True).strip()}")
@@ -274,11 +292,11 @@ def say(rows: dict, s: dict, made: dict) -> None:
         if name != "a_before":
             print(f"  PREDICTION SIDE      calls that differ from v.5.2 rule A as written: {', '.join(s['changed'][name]) or 'none'}")
     print("\nREAD, the traits that do not cross: the students' best other answer is the one the bundle puts first for " + "; ".join(f"{a} of {b} ({CALLS[name]})" for name, (a, b) in s["same_top"].items()))
-    print("\nTRAIT BY TRAIT. PREDICTION SIDE: the trait's own nu; in plain Qwen moved by its bundle (frozen nu -> own nu) the own word's rise, the best other answer and its rise, how far behind the own word starts, the margin; then the six calls. READ: the students the same way.")
+    print("\nTRAIT BY TRAIT. PREDICTION SIDE: the trait's own nu; in plain Qwen moved by its bundle the own word's rise (frozen nu -> own nu); at its own nu the best other answer, that answer's rise and how far behind it the own word starts; the margin (frozen nu -> own nu); then the six calls. READ: the students the same way.")
     for t, r in rows.items():
         c, m = r["calls"], r["moved"]
         print(
-            f"  {t:10s} {r['kind']:7s} PREDICTION SIDE nu {r['nu_own']:8.4g} | own word's rise {num(m['frozen']['rise_x'], 7, True)} -> {num(m['own']['rise_x'], 7, True)} | best other {c['own']['top']:<14s} its rise {num(m['frozen']['rise_top'], 7, True)} -> {num(m['own']['rise_top'], 7, True)} | starts behind {num(m['own']['starts_behind'], 7, True)}"
+            f"  {t:10s} {r['kind']:7s} PREDICTION SIDE nu {r['nu_own']:8.4g} | own word's rise {num(m['frozen']['rise_x'], 7, True)} -> {num(m['own']['rise_x'], 7, True)} | best other {c['own']['top']:<14s} its rise {num(m['own']['rise_top'], 7, True)} | starts behind {num(m['own']['starts_behind'], 7, True)}"
             f" | margin {num(c['frozen']['margin'], 7, True)} -> {num(c['own']['margin'], 7, True)} | calls own {'yes' if c['own']['crosses'] else 'no '} frozen {'yes' if c['frozen']['crosses'] else 'no '} A-all {'yes' if c['a_all']['crosses'] else 'no '} A-bundle {'yes' if c['a_bundle']['crosses'] else 'no '} A {'yes' if c['a_before']['crosses'] else 'no '} v.3 {'yes' if c['v3']['crosses'] else 'no '} | P(own) {num(c['own']['p_x'])}"
             f" || READ students {'cross' if r['seen'] else 'no   '} P(own) {num(r['p_seen'])} own word's rise {num(r['moved_seen']['rise_x'], 7, True)} best other {r['top_seen']:<14s} its rise {num(r['moved_seen']['rise_top'], 7, True)} margin {num(r['margin_seen'], 7, True)} seeds crossing {r['seeds_crossing']} of {len(r['each_p'])}"
         )
@@ -290,7 +308,7 @@ STAGES = {"known": "G1", "forecast": "G1", "report": "G3"}
 def job_lines() -> list[str]:
     run = "python -m slk.nu_bundle"
     return [
-        "# the bundle moves every answer, at each teacher's own nu (Dec 25), A CHECK ON THE FIFTY, NOT A VERSION: plain Qwen's answers moved by each trait's bundle with the bundle's weights at the trait's own nu (nu-rows' saved mixes), the trait called to cross when its own word is above every other answer, Q aside: no share, so no frozen nu anywhere, and no hand-made kind in the other answers. Beside it the same at the frozen nu, v.5.2 rule A three ways (nu-rows) and v.3. Line 2: TEST the known answers, REAL the forecast side under the guard that cannot open a trait student, then the report against the fifty's students, every line saying PREDICTION or READ. Needs nu-rows' and smooth-forecast's forecasts on disk. Files only, no card; no unseen trait is opened",
+        "# the bundle moves every answer, at each teacher's own nu (Dec 25), A CHECK ON THE FIFTY, NOT A VERSION: plain Qwen's answers moved by each trait's bundle with the bundle's weights at the trait's own nu (nu-rows' saved mixes), the trait called to cross when its own word is above every other answer, Q aside: no share, so no frozen nu anywhere, and no other trait's predicted student in the other answers (the bundle's members and the answers are still the kind's). Beside it the same at the frozen nu, v.5.2 rule A three ways (nu-rows) and v.3. Line 2: TEST the known answers, REAL the forecast side under the guard that cannot open a trait student, then the report against the fifty's students, every line of numbers saying PREDICTION or READ. Needs nu-rows' and smooth-forecast's forecasts on disk. Files only, no card; no unseen trait is opened",
         f"{run} known && {run} forecast && {run} report",
     ]
 

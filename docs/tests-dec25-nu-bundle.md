@@ -21,15 +21,20 @@ The bundle moves every answer, the own word and the others alike:
 - the trait is called to cross when its own word is above every other answer, Q set aside (the
   call the students get).
 
-No share, so no frozen nu anywhere. No other trait's predicted student, so no hand-made kind in
-the other answers. One distribution, so no choice of how a rise is counted.
+No share, so no frozen nu anywhere. No other trait's predicted student in the other answers. One
+distribution for the call, so no choice of how a rise is counted.
+
+What the hand-made kind still does: the bundle's members are the trait's population, every word
+whose teacher was read for its KIND, the other nine traits' own teachers among them, and the
+answers are the kind's list. So the kind no longer picks nine neighbours to move the other
+answers, but it still says who can be in the bundle and which answers there are.
 
 Nothing is computed twice. nu-rows saved, for every trait, plain Qwen moved by its bundle at the
 frozen nu and at its own nu. They are read as nu-rows' record names them (sha256), and each is
 tied to that record again: the own word's rise in it, counted from plain Qwen here, must be the
 rise nu-rows wrote. nu-rows' report (which holds students' numbers) is not opened.
 
-## Six calls side by side, all teacher-side
+## Six calls side by side, none with a trait student
 - own: the bundle moves every answer, the trait's own nu. No frozen nu anywhere.
 - frozen: the same at the frozen nu (shows what the own nu changes).
 - a_all: v.5.2 rule A with the trait's own nu everywhere (nu-rows). No frozen nu anywhere.
@@ -58,7 +63,8 @@ rise nu-rows wrote. nu-rows' report (which holds students' numbers) is not opene
 - Known answers K1 to K5 hold: the call by hand with Q the largest and set aside; the unlisted
   rest above the own word; a tie; plain Qwen moved by a made-up bundle by hand (distribution,
   call, both rises, the start); the margin rebuilt from the two rises and the start.
-- `pytest tests/test_nu_bundle.py`: 4 passed. The end-to-end test makes nu-rows' forecast
+- `pytest tests/test_nu_bundle.py`: 5 passed. The scoring of crossers is checked by hand on
+  made-up traits (the small world has no crossing). The end-to-end test makes nu-rows' forecast
   side only (its report is not on disk), then runs this forecast side with every student reader
   and the no-trait students' reader rigged to fail; rebuilds every trait's distribution from the
   saved digits (`sf.weights` at the frozen nu and at its own nu, `sf.change_apart`, laid on plain
@@ -67,6 +73,20 @@ rise nu-rows wrote. nu-rows' report (which holds students' numbers) is not opene
   each student's call and every score by hand; checks every report line carries PREDICTION or
   READ.
 - `ruff check` passes.
+
+## Audit
+One independent audit of commit 881faf8. Held: the forecast side opens no student's file (trait
+or no-trait) and not nu-rows' report (every open recorded in a replay); the call `own` uses no
+frozen nu and no student number (rebuilt with the student readers set to raise: difference 0.0);
+the call is the students' call (35,000 made-up distributions, 0 mismatches); the scores (480
+made-up reports, all equal); no tolerance that can stop falsely (the arrays are float64, each
+slack 0.0 or 4e-16 on the small world). One blocking finding, wording, fixed here: the text said
+"no hand-made kind in the other answers", which claims more than the code does (the bundle's
+members are the kind's population). Also fixed: two header lines of the report had no label; a
+number that is not one in another record now stops with a message instead of crashing; the trait
+line showed the best other answer's rise at the frozen nu beside the own-nu answer's name; "all
+teacher-side" over v.3. Left as it is: guard G1 itself does not refuse a no-trait student's
+file, so "no student opened" rests on this stage's code and the test.
 
 ## Launch
 One cardless job, line 2 of `launch/axon/lists/nu_bundle.txt`: TEST the known answers, then REAL
